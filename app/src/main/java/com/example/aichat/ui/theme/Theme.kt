@@ -28,8 +28,8 @@ private val DarkColorScheme = darkColorScheme(
 
 @Composable
 fun AIChatTheme(
-    // Dynamic color is off by default so the reference palette is used on every device.
-    dynamicColor: Boolean = false,
+    // Uses the wallpaper-based scheme on Android 12+. Older devices fall back to the reference palette.
+    dynamicColor: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
