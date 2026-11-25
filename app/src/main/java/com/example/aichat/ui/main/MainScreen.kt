@@ -1,10 +1,13 @@
 package com.example.aichat.ui.main
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -15,12 +18,15 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -56,21 +62,24 @@ fun MainScreen(viewModel: MainViewModel = viewModel()) {
 }
 
 /**
- * Stateless main screen. The header sits at the top, the body takes the space in between, and the input bar
- * sits at the bottom. The body uses weight so the input bar keeps its height on every window size.
+ * Stateless main screen. The header sits at the top, the intro takes the space in between, and the input bar
+ * sits at the bottom. The intro uses weight so the input bar keeps its height on every window size.
  */
 @Composable
 fun MainContent(
     uiState: MainUiState,
     onInputChange: (String) -> Unit,
 ) {
-    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         AdaptiveContent(
             modifier = Modifier.safeDrawingPadding(),
             horizontalPadding = 18.dp,
         ) {
             MainHeader()
-            Spacer(Modifier.weight(1f))
+            MainIntro(
+                subtitleSeed = uiState.subtitleSeed,
+                modifier = Modifier.weight(1f),
+            )
             InputBar(
                 text = uiState.inputText,
                 onTextChange = onInputChange,
@@ -78,6 +87,34 @@ fun MainContent(
                     .padding(start = InputBarSideInset, end = InputBarSideInset, bottom = InputBarBottomSpacing),
             )
         }
+    }
+}
+
+/**
+ * Centered app name with a subtitle picked at random on launch. The seed selects one of the subtitles in
+ * `R.array.intro_subtitles`.
+ */
+@Composable
+private fun MainIntro(subtitleSeed: Int, modifier: Modifier = Modifier) {
+    val subtitles = stringArrayResource(R.array.intro_subtitles)
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = stringResource(R.string.app_name),
+            style = MaterialTheme.typography.headlineLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = subtitles[subtitleSeed.mod(subtitles.size)],
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
