@@ -1,0 +1,53 @@
+package com.example.aichat.ui.main
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.android.tools.screenshot.PreviewTest
+import com.example.aichat.ui.theme.AIChatTheme
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 120)
+@Composable
+fun InputBarIdleScreenshot() {
+    AIChatTheme {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                InputBar(text = "", onTextChange = {})
+            }
+        }
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 120)
+@Composable
+fun InputBarTypedScreenshot() {
+    AIChatTheme {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                InputBar(text = "Hello", onTextChange = {})
+            }
+        }
+    }
+}
+
+// Narrow phones: the text field gives up width first, so the buttons and the placeholder keep a readable size.
+@PreviewTest
+@Preview(showBackground = true, widthDp = 320, heightDp = 120)
+@Composable
+fun InputBarNarrowScreenshot() {
+    AIChatTheme {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                InputBar(text = "", onTextChange = {})
+            }
+        }
+    }
+}
