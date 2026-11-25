@@ -1,0 +1,45 @@
+package com.example.aichat.ui.main
+
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import com.example.aichat.R
+import com.example.aichat.ui.theme.AIChatTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+
+@RunWith(RobolectricTestRunner::class)
+class MainContentTest {
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
+    private val context = RuntimeEnvironment.getApplication()
+
+    @Test
+    fun openingTheMenuDoesNotMoveTheTitleOrSubtitle() {
+        val subtitle = context.resources.getStringArray(R.array.intro_subtitles)[0]
+        composeTestRule.setContent {
+            AIChatTheme {
+                MainContent(uiState = MainUiState(subtitleSeed = 0), onInputChange = {})
+            }
+        }
+        val titleBefore = boundsOf(context.getString(R.string.app_name))
+        val subtitleBefore = boundsOf(subtitle)
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(titleBefore.center.y, boundsOf(context.getString(R.string.app_name)).center.y, 0.5f)
+        assertEquals(subtitleBefore.center.y, boundsOf(subtitle).center.y, 0.5f)
+    }
+
+    private fun boundsOf(text: String): Rect =
+        composeTestRule.onNodeWithText(text).fetchSemanticsNode().boundsInRoot
+}

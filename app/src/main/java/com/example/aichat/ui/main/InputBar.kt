@@ -1,14 +1,19 @@
 package com.example.aichat.ui.main
 
+import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
@@ -17,10 +22,14 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FloatingActionButtonMenu
+import androidx.compose.material3.FloatingActionButtonMenuItem
+import androidx.compose.material3.FloatingActionButtonMenuScope
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,13 +46,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.aichat.R
@@ -52,35 +64,42 @@ import kotlinx.coroutines.flow.drop
 
 internal const val InputBarTestTag = "InputBar"
 
-// The toolbar never gets shorter than this, so the placeholder and the buttons stay readable.
+// The toolbar is always this tall. Its content is 48dp, so the toolbar never stretches to fill the space above it.
 private val InputBarMinHeight = 84.dp
 
 // Icon buttons keep a 48dp touch target. The voice button is a little smaller, like the reference.
 private val ActionButtonSize = 48.dp
 private val VoiceButtonSize = 44.dp
 
-// The add and microphone glyphs are drawn larger than the default 24dp icon.
+// The microphone glyph is drawn larger than the default 24dp icon.
 private val ActionIconSize = 30.dp
 
-// Space between the add button and the text, and between the text and the trailing buttons.
+// Space between the plus button and the text, and between the text and the trailing buttons.
 private val LeadingTextGap = 12.dp
 private val TrailingButtonGap = 6.dp
+
+// Space between the attachment menu and the bar while the menu is open.
+private val InputBarMenuGap = 12.dp
 
 // The bar grows by this much in total while the text field has focus: half on each side, kept centered.
 internal val InputBarFocusedExpansion = 64.dp
 
 /**
- * The input bar at the bottom of the main screen: a Material 3 Expressive floating toolbar holding an add
- * button, a text field with a placeholder, a voice input button, and a voice mode button. The text field
- * takes the width left between the buttons, so the buttons keep their size on every window size.
+ * The input bar at the bottom of the main screen: a Material 3 Expressive floating toolbar holding a plus
+ * button, a text field with a placeholder, a voice input button, and a voice mode button. The plus button
+ * opens a menu of attachment and chat options above the bar. The text field takes the width left between the
+ * buttons, so the buttons keep their size on every window size.
  *
- * Tapping the bar focuses the text field, which widens the bar by [InputBarFocusedExpansion].
+ * Tapping the bar focuses the text field, which widens the bar by [InputBarFocusedExpansion]. Hiding the
+ * keyboard clears the focus, which returns the bar to its normal width.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun InputBar(
     text: String,
     onTextChange: (String) -> Unit,
     modifier: Modifier = Modifier,
+    imeVisible: Boolean = WindowInsets.isImeVisible,
 ) {
     val fieldState = rememberTextFieldState(initialText = text)
     val currentText by rememberUpdatedState(text)
@@ -96,17 +115,31 @@ fun InputBar(
     }
 
     val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
     var focused by remember { mutableStateOf(false) }
+    var menuExpanded by remember { mutableStateOf(false) }
     val expansion by animateDpAsState(
         targetValue = if (focused) InputBarFocusedExpansion else 0.dp,
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "input bar expansion",
     )
 
+    // Hiding the keyboard leaves the field focused. Clearing the focus collapses the bar back to its normal width.
+    LaunchedEffect(imeVisible) {
+        if (!imeVisible) focusManager.clearFocus()
+    }
+    // Focusing the field closes the menu, so the two never stay open together.
+    LaunchedEffect(focused) {
+        if (focused) menuExpanded = false
+    }
+    BackHandler(enabled = menuExpanded) { menuExpanded = false }
+
     InputBarContent(
         fieldState = fieldState,
         showPlaceholder = text.isEmpty(),
         expansion = expansion,
+        menuExpanded = menuExpanded,
+        onMenuExpandedChange = { menuExpanded = it },
         modifier = modifier,
         fieldModifier = Modifier
             .focusRequester(focusRequester)
@@ -116,95 +149,156 @@ fun InputBar(
 }
 
 /**
- * The input bar's layout at a given [expansion]. It holds no state, so previews and screenshot tests can pin
- * the width. [fieldModifier] is applied to the text field and [onBarClick] runs when the bar is tapped.
+ * The input bar's layout at a given [expansion] and menu state. It holds no state, so previews and screenshot
+ * tests can pin the width and the menu. [fieldModifier] is applied to the text field, [onMenuExpandedChange]
+ * is called by the plus button, and [onBarClick] runs when the bar is tapped.
  */
 @Composable
 internal fun InputBarContent(
     fieldState: TextFieldState,
     showPlaceholder: Boolean,
     expansion: Dp,
+    menuExpanded: Boolean,
+    onMenuExpandedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     fieldModifier: Modifier = Modifier,
     onBarClick: () -> Unit = {},
 ) {
     val barInteractionSource = remember { MutableInteractionSource() }
-    HorizontalFloatingToolbar(
-        expanded = true,
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = InputBarMinHeight)
-            .expandedWidth(expansion)
-            .testTag(InputBarTestTag)
-            .clickable(
-                interactionSource = barInteractionSource,
-                indication = null,
-                onClick = onBarClick,
-            ),
-        contentPadding = PaddingValues(start = 18.dp, end = 20.dp),
-    ) {
-        IconButton(
-            onClick = {},
-            modifier = Modifier.size(ActionButtonSize),
-            colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+    val menuGap by animateDpAsState(
+        targetValue = if (menuExpanded) InputBarMenuGap else 0.dp,
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "input bar menu gap",
+    )
+    // The menu opens above the bar as an overlay, so it takes no space and the content above the bar stays put.
+    Box(modifier = modifier.fillMaxWidth().expandedWidth(expansion)) {
+        FloatingActionButtonMenu(
+            expanded = menuExpanded,
+            button = {},
+            horizontalAlignment = Alignment.Start,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .liftedBy(InputBarMinHeight + menuGap),
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_add),
-                contentDescription = stringResource(R.string.add),
-                modifier = Modifier.size(ActionIconSize),
+            InputBarMenuItem(
+                label = R.string.camera,
+                icon = R.drawable.ic_photo_camera,
+                onClick = { onMenuExpandedChange(false) },
+            )
+            InputBarMenuItem(
+                label = R.string.gallery,
+                icon = R.drawable.ic_image,
+                onClick = { onMenuExpandedChange(false) },
+            )
+            InputBarMenuItem(
+                label = R.string.files,
+                icon = R.drawable.ic_folder,
+                onClick = { onMenuExpandedChange(false) },
+            )
+            InputBarMenuItem(
+                label = R.string.chat_settings,
+                icon = R.drawable.ic_settings,
+                onClick = { onMenuExpandedChange(false) },
             )
         }
-        Spacer(Modifier.width(LeadingTextGap))
-        BasicTextField(
-            state = fieldState,
-            lineLimits = TextFieldLineLimits.SingleLine,
-            textStyle = MaterialTheme.typography.titleLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-            // Same height as the icon buttons, so the text is centered on the same line as the icons.
-            modifier = fieldModifier
-                .weight(1f)
-                .height(ActionButtonSize),
-            decorator = TextFieldDecorator { innerTextField ->
-                Box(contentAlignment = Alignment.CenterStart) {
-                    if (showPlaceholder) {
-                        Text(
-                            text = stringResource(R.string.input_placeholder),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+        HorizontalFloatingToolbar(
+            expanded = true,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .height(InputBarMinHeight)
+                .testTag(InputBarTestTag)
+                .clickable(
+                    interactionSource = barInteractionSource,
+                    indication = null,
+                    onClick = onBarClick,
+                ),
+            contentPadding = PaddingValues(start = 18.dp, end = 20.dp),
+        ) {
+            // A plain toggle with no container or shadow, so the plus is only an icon. It turns into a close sign
+            // while the menu is open.
+            IconToggleButton(
+                checked = menuExpanded,
+                onCheckedChange = onMenuExpandedChange,
+                modifier = Modifier.size(ActionButtonSize),
+                colors = IconButtonDefaults.iconToggleButtonColors(
+                    containerColor = Color.Transparent,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    checkedContainerColor = Color.Transparent,
+                    checkedContentColor = MaterialTheme.colorScheme.onSurface,
+                ),
+            ) {
+                Icon(
+                    painter = painterResource(if (menuExpanded) R.drawable.ic_close else R.drawable.ic_add),
+                    contentDescription = stringResource(R.string.add),
+                )
+            }
+            Spacer(Modifier.width(LeadingTextGap))
+            BasicTextField(
+                state = fieldState,
+                lineLimits = TextFieldLineLimits.SingleLine,
+                textStyle = MaterialTheme.typography.titleLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                // Same height as the icon buttons, so the text is centered on the same line as the icons.
+                modifier = fieldModifier
+                    .weight(1f)
+                    .height(ActionButtonSize),
+                decorator = TextFieldDecorator { innerTextField ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (showPlaceholder) {
+                            Text(
+                                text = stringResource(R.string.input_placeholder),
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        innerTextField()
                     }
-                    innerTextField()
-                }
-            },
-        )
-        IconButton(
-            onClick = {},
-            modifier = Modifier.size(ActionButtonSize),
-            colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_mic),
-                contentDescription = stringResource(R.string.voice_input),
-                modifier = Modifier.size(ActionIconSize),
+                },
             )
-        }
-        Spacer(Modifier.width(TrailingButtonGap))
-        FilledIconButton(
-            onClick = {},
-            modifier = Modifier.size(VoiceButtonSize),
-            colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            ),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_graphic_eq),
-                contentDescription = stringResource(R.string.voice_mode),
-            )
+            IconButton(
+                onClick = {},
+                modifier = Modifier.size(ActionButtonSize),
+                colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_mic),
+                    contentDescription = stringResource(R.string.voice_input),
+                    modifier = Modifier.size(ActionIconSize),
+                )
+            }
+            Spacer(Modifier.width(TrailingButtonGap))
+            FilledIconButton(
+                onClick = {},
+                modifier = Modifier.size(VoiceButtonSize),
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_graphic_eq),
+                    contentDescription = stringResource(R.string.voice_mode),
+                )
+            }
         }
     }
+}
+
+/** One labeled row of the plus menu. Choosing it closes the menu through [onClick]. */
+@Composable
+private fun FloatingActionButtonMenuScope.InputBarMenuItem(
+    @StringRes label: Int,
+    @DrawableRes icon: Int,
+    onClick: () -> Unit,
+) {
+    FloatingActionButtonMenuItem(
+        onClick = onClick,
+        text = { Text(stringResource(label)) },
+        icon = { Icon(painter = painterResource(icon), contentDescription = null) },
+    )
 }
 
 /**
@@ -217,6 +311,18 @@ private fun Modifier.expandedWidth(extra: Dp): Modifier = layout { measurable, c
     val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
     layout(constraints.maxWidth, placeable.height) {
         placeable.placeRelative(x = -extraPx / 2, y = 0)
+    }
+}
+
+/**
+ * Moves the content up by [lift] from the bottom of its parent without giving it any space there. The content
+ * is drawn and hit-tested outside the parent's bounds, so it can overlap the layout above the parent.
+ */
+private fun Modifier.liftedBy(lift: Dp): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(Constraints(maxWidth = constraints.maxWidth))
+    val liftPx = lift.roundToPx()
+    layout(0, 0) {
+        placeable.placeRelative(x = 0, y = -(placeable.height + liftPx))
     }
 }
 

@@ -20,7 +20,7 @@ fun InputBarIdleScreenshot() {
     AIChatTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
             Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-                InputBar(text = "", onTextChange = {})
+                InputBar(text = "", onTextChange = {}, imeVisible = false)
             }
         }
     }
@@ -33,7 +33,7 @@ fun InputBarTypedScreenshot() {
     AIChatTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
             Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-                InputBar(text = "Hello", onTextChange = {})
+                InputBar(text = "Hello", onTextChange = {}, imeVisible = false)
             }
         }
     }
@@ -52,6 +52,8 @@ fun InputBarFocusHalfScreenshot() {
                     fieldState = rememberTextFieldState(),
                     showPlaceholder = true,
                     expansion = InputBarFocusedExpansion / 2,
+                    menuExpanded = false,
+                    onMenuExpandedChange = {},
                 )
             }
         }
@@ -69,6 +71,8 @@ fun InputBarFocusedScreenshot() {
                     fieldState = rememberTextFieldState(),
                     showPlaceholder = true,
                     expansion = InputBarFocusedExpansion,
+                    menuExpanded = false,
+                    onMenuExpandedChange = {},
                 )
             }
         }
@@ -83,7 +87,7 @@ fun InputBarNarrowScreenshot() {
     AIChatTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
             Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-                InputBar(text = "", onTextChange = {})
+                InputBar(text = "", onTextChange = {}, imeVisible = false)
             }
         }
     }
