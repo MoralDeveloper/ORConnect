@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -99,9 +100,10 @@ fun InputBar(
             lineLimits = TextFieldLineLimits.SingleLine,
             textStyle = MaterialTheme.typography.titleLarge.copy(color = MaterialTheme.colorScheme.onSurface),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            // Same height as the icon buttons, so the text is centered on the same line as the icons.
             modifier = Modifier
                 .weight(1f)
-                .heightIn(min = 24.dp),
+                .height(ActionButtonSize),
             decorator = TextFieldDecorator { innerTextField ->
                 Box(contentAlignment = Alignment.CenterStart) {
                     if (text.isEmpty()) {
