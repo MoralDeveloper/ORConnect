@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">AI Chat</string>
+    <string name="menu">Menu</string>
+    <string name="model">Model</string>
+    <string name="new_chat">New chat</string>
+    <string name="add">Add</string>
+    <string name="voice_input">Voice input</string>
+    <string name="voice_mode">Voice mode</string>
+    <string name="input_placeholder">Ask anything</string>
+</resources>
