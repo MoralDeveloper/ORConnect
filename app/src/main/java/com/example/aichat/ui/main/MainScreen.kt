@@ -1,7 +1,6 @@
 package com.example.aichat.ui.main
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,15 +15,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -36,10 +32,9 @@ import com.example.aichat.ui.theme.AIChatTheme
 // Touch target for the header buttons. Matches the 48dp minimum touch target.
 private val HeaderButtonSize = 48.dp
 
-// Gap between the menu button and the model name, and between the model name and the new chat button.
-// The new chat button sits further right than the model name, where the upgrade button was in the reference.
+// Gap between the menu button and the model icon, and between the trailing header buttons.
 private val HeaderTitleGap = 12.dp
-private val HeaderActionGap = 24.dp
+private val HeaderActionGap = 10.dp
 
 // Lowest point the header may take, so its buttons keep a readable touch target.
 private val HeaderMinHeight = 56.dp
@@ -69,17 +64,9 @@ fun MainContent(
     uiState: MainUiState,
     onInputChange: (String) -> Unit,
 ) {
-    val primaryContainer = MaterialTheme.colorScheme.primaryContainer
-    val background = MaterialTheme.colorScheme.background
-    // A blue glow rises from the bottom edge. It is built from the scheme's container color, so no
-    // hard-coded colors are used.
-    val backdrop = Brush.verticalGradient(
-        0.55f to background,
-        1f to primaryContainer.copy(alpha = 0.85f),
-    )
-    Surface(modifier = Modifier.fillMaxSize(), color = background) {
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         AdaptiveContent(
-            modifier = Modifier.background(backdrop).safeDrawingPadding(),
+            modifier = Modifier.safeDrawingPadding(),
             horizontalPadding = 18.dp,
         ) {
             MainHeader()
@@ -95,8 +82,7 @@ fun MainContent(
 }
 
 /**
- * Header row: menu button, the model selector, and the new chat button. The model selector is a clickable
- * label with a chevron, and the new chat button sits right after it.
+ * Header row: the menu button and model icon on the left, and the new chat and settings buttons on the right.
  */
 @Composable
 private fun MainHeader() {
@@ -118,24 +104,25 @@ private fun MainHeader() {
             )
         }
         Spacer(Modifier.width(HeaderTitleGap))
-        Row(
-            modifier = Modifier
-                .heightIn(min = HeaderButtonSize)
-                .clickable(onClick = {})
-                .padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Box(
+            modifier = Modifier.size(HeaderButtonSize),
+            contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = stringResource(R.string.model),
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
             Icon(
-                painter = painterResource(R.drawable.ic_expand_more),
-                contentDescription = null,
+                painter = painterResource(R.drawable.ic_smart_toy),
+                contentDescription = stringResource(R.string.model),
                 tint = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        IconButton(
+            onClick = {},
+            modifier = Modifier.size(HeaderButtonSize),
+            colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_edit_square),
+                contentDescription = stringResource(R.string.new_chat),
             )
         }
         Spacer(Modifier.width(HeaderActionGap))
@@ -145,8 +132,8 @@ private fun MainHeader() {
             colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
         ) {
             Icon(
-                painter = painterResource(R.drawable.ic_edit_square),
-                contentDescription = stringResource(R.string.new_chat),
+                painter = painterResource(R.drawable.ic_settings),
+                contentDescription = stringResource(R.string.settings),
             )
         }
     }
