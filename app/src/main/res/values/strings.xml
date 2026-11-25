@@ -8,4 +8,14 @@
     <string name="voice_input">Voice input</string>
     <string name="voice_mode">Voice mode</string>
     <string name="input_placeholder">Ask anything</string>
+    <string-array name="intro_subtitles">
+        <item>Any new ideas to explore?</item>
+        <item>What should we build today?</item>
+        <item>What is on your mind?</item>
+        <item>Where should we start?</item>
+        <item>Ready when you are.</item>
+        <item>What can I help you with?</item>
+        <item>What would you like to explore?</item>
+        <item>Got a question? Let\'s dig in.</item>
+    </string-array>
 </resources>

@@ -2,6 +2,7 @@ package com.example.aichat.ui.main
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import kotlin.random.Random
 
 class MainViewModelTest {
 
@@ -9,7 +10,6 @@ class MainViewModelTest {
 
     @Test
     fun initialInputIsEmpty() {
-        assertEquals(MainUiState(), viewModel.uiState.value)
         assertEquals("", viewModel.uiState.value.inputText)
     }
 
@@ -28,5 +28,22 @@ class MainViewModelTest {
         viewModel.onInputChange("")
 
         assertEquals("", viewModel.uiState.value.inputText)
+    }
+
+    @Test
+    fun subtitleSeedIsPickedWhenTheViewModelIsCreated() {
+        val seededViewModel = MainViewModel(Random(42))
+
+        assertEquals(Random(42).nextInt(), seededViewModel.uiState.value.subtitleSeed)
+    }
+
+    @Test
+    fun inputChangesKeepTheSubtitleSeed() {
+        val seededViewModel = MainViewModel(Random(42))
+        val seed = seededViewModel.uiState.value.subtitleSeed
+
+        seededViewModel.onInputChange("hello")
+
+        assertEquals(seed, seededViewModel.uiState.value.subtitleSeed)
     }
 }
