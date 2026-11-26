@@ -133,8 +133,6 @@ fun InputBar(
         if (focused) menuExpanded = false
     }
     BackHandler(enabled = menuExpanded) { menuExpanded = false }
-    // Back releases the field right away, so the bar collapses without waiting for the keyboard to finish hiding.
-    BackHandler(enabled = focused) { focusManager.clearFocus() }
 
     InputBarContent(
         fieldState = fieldState,

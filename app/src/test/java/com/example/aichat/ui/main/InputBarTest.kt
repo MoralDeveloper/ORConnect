@@ -1,7 +1,5 @@
 package com.example.aichat.ui.main
 
-import androidx.activity.OnBackPressedDispatcher
-import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.mutableStateOf
@@ -22,7 +20,6 @@ import androidx.compose.ui.test.performTouchInput
 import com.example.aichat.R
 import com.example.aichat.ui.theme.AIChatTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,7 +35,6 @@ class InputBarTest {
     private val context = RuntimeEnvironment.getApplication()
     private val input = mutableStateOf("")
     private val imeVisible = mutableStateOf(false)
-    private var backDispatcher: OnBackPressedDispatcher? = null
 
     @Test
     fun typingUpdatesTheInputText() {
@@ -88,20 +84,6 @@ class InputBarTest {
         imeVisible.value = false
 
         composeTestRule.waitUntil(timeoutMillis = 5_000) { kotlin.math.abs(barWidth() - collapsedWidth) < 0.5f }
-    }
-
-    @Test
-    fun backPressReturnsTheBarToItsNormalWidthWhileTheKeyboardIsStillUp() {
-        imeVisible.value = true
-        showInputBar()
-        val collapsedWidth = barWidth()
-        composeTestRule.onNodeWithTag(InputBarTestTag).performClick()
-        composeTestRule.waitUntil(timeoutMillis = 5_000) { barWidth() > collapsedWidth + 1f }
-
-        composeTestRule.runOnUiThread { backDispatcher!!.onBackPressed() }
-
-        composeTestRule.waitUntil(timeoutMillis = 5_000) { kotlin.math.abs(barWidth() - collapsedWidth) < 0.5f }
-        assertTrue(imeVisible.value)
     }
 
     @Test
@@ -162,7 +144,6 @@ class InputBarTest {
     private fun showInputBar() {
         composeTestRule.setContent {
             AIChatTheme {
-                backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
                     InputBar(
                         text = input.value,
