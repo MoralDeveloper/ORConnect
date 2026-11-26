@@ -185,6 +185,61 @@ class InputBarTest {
     }
 
     @Test
+    fun aBarWithTextStaysWideAfterTheKeyboardHides() {
+        imeBottom.value = KeyboardHeight
+        showInputBar()
+        val collapsedWidth = barWidth()
+        composeTestRule.onNodeWithTag(InputBarTestTag).performClick()
+        composeTestRule.onNode(hasSetTextAction()).performTextInput("hello")
+        composeTestRule.waitUntil(timeoutMillis = 5_000) { barWidth() > collapsedWidth + 1f }
+        val expandedWidth = barWidth()
+
+        imeBottom.value = 0
+        composeTestRule.waitForIdle()
+
+        assertEquals(expandedWidth, barWidth(), 0.5f)
+    }
+
+    @Test
+    fun tappingWhileTheKeyboardStartsToHideKeepsTheBarWide() {
+        imeBottom.value = KeyboardHeight
+        showInputBar()
+        val collapsedWidth = barWidth()
+        composeTestRule.onNodeWithTag(InputBarTestTag).performClick()
+        composeTestRule.waitUntil(timeoutMillis = 5_000) { barWidth() > collapsedWidth + 1f }
+
+        // The tap lands while the keyboard is still hiding, before the bar has collapsed.
+        imeBottom.value = KeyboardHeight - 10
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag(InputBarTestTag).performClick()
+
+        // The hide that was already running carries on, then the keyboard rises back to full height.
+        imeBottom.value = KeyboardHeight / 2
+        composeTestRule.waitForIdle()
+        imeBottom.value = KeyboardHeight
+        composeTestRule.waitForIdle()
+
+        assertTrue(barWidth() > collapsedWidth + 1f)
+    }
+
+    @Test
+    fun tappingTheBarRightAfterTheKeyboardHidesKeepsItWide() {
+        imeBottom.value = KeyboardHeight
+        showInputBar()
+        val collapsedWidth = barWidth()
+        composeTestRule.onNodeWithTag(InputBarTestTag).performClick()
+        composeTestRule.waitUntil(timeoutMillis = 5_000) { barWidth() > collapsedWidth + 1f }
+        imeBottom.value = 0
+        composeTestRule.waitUntil(timeoutMillis = 5_000) { kotlin.math.abs(barWidth() - collapsedWidth) < 0.5f }
+
+        composeTestRule.onNodeWithTag(InputBarTestTag).performClick()
+        imeBottom.value = KeyboardHeight
+        composeTestRule.waitForIdle()
+
+        assertTrue(barWidth() > collapsedWidth + 1f)
+    }
+
+    @Test
     fun tappingThePlusButtonOpensTheMenu() {
         showInputBar()
 

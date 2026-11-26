@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -98,10 +99,10 @@ private val InputBarImeSettleTolerance = 24.dp
  * opens a menu of attachment and chat options above the bar. The text field takes the width left between the
  * buttons, so the buttons keep their size on every window size.
  *
- * Tapping the bar focuses the text field, which widens the bar by [InputBarFocusedExpansion]. Hiding the
- * keyboard narrows the bar once it has dropped by more than the settle tolerance, and the focus is cleared
- * once the keyboard is gone. Tapping the bar while it narrows reopens the keyboard.
- */
+  * Tapping the bar focuses the text field, which widens the bar by [InputBarFocusedExpansion]. Hiding the
+  * keyboard narrows the bar once it has dropped by more than the settle tolerance, and the focus is cleared
+  * once the keyboard is gone. A bar with text stays wide. Tapping the bar while the keyboard hides reopens it.
+  */
 @Composable
 fun InputBar(
     text: String,
@@ -129,27 +130,28 @@ fun InputBar(
     // Set when the keyboard starts to hide while the field has focus. The bar narrows, but keeps focus until the
     // keyboard is gone, so the keyboard is never told to hide in the middle of a reopen.
     var collapsing by remember { mutableStateOf(false) }
-    // Set when a tap reopens the keyboard during a collapse. Hide frames that are still running are ignored until
+    // Set when a tap reopens the keyboard while it is hiding. Hide frames that are still running are ignored until
     // the keyboard starts to rise again.
     var reopening by remember { mutableStateOf(false) }
+    // The highest keyboard inset since it was last fully hidden. A smaller inset means the keyboard is hiding.
+    var imePeakBottom by remember { mutableIntStateOf(0) }
     var menuExpanded by remember { mutableStateOf(false) }
     val expansion by animateDpAsState(
-        targetValue = if (focused && !collapsing) InputBarFocusedExpansion else 0.dp,
+        // Text keeps the bar wide, even after the keyboard hides.
+        targetValue = if (text.isNotEmpty() || (focused && !collapsing)) InputBarFocusedExpansion else 0.dp,
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "input bar expansion",
     )
 
     // The keyboard's bottom inset shrinks on every frame while it hides. The bar narrows once the inset falls more
-    // than the settle tolerance below the highest height seen, and the focus is cleared once the keyboard is gone.
+    // than the settle tolerance below the peak, and the focus is cleared once the keyboard is gone.
     val density = LocalDensity.current
     val currentFocused by rememberUpdatedState(focused)
     val settleTolerancePx = with(density) { InputBarImeSettleTolerance.roundToPx() }
     LaunchedEffect(imeInsets, density) {
-        // The highest inset since the keyboard was last fully hidden.
-        var peakBottom = 0
         snapshotFlow { imeInsets.getBottom(density) }.collect { bottom ->
-            val hiding = bottom < peakBottom - settleTolerancePx
-            peakBottom = if (bottom == 0) 0 else maxOf(peakBottom, bottom)
+            val hiding = bottom < imePeakBottom - settleTolerancePx
+            imePeakBottom = if (bottom == 0) 0 else maxOf(imePeakBottom, bottom)
             when {
                 // Hide frames that are still running are ignored. The guard ends once the keyboard rises back to
                 // its peak, so a small settle dip after that does not collapse the bar.
@@ -167,9 +169,11 @@ fun InputBar(
     }
     BackHandler(enabled = menuExpanded) { menuExpanded = false }
 
-    // Asks for the keyboard again. A collapse in progress ends here, and the hide frames that follow are ignored.
+    // True while the keyboard is hiding, including the frames after a collapse. A tap then reopens the keyboard.
+    val keyboardHiding = { collapsing || imeInsets.getBottom(density) < imePeakBottom }
+    // Asks for the keyboard again. A hide in progress ends here, and the hide frames that follow are ignored.
     val reopenKeyboard = {
-        if (collapsing) {
+        if (keyboardHiding()) {
             reopening = true
             collapsing = false
         }
@@ -197,7 +201,7 @@ fun InputBar(
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
-                        if (event.type == PointerEventType.Press && collapsing) currentReopenKeyboard()
+                        if (event.type == PointerEventType.Press && keyboardHiding()) currentReopenKeyboard()
                     }
                 }
             },

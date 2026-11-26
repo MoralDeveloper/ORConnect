@@ -32,7 +32,8 @@ fun InputBarIdleScreenshot() {
 fun InputBarTypedScreenshot() {
     AIChatTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
-            Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+            // Text keeps the bar widened, so it gets the same 43dp side margin as the main screen.
+            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 43.dp, vertical = 16.dp)) {
                 InputBar(text = "Hello", onTextChange = {})
             }
         }
