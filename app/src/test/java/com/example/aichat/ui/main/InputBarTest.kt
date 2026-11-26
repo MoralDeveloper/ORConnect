@@ -1,7 +1,9 @@
 package com.example.aichat.ui.main
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -17,6 +19,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import com.example.aichat.R
 import com.example.aichat.ui.theme.AIChatTheme
 import org.junit.Assert.assertEquals
@@ -34,7 +38,7 @@ class InputBarTest {
 
     private val context = RuntimeEnvironment.getApplication()
     private val input = mutableStateOf("")
-    private val imeVisible = mutableStateOf(false)
+    private val imeBottom = mutableStateOf(0)
 
     @Test
     fun typingUpdatesTheInputText() {
@@ -74,16 +78,44 @@ class InputBarTest {
 
     @Test
     fun hidingTheKeyboardReturnsTheBarToItsNormalWidth() {
+        imeBottom.value = KeyboardHeight
         showInputBar()
         val collapsedWidth = barWidth()
         composeTestRule.onNodeWithTag(InputBarTestTag).performClick()
         composeTestRule.waitUntil(timeoutMillis = 5_000) { barWidth() > collapsedWidth + 1f }
 
-        imeVisible.value = true
-        composeTestRule.waitForIdle()
-        imeVisible.value = false
-
+        imeBottom.value = 0
         composeTestRule.waitUntil(timeoutMillis = 5_000) { kotlin.math.abs(barWidth() - collapsedWidth) < 0.5f }
+    }
+
+    @Test
+    fun theBarCollapsesAsSoonAsTheKeyboardStartsToHide() {
+        imeBottom.value = KeyboardHeight
+        showInputBar()
+        val collapsedWidth = barWidth()
+        composeTestRule.onNodeWithTag(InputBarTestTag).performClick()
+        composeTestRule.waitUntil(timeoutMillis = 5_000) { barWidth() > collapsedWidth + 1f }
+
+        // The keyboard is only partly hidden, so its inset is still above zero.
+        imeBottom.value = KeyboardHeight / 2
+        composeTestRule.waitUntil(timeoutMillis = 5_000) { kotlin.math.abs(barWidth() - collapsedWidth) < 0.5f }
+        assertEquals(KeyboardHeight / 2, imeBottom.value)
+    }
+
+    @Test
+    fun theBarStaysWideWhileTheKeyboardOpens() {
+        showInputBar()
+        val collapsedWidth = barWidth()
+        composeTestRule.onNodeWithTag(InputBarTestTag).performClick()
+        composeTestRule.waitUntil(timeoutMillis = 5_000) { barWidth() > collapsedWidth + 1f }
+
+        imeBottom.value = KeyboardHeight / 2
+        composeTestRule.waitForIdle()
+        imeBottom.value = KeyboardHeight
+        composeTestRule.waitForIdle()
+
+        val expectedGrowth = with(composeTestRule.density) { InputBarFocusedExpansion.toPx() }
+        assertEquals(expectedGrowth, barWidth() - collapsedWidth, 0.5f)
     }
 
     @Test
@@ -148,10 +180,22 @@ class InputBarTest {
                     InputBar(
                         text = input.value,
                         onTextChange = { input.value = it },
-                        imeVisible = imeVisible.value,
+                        imeInsets = FakeImeInsets(imeBottom),
                     )
                 }
             }
         }
+    }
+
+    /** Insets that report the keyboard's bottom height from [bottom], so a test can move the keyboard. */
+    private class FakeImeInsets(private val bottom: State<Int>) : WindowInsets {
+        override fun getLeft(density: Density, layoutDirection: LayoutDirection) = 0
+        override fun getTop(density: Density) = 0
+        override fun getRight(density: Density, layoutDirection: LayoutDirection) = 0
+        override fun getBottom(density: Density) = bottom.value
+    }
+
+    private companion object {
+        const val KeyboardHeight = 800
     }
 }

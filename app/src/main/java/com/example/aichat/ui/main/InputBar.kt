@@ -7,13 +7,12 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
@@ -49,6 +48,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -93,13 +93,12 @@ internal val InputBarFocusedExpansion = 64.dp
  * Tapping the bar focuses the text field, which widens the bar by [InputBarFocusedExpansion]. Hiding the
  * keyboard clears the focus, which returns the bar to its normal width.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun InputBar(
     text: String,
     onTextChange: (String) -> Unit,
     modifier: Modifier = Modifier,
-    imeVisible: Boolean = WindowInsets.isImeVisible,
+    imeInsets: WindowInsets = WindowInsets.ime,
 ) {
     val fieldState = rememberTextFieldState(initialText = text)
     val currentText by rememberUpdatedState(text)
@@ -124,9 +123,16 @@ fun InputBar(
         label = "input bar expansion",
     )
 
-    // Hiding the keyboard leaves the field focused. Clearing the focus collapses the bar back to its normal width.
-    LaunchedEffect(imeVisible) {
-        if (!imeVisible) focusManager.clearFocus()
+    // The keyboard's bottom inset shrinks on every frame while it hides. Clearing the focus at the first decrease
+    // collapses the bar as the keyboard starts to go, rather than after it has finished hiding.
+    val density = LocalDensity.current
+    val currentFocused by rememberUpdatedState(focused)
+    LaunchedEffect(imeInsets, density) {
+        var previousBottom = imeInsets.getBottom(density)
+        snapshotFlow { imeInsets.getBottom(density) }.collect { bottom ->
+            if (bottom < previousBottom && currentFocused) focusManager.clearFocus()
+            previousBottom = bottom
+        }
     }
     // Focusing the field closes the menu, so the two never stay open together.
     LaunchedEffect(focused) {
