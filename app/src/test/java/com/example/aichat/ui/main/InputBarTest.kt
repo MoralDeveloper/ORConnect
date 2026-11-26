@@ -3,11 +3,14 @@ package com.example.aichat.ui.main
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
@@ -24,6 +27,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import com.example.aichat.R
 import com.example.aichat.ui.theme.AIChatTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,6 +43,7 @@ class InputBarTest {
     private val context = RuntimeEnvironment.getApplication()
     private val input = mutableStateOf("")
     private val imeBottom = mutableStateOf(0)
+    private val keyboard = FakeKeyboardController()
 
     @Test
     fun typingUpdatesTheInputText() {
@@ -119,6 +124,47 @@ class InputBarTest {
     }
 
     @Test
+    fun tappingTheBarWhileItCollapsesReopensTheKeyboard() {
+        imeBottom.value = KeyboardHeight
+        showInputBar()
+        val collapsedWidth = barWidth()
+        composeTestRule.onNodeWithTag(InputBarTestTag).performClick()
+        composeTestRule.waitUntil(timeoutMillis = 5_000) { barWidth() > collapsedWidth + 1f }
+        imeBottom.value = KeyboardHeight / 2
+        composeTestRule.waitUntil(timeoutMillis = 5_000) { kotlin.math.abs(barWidth() - collapsedWidth) < 0.5f }
+        val showsBeforeTap = keyboard.shows
+
+        composeTestRule.onNodeWithTag(InputBarTestTag).performClick()
+        composeTestRule.waitForIdle()
+
+        assertTrue(keyboard.shows > showsBeforeTap)
+        assertTrue(barWidth() > collapsedWidth + 1f)
+    }
+
+    @Test
+    fun hideFramesThatFollowAReopenDoNotCollapseTheBar() {
+        imeBottom.value = KeyboardHeight
+        showInputBar()
+        val collapsedWidth = barWidth()
+        composeTestRule.onNodeWithTag(InputBarTestTag).performClick()
+        composeTestRule.waitUntil(timeoutMillis = 5_000) { barWidth() > collapsedWidth + 1f }
+        imeBottom.value = KeyboardHeight / 2
+        composeTestRule.waitUntil(timeoutMillis = 5_000) { kotlin.math.abs(barWidth() - collapsedWidth) < 0.5f }
+        composeTestRule.onNodeWithTag(InputBarTestTag).performClick()
+
+        // The hide that was already running keeps going for a few frames before the keyboard rises again.
+        imeBottom.value = KeyboardHeight / 4
+        composeTestRule.waitForIdle()
+        imeBottom.value = KeyboardHeight
+        composeTestRule.waitForIdle()
+        assertTrue(barWidth() > collapsedWidth + 1f)
+
+        // A later hide collapses the bar again.
+        imeBottom.value = KeyboardHeight / 2
+        composeTestRule.waitUntil(timeoutMillis = 5_000) { kotlin.math.abs(barWidth() - collapsedWidth) < 0.5f }
+    }
+
+    @Test
     fun tappingThePlusButtonOpensTheMenu() {
         showInputBar()
 
@@ -177,14 +223,28 @@ class InputBarTest {
         composeTestRule.setContent {
             AIChatTheme {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-                    InputBar(
-                        text = input.value,
-                        onTextChange = { input.value = it },
-                        imeInsets = FakeImeInsets(imeBottom),
-                    )
+                    CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
+                        InputBar(
+                            text = input.value,
+                            onTextChange = { input.value = it },
+                            imeInsets = FakeImeInsets(imeBottom),
+                        )
+                    }
                 }
             }
         }
+    }
+
+    /** Counts keyboard show requests, so a test can check that a tap asks for the keyboard. */
+    private class FakeKeyboardController : SoftwareKeyboardController {
+        var shows = 0
+            private set
+
+        override fun show() {
+            shows++
+        }
+
+        override fun hide() = Unit
     }
 
     /** Insets that report the keyboard's bottom height from [bottom], so a test can move the keyboard. */

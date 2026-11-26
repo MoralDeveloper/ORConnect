@@ -47,9 +47,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -90,8 +94,9 @@ internal val InputBarFocusedExpansion = 64.dp
  * opens a menu of attachment and chat options above the bar. The text field takes the width left between the
  * buttons, so the buttons keep their size on every window size.
  *
- * Tapping the bar focuses the text field, which widens the bar by [InputBarFocusedExpansion]. Hiding the
- * keyboard clears the focus, which returns the bar to its normal width.
+  * Tapping the bar focuses the text field, which widens the bar by [InputBarFocusedExpansion]. Hiding the
+  * keyboard narrows the bar as it starts to hide, and the focus is cleared once the keyboard is gone.
+
  */
 @Composable
 fun InputBar(
@@ -115,22 +120,35 @@ fun InputBar(
 
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     var focused by remember { mutableStateOf(false) }
+    // Set when the keyboard starts to hide while the field has focus. The bar narrows, but keeps focus until the
+    // keyboard is gone, so the keyboard is never told to hide in the middle of a reopen.
+    var collapsing by remember { mutableStateOf(false) }
+    // Set when a tap reopens the keyboard during a collapse. Hide frames that are still running are ignored until
+    // the keyboard starts to rise again.
+    var reopening by remember { mutableStateOf(false) }
     var menuExpanded by remember { mutableStateOf(false) }
     val expansion by animateDpAsState(
-        targetValue = if (focused) InputBarFocusedExpansion else 0.dp,
+        targetValue = if (focused && !collapsing) InputBarFocusedExpansion else 0.dp,
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "input bar expansion",
     )
 
-    // The keyboard's bottom inset shrinks on every frame while it hides. Clearing the focus at the first decrease
-    // collapses the bar as the keyboard starts to go, rather than after it has finished hiding.
+    // The keyboard's bottom inset shrinks on every frame while it hides. The first decrease narrows the bar, and the
+    // focus is cleared once the keyboard has reached zero.
     val density = LocalDensity.current
     val currentFocused by rememberUpdatedState(focused)
     LaunchedEffect(imeInsets, density) {
         var previousBottom = imeInsets.getBottom(density)
         snapshotFlow { imeInsets.getBottom(density) }.collect { bottom ->
-            if (bottom < previousBottom && currentFocused) focusManager.clearFocus()
+            when {
+                bottom > previousBottom -> reopening = false
+                bottom < previousBottom && currentFocused && !reopening -> {
+                    collapsing = true
+                    if (bottom == 0) focusManager.clearFocus()
+                }
+            }
             previousBottom = bottom
         }
     }
@@ -139,6 +157,17 @@ fun InputBar(
         if (focused) menuExpanded = false
     }
     BackHandler(enabled = menuExpanded) { menuExpanded = false }
+
+    // Asks for the keyboard again. A collapse in progress ends here, and the hide frames that follow are ignored.
+    val reopenKeyboard = {
+        if (collapsing) {
+            reopening = true
+            collapsing = false
+        }
+        focusRequester.requestFocus()
+        keyboardController?.show()
+    }
+    val currentReopenKeyboard by rememberUpdatedState(reopenKeyboard)
 
     InputBarContent(
         fieldState = fieldState,
@@ -149,8 +178,21 @@ fun InputBar(
         modifier = modifier,
         fieldModifier = Modifier
             .focusRequester(focusRequester)
-            .onFocusChanged { focused = it.isFocused },
-        onBarClick = { focusRequester.requestFocus() },
+            .onFocusChanged {
+                focused = it.isFocused
+                if (it.isFocused) collapsing = false
+            }
+            // The field takes most of the bar and handles its own taps, so a press on it is watched here too.
+            // The listener does not consume the press, so the field still places the cursor.
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        if (event.type == PointerEventType.Press && collapsing) currentReopenKeyboard()
+                    }
+                }
+            },
+        onBarClick = { currentReopenKeyboard() },
     )
 }
 
