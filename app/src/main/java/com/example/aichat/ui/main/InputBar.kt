@@ -127,8 +127,9 @@ fun InputBar(
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     var focused by remember { mutableStateOf(false) }
-    // Set when the keyboard starts to hide while the field has focus. The bar narrows, but keeps focus until the
-    // keyboard is gone, so the keyboard is never told to hide in the middle of a reopen.
+    // Set when the keyboard starts to hide while the field has focus, and cleared once it stops hiding. The bar
+    // narrows while it is set, but keeps focus until the keyboard is gone, so the keyboard is never told to hide in
+    // the middle of a reopen.
     var collapsing by remember { mutableStateOf(false) }
     // Set when a tap reopens the keyboard while it is hiding. Hide frames that are still running are ignored until
     // the keyboard starts to rise again.
@@ -160,6 +161,8 @@ fun InputBar(
                     collapsing = true
                     if (bottom == 0) focusManager.clearFocus()
                 }
+                // The keyboard is open or has come back up after a partial hide, so the bar widens again.
+                !hiding -> collapsing = false
             }
         }
     }

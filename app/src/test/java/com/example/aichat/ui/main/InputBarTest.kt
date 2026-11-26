@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.test.assertIsDisplayed
@@ -20,7 +21,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -236,6 +239,49 @@ class InputBarTest {
         imeBottom.value = KeyboardHeight
         composeTestRule.waitForIdle()
 
+        assertTrue(barWidth() > collapsedWidth + 1f)
+    }
+
+    @Test
+    fun clearingTheTextAfterReopeningTheKeyboardKeepsTheBarWide() {
+        imeBottom.value = KeyboardHeight
+        showInputBar()
+        val collapsedWidth = barWidth()
+        composeTestRule.onNodeWithTag(InputBarTestTag).performClick()
+        composeTestRule.onNode(hasSetTextAction()).performTextInput("hello")
+        imeBottom.value = KeyboardHeight / 2
+        composeTestRule.waitForIdle()
+        imeBottom.value = 0
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag(InputBarTestTag).performClick()
+        imeBottom.value = KeyboardHeight
+        composeTestRule.waitForIdle()
+        composeTestRule.onNode(hasSetTextAction()).performKeyInput { repeat(5) { pressKey(Key.Backspace) } }
+        composeTestRule.waitForIdle()
+
+        assertTrue(input.value.isEmpty())
+        assertTrue(barWidth() > collapsedWidth + 1f)
+    }
+
+    @Test
+    fun aKeyboardThatComesBackAfterAPartialHideWidensTheBarAgain() {
+        imeBottom.value = KeyboardHeight
+        showInputBar()
+        val collapsedWidth = barWidth()
+        composeTestRule.onNodeWithTag(InputBarTestTag).performClick()
+        composeTestRule.onNode(hasSetTextAction()).performTextInput("hello")
+        composeTestRule.waitUntil(timeoutMillis = 5_000) { barWidth() > collapsedWidth + 1f }
+
+        // The hide starts, then the keyboard springs back up without the bar being tapped.
+        imeBottom.value = KeyboardHeight / 2
+        composeTestRule.waitForIdle()
+        imeBottom.value = KeyboardHeight
+        composeTestRule.waitForIdle()
+        composeTestRule.onNode(hasSetTextAction()).performKeyInput { repeat(5) { pressKey(Key.Backspace) } }
+        composeTestRule.waitForIdle()
+
+        assertEquals("", input.value)
         assertTrue(barWidth() > collapsedWidth + 1f)
     }
 
