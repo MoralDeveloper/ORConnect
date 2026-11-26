@@ -165,6 +165,26 @@ class InputBarTest {
     }
 
     @Test
+    fun aSmallSettleDipAfterReopeningDoesNotCollapseTheBar() {
+        imeBottom.value = KeyboardHeight
+        showInputBar()
+        val collapsedWidth = barWidth()
+        composeTestRule.onNodeWithTag(InputBarTestTag).performClick()
+        composeTestRule.waitUntil(timeoutMillis = 5_000) { barWidth() > collapsedWidth + 1f }
+        imeBottom.value = KeyboardHeight / 2
+        composeTestRule.waitUntil(timeoutMillis = 5_000) { kotlin.math.abs(barWidth() - collapsedWidth) < 0.5f }
+        composeTestRule.onNodeWithTag(InputBarTestTag).performClick()
+
+        // The keyboard finishes rising, then settles a few pixels lower. That is not a hide.
+        imeBottom.value = KeyboardHeight
+        composeTestRule.waitForIdle()
+        imeBottom.value = KeyboardHeight - 20
+        composeTestRule.waitForIdle()
+
+        assertTrue(barWidth() > collapsedWidth + 1f)
+    }
+
+    @Test
     fun tappingThePlusButtonOpensTheMenu() {
         showInputBar()
 

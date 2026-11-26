@@ -88,15 +88,19 @@ private val InputBarMenuGap = 12.dp
 // The bar grows by this much in total while the text field has focus: half on each side, kept centered.
 internal val InputBarFocusedExpansion = 64.dp
 
+// The keyboard can settle a little below its full height after it opens. A drop smaller than this, measured from
+// the highest height seen, is not a hide.
+private val InputBarImeSettleTolerance = 24.dp
+
 /**
  * The input bar at the bottom of the main screen: a Material 3 Expressive floating toolbar holding a plus
  * button, a text field with a placeholder, a voice input button, and a voice mode button. The plus button
  * opens a menu of attachment and chat options above the bar. The text field takes the width left between the
  * buttons, so the buttons keep their size on every window size.
  *
-  * Tapping the bar focuses the text field, which widens the bar by [InputBarFocusedExpansion]. Hiding the
-  * keyboard narrows the bar as it starts to hide, and the focus is cleared once the keyboard is gone.
-
+ * Tapping the bar focuses the text field, which widens the bar by [InputBarFocusedExpansion]. Hiding the
+ * keyboard narrows the bar once it has dropped by more than the settle tolerance, and the focus is cleared
+ * once the keyboard is gone. Tapping the bar while it narrows reopens the keyboard.
  */
 @Composable
 fun InputBar(
@@ -135,21 +139,26 @@ fun InputBar(
         label = "input bar expansion",
     )
 
-    // The keyboard's bottom inset shrinks on every frame while it hides. The first decrease narrows the bar, and the
-    // focus is cleared once the keyboard has reached zero.
+    // The keyboard's bottom inset shrinks on every frame while it hides. The bar narrows once the inset falls more
+    // than the settle tolerance below the highest height seen, and the focus is cleared once the keyboard is gone.
     val density = LocalDensity.current
     val currentFocused by rememberUpdatedState(focused)
+    val settleTolerancePx = with(density) { InputBarImeSettleTolerance.roundToPx() }
     LaunchedEffect(imeInsets, density) {
-        var previousBottom = imeInsets.getBottom(density)
+        // The highest inset since the keyboard was last fully hidden.
+        var peakBottom = 0
         snapshotFlow { imeInsets.getBottom(density) }.collect { bottom ->
+            val hiding = bottom < peakBottom - settleTolerancePx
+            peakBottom = if (bottom == 0) 0 else maxOf(peakBottom, bottom)
             when {
-                bottom > previousBottom -> reopening = false
-                bottom < previousBottom && currentFocused && !reopening -> {
+                // Hide frames that are still running are ignored. The guard ends once the keyboard rises back to
+                // its peak, so a small settle dip after that does not collapse the bar.
+                reopening -> if (bottom > 0 && !hiding) reopening = false
+                hiding && currentFocused -> {
                     collapsing = true
                     if (bottom == 0) focusManager.clearFocus()
                 }
             }
-            previousBottom = bottom
         }
     }
     // Focusing the field closes the menu, so the two never stay open together.
