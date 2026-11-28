@@ -31,8 +31,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.aichat.R
+import com.example.aichat.data.models.ModelsRepository
+import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.ui.components.AdaptiveContent
-import com.example.aichat.ui.components.ModalSideSheet
 import com.example.aichat.ui.theme.AIChatTheme
 
 // Touch target for the header buttons. Matches the 48dp minimum touch target.
@@ -54,8 +55,10 @@ private val InputBarSideInset = 25.dp
 
 @Composable
 fun MainScreen(
-    viewModel: MainViewModel = viewModel(),
+    modelsRepository: ModelsRepository,
+    settingsRepository: SettingsRepository,
     onOpenSettings: () -> Unit,
+    viewModel: MainViewModel = viewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     MainContent(
@@ -64,6 +67,13 @@ fun MainScreen(
         onAddModelsOpenChange = viewModel::onAddModelsOpenChange,
         onOpenSettings = onOpenSettings,
     )
+    if (uiState.addModelsOpen) {
+        AddModelsSheet(
+            modelsRepository = modelsRepository,
+            settingsRepository = settingsRepository,
+            onDismissRequest = { viewModel.onAddModelsOpenChange(false) },
+        )
+    }
 }
 
 /**
@@ -95,12 +105,6 @@ fun MainContent(
                 onTextChange = onInputChange,
                 modifier = Modifier
                     .padding(start = InputBarSideInset, end = InputBarSideInset, bottom = InputBarBottomSpacing),
-            )
-        }
-        if (uiState.addModelsOpen) {
-            ModalSideSheet(
-                headline = stringResource(R.string.add_models),
-                onDismissRequest = { onAddModelsOpenChange(false) },
             )
         }
     }

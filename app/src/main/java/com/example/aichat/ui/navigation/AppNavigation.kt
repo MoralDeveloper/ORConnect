@@ -19,13 +19,14 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.ui.main.MainScreen
 import com.example.aichat.ui.settings.SettingsScreen
 import com.example.aichat.ui.settings.SettingsViewModel
 
 @Composable
-fun AppNavigation(settingsRepository: SettingsRepository) {
+fun AppNavigation(settingsRepository: SettingsRepository, modelsRepository: ModelsRepository) {
     val context = LocalContext.current
     val backStack = rememberNavBackStack(MainRoute)
     val slideTransition = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
@@ -55,7 +56,11 @@ fun AppNavigation(settingsRepository: SettingsRepository) {
             predictivePopTransitionSpec = { _: Int -> slideBackward(slideTransition) },
             entryProvider = entryProvider {
                 entry<MainRoute> {
-                    MainScreen(onOpenSettings = { backStack.add(SettingsRoute) })
+                    MainScreen(
+                        modelsRepository = modelsRepository,
+                        settingsRepository = settingsRepository,
+                        onOpenSettings = { backStack.add(SettingsRoute) },
+                    )
                 }
                 entry<SettingsRoute> {
                     SettingsScreen(

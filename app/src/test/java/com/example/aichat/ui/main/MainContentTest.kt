@@ -65,42 +65,6 @@ class MainContentTest {
         assertEquals(true, openRequest)
     }
 
-    @Test
-    fun openAddModelsSheetShowsItsHeadline() {
-        composeTestRule.setContent {
-            AIChatTheme {
-                MainContent(
-                    uiState = MainUiState(addModelsOpen = true),
-                    onInputChange = {},
-                    onAddModelsOpenChange = {},
-                    onOpenSettings = {},
-                )
-            }
-        }
-
-        composeTestRule.onNodeWithText(context.getString(R.string.add_models)).assertIsDisplayed()
-    }
-
-    @Test
-    fun closeButtonAsksToCloseTheAddModelsSheet() {
-        var openRequest: Boolean? = null
-        composeTestRule.setContent {
-            AIChatTheme {
-                MainContent(
-                    uiState = MainUiState(addModelsOpen = true),
-                    onInputChange = {},
-                    onAddModelsOpenChange = { openRequest = it },
-                    onOpenSettings = {},
-                )
-            }
-        }
-
-        composeTestRule.onNodeWithContentDescription(context.getString(R.string.close)).performClick()
-        composeTestRule.waitForIdle()
-
-        assertEquals(false, openRequest)
-    }
-
     private fun boundsOf(text: String): Rect =
         composeTestRule.onNodeWithText(text).fetchSemanticsNode().boundsInRoot
 }

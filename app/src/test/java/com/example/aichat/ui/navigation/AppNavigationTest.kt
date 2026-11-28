@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.example.aichat.R
+import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.ui.theme.AIChatTheme
 import org.junit.Assert.assertTrue
@@ -31,7 +32,7 @@ class AppNavigationTest {
         val repository = SettingsRepository(preferences)
         composeTestRule.setContent {
             AIChatTheme {
-                AppNavigation(settingsRepository = repository)
+                AppNavigation(settingsRepository = repository, modelsRepository = ModelsRepository(repository))
             }
         }
         val keyLabel = context.getString(R.string.settings_openrouter_key)
