@@ -76,7 +76,7 @@ private val InputBarMinHeight = 84.dp
 private val ActionButtonSize = 48.dp
 private val VoiceButtonSize = 44.dp
 
-// The microphone glyph is drawn larger than the default 24dp icon.
+// The plus and microphone glyphs are drawn larger than the default 24dp icon.
 private val ActionIconSize = 30.dp
 
 // Space between the plus button and the text, and between the text and the trailing buttons.
@@ -295,6 +295,7 @@ internal fun InputBarContent(
                 Icon(
                     painter = painterResource(if (menuExpanded) R.drawable.ic_close else R.drawable.ic_add),
                     contentDescription = stringResource(R.string.add),
+                    modifier = Modifier.size(ActionIconSize),
                 )
             }
             Spacer(Modifier.width(LeadingTextGap))
