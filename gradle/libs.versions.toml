@@ -14,6 +14,7 @@ kotlinxSerialization = "1.13.0"
 screenshotEngine = "0.0.1-alpha16"
 robolectric = "4.18"
 okhttp = "5.5.1"
+ratex = "0.1.16"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -40,6 +41,7 @@ kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 okhttp-mockwebserver = { group = "com.squareup.okhttp3", name = "mockwebserver3", version.ref = "okhttp" }
+ratex-android = { group = "io.github.erweixin", name = "ratex-android", version.ref = "ratex" }
 screenshot-validation-api = { group = "com.android.tools.screenshot", name = "screenshot-validation-api", version.ref = "screenshotEngine" }
 
 [plugins]

@@ -68,6 +68,12 @@ android {
     }
 }
 
+// Unit and screenshot tests run on the host JVM. RaTeX's native library is built for the host by
+// scripts/build-ratex-host-lib.sh into build/ratex-host/lib, because the AAR only contains Android ABIs.
+tasks.withType<Test>().configureEach {
+    systemProperty("java.library.path", file("build/ratex-host/lib").absolutePath)
+}
+
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
@@ -85,6 +91,7 @@ dependencies {
     implementation(libs.androidx.navigation3.ui)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
+    implementation(libs.ratex.android)
     testImplementation(libs.junit)
     testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.robolectric)
