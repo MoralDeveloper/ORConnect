@@ -74,6 +74,27 @@ tasks.withType<Test>().configureEach {
     systemProperty("java.library.path", file("build/ratex-host/lib").absolutePath)
 }
 
+// A JVM loads libratex_ffi only once, and each Robolectric sandbox (one per graphics mode) is its own classloader.
+// The pixel tests need NATIVE graphics, so they run in their own JVM here. Every other RaTeX test shares the default
+// sandbox in testDebugUnitTest.
+tasks.withType<Test>().matching { it.name == "testDebugUnitTest" }.configureEach {
+    exclude("**/FormulaRenderingTest*")
+}
+
+val testFormulaRendering by tasks.registering(Test::class) {
+    description = "Runs the formula pixel tests, which need Robolectric native graphics, in their own JVM."
+    group = "verification"
+    val unitTests = provider { tasks.getByName("testDebugUnitTest") as Test }
+    dependsOn("compileDebugUnitTestKotlin")
+    testClassesDirs = files(unitTests.map { it.testClassesDirs })
+    classpath = files(unitTests.map { it.classpath })
+    include("**/FormulaRenderingTest*")
+}
+
+tasks.named("check") {
+    dependsOn(testFormulaRendering)
+}
+
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)

@@ -7,7 +7,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
+/**
+ * Runs under Robolectric like the other tests that load `libratex_ffi`. The JVM loads a native library into only one
+ * classloader, and Robolectric's sandbox is one such classloader, so every RaTeX test has to share it.
+ */
+@RunWith(RobolectricTestRunner::class)
 class RaTeXEngineTest {
 
     @Test
