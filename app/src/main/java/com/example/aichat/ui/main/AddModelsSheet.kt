@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -150,7 +151,10 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
 
 @Composable
 private fun ModelTabs(selectedTab: ModelTab, onTabSelect: (ModelTab) -> Unit) {
-    PrimaryTabRow(selectedTabIndex = selectedTab.ordinal) {
+    PrimaryTabRow(
+        selectedTabIndex = selectedTab.ordinal,
+        containerColor = Color.Transparent,
+    ) {
         ModelTab.entries.forEach { tab ->
             Tab(
                 selected = tab == selectedTab,
@@ -194,7 +198,7 @@ private fun ModelRow(
     ) {
         Column(modifier = Modifier.weight(1f).padding(vertical = 8.dp)) {
             Text(
-                text = model.name.ifBlank { model.id },
+                text = modelDisplayName(model),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -258,6 +262,15 @@ private fun EmptyModels(messageRes: Int, modifier: Modifier = Modifier) {
             textAlign = TextAlign.Center,
         )
     }
+}
+
+/**
+ * OpenRouter names look like "Company: Model". The company is dropped here because the list shows the model
+ * name on its own; search still matches the full name.
+ */
+private fun modelDisplayName(model: OpenRouterModel): String {
+    val name = model.name.ifBlank { model.id }
+    return name.substringAfter(": ", name).ifBlank { name }
 }
 
 private fun ModelTab.labelRes(): Int = when (this) {

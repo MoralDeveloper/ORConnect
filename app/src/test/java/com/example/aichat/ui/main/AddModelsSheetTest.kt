@@ -41,11 +41,13 @@ class AddModelsSheetTest {
     private var dismissals = 0
 
     @Test
-    fun theSheetListsTheCatalogModels() {
+    fun theSheetListsTheCatalogModelsWithoutTheCompanyName() {
         setSheet()
 
-        composeTestRule.onNodeWithText(GPT_NAME).assertIsDisplayed()
-        composeTestRule.onNodeWithText(CLAUDE_NAME).assertIsDisplayed()
+        composeTestRule.onNodeWithText(GPT_TITLE).assertIsDisplayed()
+        composeTestRule.onNodeWithText(CLAUDE_TITLE).assertIsDisplayed()
+        composeTestRule.onAllNodesWithText(GPT_NAME).assertCountEquals(0)
+        composeTestRule.onAllNodesWithText(CLAUDE_NAME).assertCountEquals(0)
     }
 
     @Test
@@ -55,8 +57,8 @@ class AddModelsSheetTest {
         composeTestRule.onNode(hasSetTextAction()).performTextInput("claude")
         composeTestRule.waitForIdle()
 
-        composeTestRule.onAllNodesWithText(GPT_NAME).assertCountEquals(0)
-        composeTestRule.onNodeWithText(CLAUDE_NAME).assertIsDisplayed()
+        composeTestRule.onAllNodesWithText(GPT_TITLE).assertCountEquals(0)
+        composeTestRule.onNodeWithText(CLAUDE_TITLE).assertIsDisplayed()
     }
 
     @Test
@@ -67,8 +69,8 @@ class AddModelsSheetTest {
         composeTestRule.onNodeWithText(context.getString(R.string.tab_favorite)).performClick()
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithText(GPT_NAME).assertIsDisplayed()
-        composeTestRule.onAllNodesWithText(CLAUDE_NAME).assertCountEquals(0)
+        composeTestRule.onNodeWithText(GPT_TITLE).assertIsDisplayed()
+        composeTestRule.onAllNodesWithText(CLAUDE_TITLE).assertCountEquals(0)
         assertEquals(listOf(GPT_ID), settings.loadFavoriteModelIds())
     }
 
@@ -86,11 +88,11 @@ class AddModelsSheetTest {
     fun pickingAModelAddsItToTheRecentTab() {
         setSheet()
 
-        composeTestRule.onNodeWithText(GPT_NAME).performClick()
+        composeTestRule.onNodeWithText(GPT_TITLE).performClick()
         composeTestRule.onNodeWithText(context.getString(R.string.tab_recent)).performClick()
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithText(GPT_NAME).assertIsDisplayed()
+        composeTestRule.onNodeWithText(GPT_TITLE).assertIsDisplayed()
         assertEquals(listOf(GPT_ID), settings.loadRecentModelIds())
     }
 
@@ -103,7 +105,7 @@ class AddModelsSheetTest {
         composeTestRule.onNodeWithText(context.getString(R.string.retry)).performClick()
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithText(GPT_NAME).assertIsDisplayed()
+        composeTestRule.onNodeWithText(GPT_TITLE).assertIsDisplayed()
     }
 
     @Test
@@ -143,6 +145,8 @@ class AddModelsSheetTest {
         const val GPT_ID = "openai/gpt-4o"
         const val GPT_NAME = "OpenAI: GPT-4o"
         const val CLAUDE_NAME = "Anthropic: Claude Sonnet 4.5"
+        const val GPT_TITLE = "GPT-4o"
+        const val CLAUDE_TITLE = "Claude Sonnet 4.5"
 
         const val CATALOG_JSON = "{\"data\":[" +
             "{\"id\":\"$GPT_ID\",\"name\":\"$GPT_NAME\"}," +
