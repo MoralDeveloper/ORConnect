@@ -80,7 +80,7 @@ fun ModalSideSheet(
     var dismissing by remember { mutableStateOf(false) }
     val visibleState = remember { MutableTransitionState(false).apply { targetState = true } }
     val requestDismiss = { dismissing = true }
-    val dimFadeSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val dimFadeSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     Dialog(
         onDismissRequest = requestDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -90,7 +90,7 @@ fun ModalSideSheet(
             LaunchedEffect(Unit) {
                 visibleState.targetState = false
                 // The dialog window dims the whole screen until the dialog is removed, so fade the dim out
-                // on its own, faster than the sheet slides away.
+                // on its own, so the screen undims before the sheet has fully left.
                 launch {
                     val startDim = window?.attributes?.dimAmount ?: 0f
                     animate(startDim, 0f, animationSpec = dimFadeSpec) { value, _ -> window?.setDimAmount(value) }
