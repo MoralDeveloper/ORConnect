@@ -19,6 +19,7 @@ import java.io.IOException
 
 @Serializable
 enum class ChatRole {
+    @SerialName("system") SYSTEM,
     @SerialName("user") USER,
     @SerialName("assistant") ASSISTANT,
 }
@@ -56,7 +57,9 @@ class OpenRouterChatService(
 ) : ChatService {
 
     override fun streamReply(apiKey: String, model: String, messages: List<ChatMessage>): Flow<String> = flow {
-        val body = Json.encodeToString(ChatRequest.serializer(), ChatRequest(model, messages, stream = true))
+        // The instructions are sent with the request only. They are not part of the conversation shown to the user.
+        val conversation = listOf(ChatMessage(ChatRole.SYSTEM, MathFormattingInstructions)) + messages
+        val body = Json.encodeToString(ChatRequest.serializer(), ChatRequest(model, conversation, stream = true))
         val request = Request.Builder()
             .url(endpoint)
             .header("Authorization", "Bearer $apiKey")
@@ -103,3 +106,12 @@ class OpenRouterChatService(
         val JsonMediaType = "application/json".toMediaType()
     }
 }
+
+/**
+ * Asks the model to write math as LaTeX, which the app draws with RaTeX. This is a request, not a guarantee: models
+ * may still reply without delimiters, and then the math shows as plain text.
+ */
+const val MathFormattingInstructions =
+    "When your reply contains mathematics, write it as LaTeX. Put inline formulas between single dollar signs, " +
+        "like \$x^2\$, and display formulas between double dollar signs on their own line, " +
+        "like \$\$\\frac{a}{b}\$\$. Use plain words, not dollar signs, for money."

@@ -94,8 +94,27 @@ class OpenRouterChatServiceTest {
         assertEquals("openai/gpt-4o", body["model"]?.jsonPrimitive?.contentOrNull)
         assertEquals(true, body["stream"]?.jsonPrimitive?.booleanOrNull)
         val messages = body["messages"]!!.jsonArray.map { it.jsonObject }
-        assertEquals(listOf("user", "assistant", "user"), messages.map { it["role"]?.jsonPrimitive?.contentOrNull })
-        assertEquals(listOf("Hi", "Hello", "How are you?"), messages.map { it["content"]?.jsonPrimitive?.contentOrNull })
+        assertEquals(
+            listOf("system", "user", "assistant", "user"),
+            messages.map { it["role"]?.jsonPrimitive?.contentOrNull },
+        )
+        assertEquals(
+            listOf("Hi", "Hello", "How are you?"),
+            messages.drop(1).map { it["content"]?.jsonPrimitive?.contentOrNull },
+        )
+    }
+
+    @Test
+    fun sendsTheMathFormattingInstructionsAsTheFirstMessage() {
+        enqueueStream(event("[DONE]"))
+
+        streamAll()
+
+        val body = Json.parseToJsonElement(requireNotNull(server.takeRequest().body).utf8()).jsonObject
+        val system = body["messages"]!!.jsonArray.first().jsonObject
+        assertEquals("system", system["role"]?.jsonPrimitive?.contentOrNull)
+        assertEquals(MathFormattingInstructions, system["content"]?.jsonPrimitive?.contentOrNull)
+        assertTrue(MathFormattingInstructions.contains("\$\$"))
     }
 
     @Test
