@@ -1,0 +1,79 @@
+package com.example.aichat.ui.navigation
+
+import android.app.Activity
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntOffset
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.NavDisplay
+import com.example.aichat.data.settings.SettingsRepository
+import com.example.aichat.ui.main.MainScreen
+import com.example.aichat.ui.settings.SettingsScreen
+import com.example.aichat.ui.settings.SettingsViewModel
+
+@Composable
+fun AppNavigation(settingsRepository: SettingsRepository) {
+    val context = LocalContext.current
+    val backStack = rememberNavBackStack(MainRoute)
+    val slideTransition = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
+
+    val onBack: () -> Unit = {
+        if (backStack.size > 1) {
+            backStack.removeAt(backStack.lastIndex)
+        } else {
+            (context as? Activity)?.finish()
+        }
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
+        NavDisplay(
+            backStack = backStack,
+            onBack = onBack,
+            entryDecorators = listOf(
+                rememberSaveableStateHolderNavEntryDecorator(),
+                rememberViewModelStoreNavEntryDecorator(),
+            ),
+            transitionSpec = { slideForward(slideTransition) },
+            popTransitionSpec = { slideBackward(slideTransition) },
+            predictivePopTransitionSpec = { _: Int -> slideBackward(slideTransition) },
+            entryProvider = entryProvider {
+                entry<MainRoute> {
+                    MainScreen(onOpenSettings = { backStack.add(SettingsRoute) })
+                }
+                entry<SettingsRoute> {
+                    SettingsScreen(
+                        viewModel = viewModel { SettingsViewModel(settingsRepository) },
+                        onNavigateUp = onBack,
+                    )
+                }
+            },
+        )
+    }
+}
+
+/** New screen slides in from the right while the current one slides out to the left. */
+private fun slideForward(spec: FiniteAnimationSpec<IntOffset>): ContentTransform =
+    slideInHorizontally(animationSpec = spec, initialOffsetX = { it }) togetherWith
+        slideOutHorizontally(animationSpec = spec, targetOffsetX = { -it })
+
+/** Previous screen slides in from the left while the current one slides out to the right. */
+private fun slideBackward(spec: FiniteAnimationSpec<IntOffset>): ContentTransform =
+    slideInHorizontally(animationSpec = spec, initialOffsetX = { -it }) togetherWith
+        slideOutHorizontally(animationSpec = spec, targetOffsetX = { it })

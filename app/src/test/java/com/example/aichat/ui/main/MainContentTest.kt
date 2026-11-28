@@ -27,7 +27,7 @@ class MainContentTest {
         val subtitle = context.resources.getStringArray(R.array.intro_subtitles)[0]
         composeTestRule.setContent {
             AIChatTheme {
-                MainContent(uiState = MainUiState(subtitleSeed = 0), onInputChange = {})
+                MainContent(uiState = MainUiState(subtitleSeed = 0), onInputChange = {}, onOpenSettings = {})
             }
         }
         val titleBefore = boundsOf(context.getString(R.string.app_name))

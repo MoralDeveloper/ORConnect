@@ -53,11 +53,15 @@ private val InputBarBottomSpacing = 12.dp
 private val InputBarSideInset = 25.dp
 
 @Composable
-fun MainScreen(viewModel: MainViewModel = viewModel()) {
+fun MainScreen(
+    viewModel: MainViewModel = viewModel(),
+    onOpenSettings: () -> Unit,
+) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     MainContent(
         uiState = uiState,
         onInputChange = viewModel::onInputChange,
+        onOpenSettings = onOpenSettings,
     )
 }
 
@@ -69,13 +73,14 @@ fun MainScreen(viewModel: MainViewModel = viewModel()) {
 fun MainContent(
     uiState: MainUiState,
     onInputChange: (String) -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         AdaptiveContent(
             modifier = Modifier.safeDrawingPadding(),
             horizontalPadding = 18.dp,
         ) {
-            MainHeader()
+            MainHeader(onOpenSettings = onOpenSettings)
             MainIntro(
                 subtitleSeed = uiState.subtitleSeed,
                 modifier = Modifier.weight(1f),
@@ -122,7 +127,7 @@ private fun MainIntro(subtitleSeed: Int, modifier: Modifier = Modifier) {
  * Header row: the menu button and model icon on the left, and the new chat and settings buttons on the right.
  */
 @Composable
-private fun MainHeader() {
+private fun MainHeader(onOpenSettings: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -164,7 +169,7 @@ private fun MainHeader() {
         }
         Spacer(Modifier.width(HeaderActionGap))
         IconButton(
-            onClick = {},
+            onClick = onOpenSettings,
             modifier = Modifier.size(HeaderButtonSize),
             colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
         ) {
@@ -183,6 +188,7 @@ private fun MainContentPreview() {
         MainContent(
             uiState = MainUiState(),
             onInputChange = {},
+            onOpenSettings = {},
         )
     }
 }
