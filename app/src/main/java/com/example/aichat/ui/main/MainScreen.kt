@@ -1,7 +1,6 @@
 package com.example.aichat.ui.main
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.aichat.R
 import com.example.aichat.ui.components.AdaptiveContent
+import com.example.aichat.ui.components.ModalSideSheet
 import com.example.aichat.ui.theme.AIChatTheme
 
 // Touch target for the header buttons. Matches the 48dp minimum touch target.
@@ -61,6 +61,7 @@ fun MainScreen(
     MainContent(
         uiState = uiState,
         onInputChange = viewModel::onInputChange,
+        onAddModelsOpenChange = viewModel::onAddModelsOpenChange,
         onOpenSettings = onOpenSettings,
     )
 }
@@ -73,6 +74,7 @@ fun MainScreen(
 fun MainContent(
     uiState: MainUiState,
     onInputChange: (String) -> Unit,
+    onAddModelsOpenChange: (Boolean) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
@@ -80,7 +82,10 @@ fun MainContent(
             modifier = Modifier.safeDrawingPadding(),
             horizontalPadding = 18.dp,
         ) {
-            MainHeader(onOpenSettings = onOpenSettings)
+            MainHeader(
+                onAddModelsClick = { onAddModelsOpenChange(true) },
+                onOpenSettings = onOpenSettings,
+            )
             MainIntro(
                 subtitleSeed = uiState.subtitleSeed,
                 modifier = Modifier.weight(1f),
@@ -90,6 +95,12 @@ fun MainContent(
                 onTextChange = onInputChange,
                 modifier = Modifier
                     .padding(start = InputBarSideInset, end = InputBarSideInset, bottom = InputBarBottomSpacing),
+            )
+        }
+        if (uiState.addModelsOpen) {
+            ModalSideSheet(
+                headline = stringResource(R.string.add_models),
+                onDismissRequest = { onAddModelsOpenChange(false) },
             )
         }
     }
@@ -124,10 +135,11 @@ private fun MainIntro(subtitleSeed: Int, modifier: Modifier = Modifier) {
 }
 
 /**
- * Header row: the menu button and model icon on the left, and the new chat and settings buttons on the right.
+ * Header row: the menu button and model button on the left, and the new chat and settings buttons on the right.
+ * The model button opens the add models side sheet.
  */
 @Composable
-private fun MainHeader(onOpenSettings: () -> Unit) {
+private fun MainHeader(onAddModelsClick: () -> Unit, onOpenSettings: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -146,14 +158,14 @@ private fun MainHeader(onOpenSettings: () -> Unit) {
             )
         }
         Spacer(Modifier.width(HeaderTitleGap))
-        Box(
+        IconButton(
+            onClick = onAddModelsClick,
             modifier = Modifier.size(HeaderButtonSize),
-            contentAlignment = Alignment.Center,
+            colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_smart_toy),
                 contentDescription = stringResource(R.string.model),
-                tint = MaterialTheme.colorScheme.onSurface,
             )
         }
         Spacer(Modifier.weight(1f))
@@ -188,6 +200,7 @@ private fun MainContentPreview() {
         MainContent(
             uiState = MainUiState(),
             onInputChange = {},
+            onAddModelsOpenChange = {},
             onOpenSettings = {},
         )
     }

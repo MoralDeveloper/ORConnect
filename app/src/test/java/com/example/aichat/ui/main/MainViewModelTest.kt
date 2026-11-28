@@ -1,6 +1,8 @@
 package com.example.aichat.ui.main
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
 
@@ -28,6 +30,20 @@ class MainViewModelTest {
         viewModel.onInputChange("")
 
         assertEquals("", viewModel.uiState.value.inputText)
+    }
+
+    @Test
+    fun addModelsSheetIsClosedInitially() {
+        assertFalse(viewModel.uiState.value.addModelsOpen)
+    }
+
+    @Test
+    fun onAddModelsOpenChangeOpensAndClosesTheSheet() {
+        viewModel.onAddModelsOpenChange(true)
+        assertTrue(viewModel.uiState.value.addModelsOpen)
+
+        viewModel.onAddModelsOpenChange(false)
+        assertFalse(viewModel.uiState.value.addModelsOpen)
     }
 
     @Test

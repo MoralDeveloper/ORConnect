@@ -9,6 +9,8 @@
     <string name="show_openrouter_key">Show key</string>
     <string name="hide_openrouter_key">Hide key</string>
     <string name="add">Add</string>
+    <string name="add_models">Add models</string>
+    <string name="close">Close</string>
     <string name="camera">Camera</string>
     <string name="gallery">Gallery</string>
     <string name="files">Files</string>

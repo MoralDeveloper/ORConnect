@@ -15,6 +15,8 @@ data class MainUiState(
      * screen maps it onto the localized subtitle list, which keeps the choice stable across recompositions.
      */
     val subtitleSeed: Int = 0,
+    /** Whether the add models side sheet is open, opened from the model button in the header. */
+    val addModelsOpen: Boolean = false,
 )
 
 class MainViewModel @JvmOverloads constructor(
@@ -25,5 +27,9 @@ class MainViewModel @JvmOverloads constructor(
 
     fun onInputChange(text: String) {
         _uiState.update { it.copy(inputText = text) }
+    }
+
+    fun onAddModelsOpenChange(open: Boolean) {
+        _uiState.update { it.copy(addModelsOpen = open) }
     }
 }

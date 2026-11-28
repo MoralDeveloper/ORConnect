@@ -13,6 +13,7 @@ fun MainScreenIdlePortrait() {
         MainContent(
             uiState = MainUiState(),
             onInputChange = {},
+            onAddModelsOpenChange = {},
             onOpenSettings = {},
         )
     }
@@ -26,6 +27,7 @@ fun MainScreenTypedPortrait() {
         MainContent(
             uiState = MainUiState(inputText = "Hello"),
             onInputChange = {},
+            onAddModelsOpenChange = {},
             onOpenSettings = {},
         )
     }
@@ -39,6 +41,7 @@ fun MainScreenIdleLandscape() {
         MainContent(
             uiState = MainUiState(),
             onInputChange = {},
+            onAddModelsOpenChange = {},
             onOpenSettings = {},
         )
     }
@@ -52,6 +55,7 @@ fun MainScreenTypedLandscape() {
         MainContent(
             uiState = MainUiState(inputText = "Hello"),
             onInputChange = {},
+            onAddModelsOpenChange = {},
             onOpenSettings = {},
         )
     }
