@@ -43,17 +43,12 @@ internal fun layOutFormula(key: FormulaKey): FormulaResult = try {
 }
 
 /**
- * Lays out [keys] off the main thread. Fonts load on the IO dispatcher and the formulas parse on the default
- * dispatcher. One bad formula does not affect the others. Cancellation is not caught, so a stale batch stops.
+ * Lays out [key] off the main thread. Fonts load on the IO dispatcher and the formula parses on the default
+ * dispatcher. Cancellation is not caught, so a cancelled layout stops.
  */
-internal suspend fun layOutFormulas(
-    context: Context,
-    keys: Collection<FormulaKey>,
-): Map<FormulaKey, FormulaResult> {
+internal suspend fun layOutFormulaOffMainThread(context: Context, key: FormulaKey): FormulaResult {
     withContext(Dispatchers.IO) { RaTeXFontLoader.ensureLoaded(context) }
-    return withContext(Dispatchers.Default) {
-        keys.associateWith { key -> layOutFormula(key) }
-    }
+    return withContext(Dispatchers.Default) { layOutFormula(key) }
 }
 
 /**
@@ -63,10 +58,19 @@ internal suspend fun layOutFormulas(
 @Composable
 fun rememberFormulas(keys: List<FormulaKey>): Map<FormulaKey, FormulaResult> {
     val context = LocalContext.current.applicationContext
+    return rememberFormulas(keys) { key -> layOutFormulaOffMainThread(context, key) }
+}
+
+/** [rememberFormulas] with the layout step passed in, so tests can control when each formula finishes. */
+@Composable
+internal fun rememberFormulas(
+    keys: List<FormulaKey>,
+    layOut: suspend (FormulaKey) -> FormulaResult,
+): Map<FormulaKey, FormulaResult> {
     val results = remember { mutableStateMapOf<FormulaKey, FormulaResult>() }
     LaunchedEffect(keys) {
         val missing = keys.filter { it !in results }
-        if (missing.isNotEmpty()) results.putAll(layOutFormulas(context, missing))
+        if (missing.isNotEmpty()) results.putAll(missing.associateWith { key -> layOut(key) })
     }
     return results
 }
