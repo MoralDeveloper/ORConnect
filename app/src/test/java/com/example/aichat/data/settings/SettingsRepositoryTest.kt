@@ -41,4 +41,34 @@ class SettingsRepositoryTest {
 
         assertEquals("", repository.loadOpenRouterKey())
     }
+
+    @Test
+    fun favoriteModelIdsAreEmptyUntilSaved() {
+        assertEquals(emptyList<String>(), repository.loadFavoriteModelIds())
+    }
+
+    @Test
+    fun favoriteModelIdsKeepTheirOrderAcrossRepositories() {
+        repository.saveFavoriteModelIds(listOf("openai/gpt-4o", "anthropic/claude:free"))
+
+        assertEquals(
+            listOf("openai/gpt-4o", "anthropic/claude:free"),
+            SettingsRepository(preferences).loadFavoriteModelIds(),
+        )
+    }
+
+    @Test
+    fun recentModelIdsAreSavedSeparatelyFromFavorites() {
+        repository.saveRecentModelIds(listOf("google/gemini"))
+
+        assertEquals(listOf("google/gemini"), repository.loadRecentModelIds())
+        assertEquals(emptyList<String>(), repository.loadFavoriteModelIds())
+    }
+
+    @Test
+    fun unreadableStoredModelIdsLoadAsEmpty() {
+        preferences.edit().putString("favorite_model_ids", "not a list").commit()
+
+        assertEquals(emptyList<String>(), repository.loadFavoriteModelIds())
+    }
 }

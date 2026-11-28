@@ -1,0 +1,154 @@
+package com.example.aichat.data.models
+
+import android.content.Context
+import com.example.aichat.data.settings.SettingsRepository
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import java.io.IOException
+
+@RunWith(RobolectricTestRunner::class)
+class ModelsRepositoryTest {
+
+    private val settings = SettingsRepository(
+        RuntimeEnvironment.getApplication()
+            .getSharedPreferences(SettingsRepository.PreferencesName, Context.MODE_PRIVATE),
+    )
+
+    @Test
+    fun withoutAKeyTheRepositoryReadsOnlyThePublicCatalog() {
+        val transport = FakeTransport { url, _ -> firstPage(url, "openai/gpt-4o") }
+        val repository = ModelsRepository(settings, transport)
+
+        val models = runBlocking { repository.loadModels() }
+
+        assertEquals(listOf("openai/gpt-4o"), models.map { it.id })
+        assertEquals(true, transport.requests.all { it.url.startsWith("$PUBLIC_URL?") })
+        assertEquals(true, transport.requests.all { it.bearerToken == null })
+    }
+
+    @Test
+    fun aWorkingKeyUsesTheAuthenticatedCatalog() {
+        settings.saveOpenRouterKey("sk-or-v1-valid")
+        val transport = FakeTransport { url, token ->
+            if (url.startsWith(USER_URL) && token == "sk-or-v1-valid") firstPage(url, "mine/model") else ""
+        }
+        val repository = ModelsRepository(settings, transport)
+
+        val models = runBlocking { repository.loadModels() }
+
+        assertEquals(listOf("mine/model"), models.map { it.id })
+        assertEquals(false, transport.requests.any { it.url.startsWith("$PUBLIC_URL?") })
+    }
+
+    @Test
+    fun aRejectedKeyFallsBackToThePublicCatalog() {
+        settings.saveOpenRouterKey("sk-or-v1-invalid")
+        val transport = FakeTransport { url, _ ->
+            if (url.startsWith(USER_URL)) throw HttpStatusException(401) else firstPage(url, "public/model")
+        }
+        val repository = ModelsRepository(settings, transport)
+
+        val models = runBlocking { repository.loadModels() }
+
+        assertEquals(listOf("public/model"), models.map { it.id })
+        assertEquals(null, transport.requests.last().bearerToken)
+    }
+
+    @Test
+    fun anUnreadableAuthenticatedResponseFallsBackToThePublicCatalog() {
+        settings.saveOpenRouterKey("sk-or-v1-valid")
+        val transport = FakeTransport { url, _ ->
+            if (url.startsWith(USER_URL)) "<html>not json</html>" else firstPage(url, "public/model")
+        }
+        val repository = ModelsRepository(settings, transport)
+
+        val models = runBlocking { repository.loadModels() }
+
+        assertEquals(listOf("public/model"), models.map { it.id })
+    }
+
+    @Test
+    fun everyPageIsReadUntilAnEmptyPage() {
+        val transport = FakeTransport { url, _ ->
+            when {
+                url.contains("offset=0") -> catalogJson("a/one", "a/two")
+                url.contains("offset=2") -> catalogJson("a/three")
+                else -> catalogJson()
+            }
+        }
+        val repository = ModelsRepository(settings, transport)
+
+        val models = runBlocking { repository.loadModels() }
+
+        assertEquals(listOf("a/one", "a/two", "a/three"), models.map { it.id })
+        assertEquals(listOf(0, 2, 3), transport.requests.map { offsetOf(it.url) })
+    }
+
+    @Test
+    fun aPageWithOnlyKnownIdsStopsPagingAndKeepsEachIdOnce() {
+        val transport = FakeTransport { _, _ -> catalogJson("a/one", "a/two") } // same page for every offset
+        val repository = ModelsRepository(settings, transport)
+
+        val models = runBlocking { repository.loadModels() }
+
+        assertEquals(listOf("a/one", "a/two"), models.map { it.id })
+        assertEquals(2, transport.requests.size)
+    }
+
+    @Test
+    fun theRequestAsksForAllOutputModalitiesInOnePage() {
+        val transport = FakeTransport { _, _ -> catalogJson() }
+
+        runBlocking { ModelsRepository(settings, transport).loadModels() }
+
+        assertEquals(
+            "$PUBLIC_URL?output_modalities=all&limit=1000&offset=0",
+            transport.requests.single().url,
+        )
+    }
+
+    @Test
+    fun whenBothEndpointsFailTheLoadThrows() {
+        settings.saveOpenRouterKey("sk-or-v1-invalid")
+        val transport = FakeTransport { url, _ ->
+            if (url.startsWith(USER_URL)) throw HttpStatusException(401) else throw IOException("offline")
+        }
+        val repository = ModelsRepository(settings, transport)
+
+        assertThrows(IOException::class.java) { runBlocking { repository.loadModels() } }
+    }
+
+    private fun offsetOf(url: String): Int = url.substringAfter("offset=").toInt()
+
+    private class FakeTransport(
+        private val respond: (url: String, bearerToken: String?) -> String,
+    ) : ModelsTransport {
+        val requests = mutableListOf<Request>()
+
+        override suspend fun get(url: String, bearerToken: String?): String {
+            requests += Request(url, bearerToken)
+            return respond(url, bearerToken)
+        }
+
+        data class Request(val url: String, val bearerToken: String?)
+    }
+
+    private companion object {
+        const val PUBLIC_URL = "https://openrouter.ai/api/v1/models"
+        const val USER_URL = "https://openrouter.ai/api/v1/models/user"
+
+        /** Returns [ids] for the first page and an empty page after it, as a server does past the end. */
+        fun firstPage(url: String, vararg ids: String): String =
+            if (url.contains("offset=0")) catalogJson(*ids) else catalogJson()
+
+        fun catalogJson(vararg ids: String): String =
+            ids.joinToString(prefix = "{\"data\":[", postfix = "]}", separator = ",") {
+                "{\"id\":\"$it\",\"name\":\"Model $it\",\"pricing\":{\"prompt\":\"-1\"}}"
+            }
+    }
+}

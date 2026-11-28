@@ -1,0 +1,76 @@
+package com.example.aichat.data.models
+
+import com.example.aichat.data.settings.SettingsRepository
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.io.IOException
+
+/** One entry from the OpenRouter catalog. Variants such as `:free` are separate entries with their own [id]. */
+@Serializable
+data class OpenRouterModel(
+    val id: String,
+    val name: String = "",
+)
+
+@Serializable
+private class ModelsPage(
+    val data: List<OpenRouterModel> = emptyList(),
+)
+
+/**
+ * Loads the OpenRouter model catalog. It asks the authenticated endpoint first, which lists the models the saved
+ * key can use, and falls back to the public catalog when there is no key or the key is rejected.
+ */
+class ModelsRepository(
+    private val settings: SettingsRepository,
+    private val transport: ModelsTransport = HttpModelsTransport,
+) {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    /** Returns the catalog. Throws [IOException] when neither endpoint can be read. */
+    suspend fun loadModels(): List<OpenRouterModel> {
+        val apiKey = settings.loadOpenRouterKey()
+        if (apiKey.isNotBlank()) {
+            fetchOrNull(UserModelsPath, apiKey)?.let { return it }
+        }
+        return fetchAll(PublicModelsPath, bearerToken = null)
+    }
+
+    /** Like [fetchAll], but returns null when the endpoint fails, so the caller can fall back. */
+    private suspend fun fetchOrNull(path: String, bearerToken: String): List<OpenRouterModel>? =
+        try {
+            fetchAll(path, bearerToken)
+        } catch (error: IOException) {
+            null
+        } catch (error: SerializationException) {
+            null
+        }
+
+    /** Reads every page of [path], stopping at an empty page, a page with no new ids, or [MaxPages]. */
+    private suspend fun fetchAll(path: String, bearerToken: String?): List<OpenRouterModel> {
+        val models = LinkedHashMap<String, OpenRouterModel>()
+        var offset = 0
+        repeat(MaxPages) {
+            val url = "$BaseUrl$path?output_modalities=$OutputModalities&limit=$PageSize&offset=$offset"
+            val page = json.decodeFromString<ModelsPage>(transport.get(url, bearerToken)).data
+            if (page.isEmpty()) return models.values.toList()
+            val countBefore = models.size
+            page.forEach { models.putIfAbsent(it.id, it) }
+            if (models.size == countBefore) return models.values.toList()
+            offset += page.size
+        }
+        return models.values.toList()
+    }
+
+    private companion object {
+        const val BaseUrl = "https://openrouter.ai/api/v1"
+        const val UserModelsPath = "/models/user"
+        const val PublicModelsPath = "/models"
+
+        // "all" includes image, video, embedding, and speech models; the default is text output only.
+        const val OutputModalities = "all"
+        const val PageSize = 1000
+        const val MaxPages = 10
+    }
+}
