@@ -33,6 +33,11 @@
     <string name="voice_input">Voice input</string>
     <string name="voice_mode">Voice mode</string>
     <string name="input_placeholder">Ask anything</string>
+    <string name="send">Send</string>
+    <string name="reply_error_no_model">Select a model first</string>
+    <string name="reply_error_no_key">Add your OpenRouter key in Settings</string>
+    <string name="reply_error_interrupted">Reply interrupted</string>
+    <string name="reply_error_failed">Couldn\'t get a reply: %1$s</string>
     <string-array name="intro_subtitles">
         <item>Any new ideas to explore?</item>
         <item>What should we build today?</item>
