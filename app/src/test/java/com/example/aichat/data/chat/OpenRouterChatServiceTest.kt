@@ -114,7 +114,11 @@ class OpenRouterChatServiceTest {
         val system = body["messages"]!!.jsonArray.first().jsonObject
         assertEquals("system", system["role"]?.jsonPrimitive?.contentOrNull)
         assertEquals(MathFormattingInstructions, system["content"]?.jsonPrimitive?.contentOrNull)
-        assertTrue(MathFormattingInstructions.contains("\$\$"))
+        val instructions = MathFormattingInstructions
+        assertTrue("inline \\( \\) form", instructions.contains("\\(") && instructions.contains("\\)"))
+        // A lone "$" is one that is not part of a "$$" pair, so "$$" alone does not satisfy this check.
+        assertTrue("inline \$ form", Regex("""(?<!\$)\$(?!\$)""").containsMatchIn(instructions))
+        assertTrue("display \$\$ form", instructions.contains("\$\$"))
     }
 
     @Test

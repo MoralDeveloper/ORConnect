@@ -112,6 +112,6 @@ class OpenRouterChatService(
  * may still reply without delimiters, and then the math shows as plain text.
  */
 const val MathFormattingInstructions =
-    "When your reply contains mathematics, write it as LaTeX. Put inline formulas between single dollar signs, " +
-        "like \$x^2\$, and display formulas between double dollar signs on their own line, " +
-        "like \$\$\\frac{a}{b}\$\$. Use plain words, not dollar signs, for money."
+    "When your reply contains mathematics, write it as LaTeX. Put inline formulas between single dollar signs " +
+        "or between \\( and \\), like \$x^2\$ or \\(x^2\\), and display formulas between double dollar signs on " +
+        "their own line, like \$\$\\frac{a}{b}\$\$. Use plain words, not dollar signs, for money."
