@@ -155,7 +155,7 @@ private fun InlineParagraph(
                         ) {
                             FormulaCanvas(renderer, Modifier.size(formulaSize(density, renderer)))
                         }
-                        appendInlineContent(id, alternateText = segment.source)
+                        appendInlineContent(id, alternateText = formulaDescription(segment.latex))
                     }
                 }
             }
@@ -192,7 +192,7 @@ private fun DisplayFormula(
             }
             val size = formulaSize(density, renderer, includeDepth = true)
             val scroll = rememberScrollState()
-            val formula = Modifier.size(size).semantics { contentDescription = segment.latex }
+            val formula = Modifier.size(size).semantics { contentDescription = formulaDescription(segment.latex) }
             BoxWithConstraints(modifier = Modifier.fillMaxWidth().padding(vertical = DisplayFormulaPadding)) {
                 if (size.width <= maxWidth) {
                     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -207,6 +207,12 @@ private fun DisplayFormula(
         }
     }
 }
+
+/**
+ * The text TalkBack reads for a formula. It is the LaTeX without its `$` or `\(` delimiters. A spoken form of the
+ * math would replace this function, and both the inline and display paths would pick it up.
+ */
+internal fun formulaDescription(latex: String): String = latex
 
 /** Draws [renderer] onto the Compose canvas. The renderer's origin is the top-left corner of [modifier]'s box. */
 @Composable

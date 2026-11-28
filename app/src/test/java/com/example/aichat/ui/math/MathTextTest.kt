@@ -49,6 +49,16 @@ class MathTextTest {
     }
 
     @Test
+    fun anInlineFormulaIsReadWithoutItsDelimiters() {
+        setMathText("Use \$x^2\$ here")
+
+        composeTestRule.waitUntil {
+            composeTestRule.onAllNodesWithText("Use x^2 here").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithText("Use x^2 here").assertIsDisplayed()
+    }
+
+    @Test
     fun anUnclosedDelimiterWhileStreamingStaysLiteral() {
         setMathText("The area is \$\\pi r")
 
