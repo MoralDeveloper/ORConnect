@@ -176,6 +176,14 @@ class MainContentTest {
     }
 
     @Test
+    fun anAssistantReplyDrawsItsMath() {
+        val reply = "Use \$\\notARealCommand\$ here"
+        setMain(MainUiState(messages = listOf(ChatMessage(ChatRole.ASSISTANT, reply))))
+
+        composeTestRule.waitUntil { composeTestRule.onAllNodesWithText(reply).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
     fun theSendButtonIsOffWhileAReplyStreamsIn() {
         setMain(MainUiState(inputText = "Next question", replying = true))
 

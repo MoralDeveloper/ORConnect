@@ -50,6 +50,7 @@ import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.ui.components.AdaptiveContent
+import com.example.aichat.ui.math.MathText
 import com.example.aichat.ui.theme.AIChatTheme
 
 // Touch target for the header buttons. Matches the 48dp minimum touch target.
@@ -186,7 +187,7 @@ private fun Conversation(
     }
 }
 
-/** A user message in a rounded bubble on the right. The assistant's reply is plain text on the left. */
+/** A user message in a rounded bubble on the right. The assistant's reply is on the left and its math is drawn. */
 @Composable
 private fun MessageBubble(message: ChatMessage) {
     val style = MaterialTheme.typography.bodyLarge
@@ -207,7 +208,7 @@ private fun MessageBubble(message: ChatMessage) {
             }
         }
     } else {
-        Text(text = message.content, style = style, color = textColor, modifier = Modifier.fillMaxWidth())
+        MathText(text = message.content, style = style, color = textColor, modifier = Modifier.fillMaxWidth())
     }
 }
 
