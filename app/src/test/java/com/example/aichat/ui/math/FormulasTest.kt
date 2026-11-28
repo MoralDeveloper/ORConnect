@@ -1,9 +1,14 @@
 package com.example.aichat.ui.math
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import io.ratex.DisplayItem
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -76,5 +81,91 @@ class FormulasTest {
     @Test
     fun plainTextHasNoFormulaKeys() {
         assertTrue(formulaKeysOf(parseMathSegments("no math here"), black).isEmpty())
+    }
+
+    @Test
+    fun aFormulaAppearsWhenItIsLaidOutNotWhenTheWholeBatchIsDone() {
+        val a = inline("a")
+        val b = inline("b")
+        layout.finish(a)
+        streamFormulas(listOf(a, b))
+
+        composeTestRule.waitUntil { a in results }
+        assertFalse(b in results)
+
+        layout.finish(b)
+        composeTestRule.waitUntil { b in results }
+    }
+
+    @Test
+    fun aFormulaAlreadyLaidOutIsNotLaidOutAgainWhenMoreArrive() {
+        val a = inline("a")
+        val b = inline("b")
+        layout.finish(a)
+        layout.finish(b)
+        streamFormulas(listOf(a))
+        composeTestRule.waitUntil { a in results }
+
+        streamInto(listOf(a, b))
+        composeTestRule.waitUntil { b in results }
+
+        assertEquals(listOf(a, b), layout.started)
+    }
+
+    @Test
+    fun aFormulaStillInFlightIsNotStartedAgainWhenMoreArrive() {
+        val a = inline("a")
+        val b = inline("b")
+        streamFormulas(listOf(a))
+        composeTestRule.waitUntil { a in layout.started }
+
+        streamInto(listOf(a, b))
+        assertEquals(1, layout.started.count { it == a })
+
+        layout.finish(a)
+        composeTestRule.waitUntil { a in results }
+        layout.finish(b)
+        composeTestRule.waitUntil { b in results }
+
+        assertEquals(listOf(a, b), layout.started)
+    }
+
+    private fun inline(latex: String) = FormulaKey(latex, displayMode = false, color = black)
+
+    /** Stands in for a reply that streams in: the keys change while earlier formulas are still in flight. */
+    private fun streamInto(next: List<FormulaKey>) {
+        composeTestRule.runOnUiThread { keys.value = next }
+        composeTestRule.waitForIdle()
+    }
+
+    /** Lays out a formula only once the test finishes it, and records every formula that was started. */
+    private class FakeLayout {
+        val started = CopyOnWriteArrayList<FormulaKey>()
+        private val gates = ConcurrentHashMap<FormulaKey, CompletableDeferred<Unit>>()
+
+        fun finish(key: FormulaKey) {
+            gate(key).complete(Unit)
+        }
+
+        suspend fun layOut(key: FormulaKey): FormulaResult {
+            started += key
+            gate(key).await()
+            return layOutFormula(key)
+        }
+
+        private fun gate(key: FormulaKey): CompletableDeferred<Unit> =
+            gates.computeIfAbsent(key) { CompletableDeferred<Unit>() }
+    }
+
+    private val layout = FakeLayout()
+    private val keys = mutableStateOf<List<FormulaKey>>(emptyList())
+    private var results: Map<FormulaKey, FormulaResult> = emptyMap()
+
+    /** Shows [rememberFormulas] for the current [keys], starting from [initial]. */
+    private fun streamFormulas(initial: List<FormulaKey>) {
+        keys.value = initial
+        composeTestRule.setContent {
+            results = rememberFormulas(keys.value) { key -> layout.layOut(key) }
+        }
     }
 }

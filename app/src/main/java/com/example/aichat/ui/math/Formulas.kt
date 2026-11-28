@@ -5,12 +5,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import io.ratex.DisplayList
 import io.ratex.RaTeXEngine
 import io.ratex.RaTeXException
 import io.ratex.RaTeXFontLoader
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -53,7 +57,9 @@ internal suspend fun layOutFormulaOffMainThread(context: Context, key: FormulaKe
 
 /**
  * Lays out [keys] in the background and returns the results so far, so formulas appear as they are laid out.
- * Results are kept when [keys] change, so a streaming reply does not lay out its earlier formulas again.
+ * Formulas are laid out one at a time, and each one is stored as soon as it finishes. A formula that is still
+ * in flight is not started again when more keys arrive, and results are kept when [keys] change, so a streaming
+ * reply does not lay out its earlier formulas again.
  */
 @Composable
 fun rememberFormulas(keys: List<FormulaKey>): Map<FormulaKey, FormulaResult> {
@@ -68,9 +74,18 @@ internal fun rememberFormulas(
     layOut: suspend (FormulaKey) -> FormulaResult,
 ): Map<FormulaKey, FormulaResult> {
     val results = remember { mutableStateMapOf<FormulaKey, FormulaResult>() }
+    // The layouts run in this scope rather than in the LaunchedEffect, so a change to [keys] does not cancel them.
+    val scope = rememberCoroutineScope()
+    val queued = remember { mutableSetOf<FormulaKey>() }
+    val layoutLock = remember { Mutex() }
     LaunchedEffect(keys) {
-        val missing = keys.filter { it !in results }
-        if (missing.isNotEmpty()) results.putAll(missing.associateWith { key -> layOut(key) })
+        for (key in keys) {
+            if (key in results || !queued.add(key)) continue
+            scope.launch {
+                results[key] = layoutLock.withLock { layOut(key) }
+                queued.remove(key)
+            }
+        }
     }
     return results
 }
