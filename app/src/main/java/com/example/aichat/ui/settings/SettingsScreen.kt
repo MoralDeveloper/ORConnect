@@ -7,43 +7,44 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.aichat.R
+import kotlinx.coroutines.flow.drop
 
 // Lines the rows up with the large title's left edge.
 private val SettingsHorizontalPadding = 16.dp
 private val SettingsRowVerticalPadding = 12.dp
 private val SettingsRowGap = 16.dp
-private val SettingsKeyFieldHeight = 48.dp
 
 /**
  * Settings screen under a large top bar. The title collapses into a small bar as the screen scrolls. Each change
@@ -108,14 +109,21 @@ fun SettingsContent(
 
 /**
  * The OpenRouter key label on the left and its text field on the right. The key is hidden until the eye button
- * in the field is pressed.
+ * in the field is pressed. Each change is passed to [onKeyChange] as it is typed.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun OpenRouterKeyRow(
     key: String,
     onKeyChange: (String) -> Unit,
 ) {
     var keyVisible by rememberSaveable { mutableStateOf(false) }
+    val keyState = rememberTextFieldState(initialText = key)
+    val currentOnKeyChange by rememberUpdatedState(onKeyChange)
+    LaunchedEffect(keyState) {
+        // Skip the initial text so opening the screen does not save the key again.
+        snapshotFlow { keyState.text.toString() }.drop(1).collect { currentOnKeyChange(it) }
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -128,16 +136,12 @@ private fun OpenRouterKeyRow(
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.width(SettingsRowGap))
-        OutlinedTextField(
-            value = key,
-            onValueChange = onKeyChange,
-            modifier = Modifier
-                .weight(1f)
-                .height(SettingsKeyFieldHeight),
-            singleLine = true,
+        OutlinedSecureTextField(
+            state = keyState,
+            modifier = Modifier.weight(1f),
             textStyle = MaterialTheme.typography.bodyLarge,
-            visualTransformation = if (keyVisible) VisualTransformation.None else PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            // Hidden is set explicitly so the key stays masked even when the system shows passwords.
+            textObfuscationMode = if (keyVisible) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
             trailingIcon = {
                 IconButton(onClick = { keyVisible = !keyVisible }) {
                     Icon(
