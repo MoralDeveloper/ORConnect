@@ -9,6 +9,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -186,10 +187,13 @@ class MainContentTest {
 
     @Test
     fun anAssistantReplyDrawsItsMath() {
-        val reply = "Use \$\\notARealCommand\$ here"
+        val reply = "The result is\n\$\$\\frac{1}{2}\$\$"
         setMain(MainUiState(messages = listOf(ChatMessage(ChatRole.ASSISTANT, reply))))
 
-        composeTestRule.waitUntil { composeTestRule.onAllNodesWithText(reply).fetchSemanticsNodes().isNotEmpty() }
+        composeTestRule.waitUntil {
+            composeTestRule.onAllNodesWithContentDescription("\\frac{1}{2}").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithText("The result is").assertIsDisplayed()
     }
 
     @Test

@@ -29,6 +29,16 @@ class MathTextTest {
     }
 
     @Test
+    fun aDisplayFormulaRaTeXCannotDrawShowsItsSourceInItsOwnBlock() {
+        val source = "\$\$\\notARealCommand\$\$"
+        setMathText("The result is\n$source")
+
+        composeTestRule.waitUntil { composeTestRule.onAllNodesWithText(source).fetchSemanticsNodes().isNotEmpty() }
+        composeTestRule.onNodeWithText(source).assertIsDisplayed()
+        composeTestRule.onNodeWithText("The result is").assertIsDisplayed()
+    }
+
+    @Test
     fun aDisplayFormulaIsDescribedByItsLatex() {
         setMathText("The result is\n\$\$\\frac{1}{2}\$\$")
 
