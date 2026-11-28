@@ -2,6 +2,7 @@ package com.example.aichat.data.models
 
 import android.content.Context
 import com.example.aichat.data.settings.SettingsRepository
+import com.example.aichat.data.settings.testSecretCipher
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -17,6 +18,7 @@ class ModelsRepositoryTest {
     private val settings = SettingsRepository(
         RuntimeEnvironment.getApplication()
             .getSharedPreferences(SettingsRepository.PreferencesName, Context.MODE_PRIVATE),
+        testSecretCipher(),
     )
 
     @Test

@@ -8,19 +8,56 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import java.security.GeneralSecurityException
+import java.security.ProviderException
 
 /**
- * Saved app settings, in a private preferences file. The OpenRouter key is stored as typed. Favorite and recent
- * model ids are stored in order, newest first. Selected models are stored in the order they were picked, with
- * their names, so the main screen can show them without loading the catalog.
+ * Saved app settings, in a private preferences file. The OpenRouter key is encrypted with [cipher] before it is
+ * stored. Favorite and recent model ids are stored in order, newest first. Selected models are stored in the order
+ * they were picked, with their names, so the main screen can show them without loading the catalog.
  */
 class SettingsRepository(
     private val preferences: SharedPreferences,
+    private val cipher: SecretCipher = SecretCipher.androidKeystore(),
 ) {
-    fun loadOpenRouterKey(): String = preferences.getString(KeyOpenRouterKey, null).orEmpty()
+    /**
+     * Returns the saved key, or "" when none is saved. A stored value that cannot be decrypted also gives "", for
+     * example after a restore to another device, where the Keystore key is not restored. The value is kept, and the
+     * next save replaces it.
+     */
+    fun loadOpenRouterKey(): String {
+        migratePlaintextKey()
+        val stored = preferences.getString(KeyEncryptedOpenRouterKey, null) ?: return ""
+        return try {
+            cipher.decrypt(stored)
+        } catch (error: GeneralSecurityException) {
+            ""
+        } catch (error: IllegalArgumentException) {
+            ""
+        } catch (error: ProviderException) {
+            ""
+        }
+    }
 
+    /**
+     * Encrypts and saves [key]. An empty key removes the saved one. A plain-text copy from earlier builds is removed
+     * too, so it cannot come back on the next load.
+     */
     fun saveOpenRouterKey(key: String) {
-        preferences.edit { putString(KeyOpenRouterKey, key) }
+        preferences.edit {
+            remove(KeyPlainOpenRouterKey)
+            if (key.isEmpty()) {
+                remove(KeyEncryptedOpenRouterKey)
+            } else {
+                putString(KeyEncryptedOpenRouterKey, cipher.encrypt(key))
+            }
+        }
+    }
+
+    /** Earlier builds stored the key as typed. Moves it into encrypted storage the first time it is read. */
+    private fun migratePlaintextKey() {
+        val plainKey = preferences.getString(KeyPlainOpenRouterKey, null) ?: return
+        saveOpenRouterKey(plainKey)
     }
 
     fun loadFavoriteModelIds(): List<String> = loadList(KeyFavoriteModelIds, String.serializer())
@@ -57,7 +94,8 @@ class SettingsRepository(
 
     companion object {
         const val PreferencesName = "settings"
-        private const val KeyOpenRouterKey = "openrouter_key"
+        private const val KeyPlainOpenRouterKey = "openrouter_key"
+        private const val KeyEncryptedOpenRouterKey = "openrouter_key_encrypted"
         private const val KeyFavoriteModelIds = "favorite_model_ids"
         private const val KeyRecentModelIds = "recent_model_ids"
         private const val KeySelectedModels = "selected_models"

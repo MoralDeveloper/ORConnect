@@ -8,6 +8,7 @@ import com.example.aichat.data.chat.ChatService
 import com.example.aichat.data.chat.ChatStreamException
 import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.data.settings.SettingsRepository
+import com.example.aichat.data.settings.testSecretCipher
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -28,7 +29,7 @@ class MainViewModelTest {
 
     private val preferences = RuntimeEnvironment.getApplication()
         .getSharedPreferences(SettingsRepository.PreferencesName, Context.MODE_PRIVATE)
-    private val settings = SettingsRepository(preferences)
+    private val settings = SettingsRepository(preferences, testSecretCipher())
     private val chatService = FakeChatService()
     private val viewModel = MainViewModel(settings, chatService)
 
@@ -117,7 +118,7 @@ class MainViewModelTest {
         viewModel.onModelToggle(GPT)
         viewModel.onModelToggle(CLAUDE)
 
-        val nextLaunch = MainViewModel(SettingsRepository(preferences), chatService)
+        val nextLaunch = MainViewModel(SettingsRepository(preferences, testSecretCipher()), chatService)
 
         assertEquals(listOf(GPT, CLAUDE), nextLaunch.uiState.value.selectedModels)
     }

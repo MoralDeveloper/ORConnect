@@ -6,6 +6,7 @@ import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.models.ModelsTransport
 import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.data.settings.SettingsRepository
+import com.example.aichat.data.settings.testSecretCipher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -20,6 +21,7 @@ class AddModelsViewModelTest {
     private val settings = SettingsRepository(
         RuntimeEnvironment.getApplication()
             .getSharedPreferences(SettingsRepository.PreferencesName, Context.MODE_PRIVATE),
+        testSecretCipher(),
     )
     private val transport = FakeTransport()
 

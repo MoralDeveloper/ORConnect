@@ -2,6 +2,7 @@ package com.example.aichat.ui.settings
 
 import android.content.Context
 import com.example.aichat.data.settings.SettingsRepository
+import com.example.aichat.data.settings.testSecretCipher
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -16,16 +17,16 @@ class SettingsViewModelTest {
 
     @Test
     fun theStateShowsTheSavedKey() {
-        SettingsRepository(preferences).saveOpenRouterKey("sk-or-v1-saved")
+        SettingsRepository(preferences, testSecretCipher()).saveOpenRouterKey("sk-or-v1-saved")
 
-        val viewModel = SettingsViewModel(SettingsRepository(preferences))
+        val viewModel = SettingsViewModel(SettingsRepository(preferences, testSecretCipher()))
 
         assertEquals("sk-or-v1-saved", viewModel.uiState.value.openRouterKey)
     }
 
     @Test
     fun typingUpdatesTheStateAndSavesTheKey() {
-        val repository = SettingsRepository(preferences)
+        val repository = SettingsRepository(preferences, testSecretCipher())
         val viewModel = SettingsViewModel(repository)
 
         viewModel.onOpenRouterKeyChange("sk-or-v1-new")

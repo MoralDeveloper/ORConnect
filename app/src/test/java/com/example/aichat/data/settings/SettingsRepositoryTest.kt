@@ -3,6 +3,9 @@ package com.example.aichat.data.settings
 import android.content.Context
 import com.example.aichat.data.models.OpenRouterModel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -13,7 +16,7 @@ class SettingsRepositoryTest {
 
     private val preferences = RuntimeEnvironment.getApplication()
         .getSharedPreferences(SettingsRepository.PreferencesName, Context.MODE_PRIVATE)
-    private val repository = SettingsRepository(preferences)
+    private val repository = SettingsRepository(preferences, testSecretCipher())
 
     @Test
     fun theOpenRouterKeyIsEmptyUntilTheUserSavesOne() {
@@ -24,7 +27,52 @@ class SettingsRepositoryTest {
     fun aSavedKeyIsLoadedByANewRepository() {
         repository.saveOpenRouterKey("sk-or-v1-abc")
 
-        assertEquals("sk-or-v1-abc", SettingsRepository(preferences).loadOpenRouterKey())
+        assertEquals("sk-or-v1-abc", SettingsRepository(preferences, testSecretCipher()).loadOpenRouterKey())
+    }
+
+    @Test
+    fun theSavedKeyIsNotWrittenToPreferencesAsTypedText() {
+        repository.saveOpenRouterKey("sk-or-v1-abc")
+
+        val stored = preferences.getString("openrouter_key_encrypted", null)
+        assertNotNull(stored)
+        assertFalse(stored!!.contains("sk-or-v1-abc"))
+        assertNull(preferences.getString("openrouter_key", null))
+    }
+
+    @Test
+    fun aKeyEncryptedWithAnotherKeyLoadsAsEmpty() {
+        repository.saveOpenRouterKey("sk-or-v1-abc")
+
+        assertEquals("", SettingsRepository(preferences, otherTestSecretCipher()).loadOpenRouterKey())
+    }
+
+    @Test
+    fun aStoredValueThatIsNotValidCiphertextLoadsAsEmpty() {
+        preferences.edit().putString("openrouter_key_encrypted", "not base64!").commit()
+        assertEquals("", repository.loadOpenRouterKey())
+
+        preferences.edit().putString("openrouter_key_encrypted", "AAAA").commit()
+        assertEquals("", repository.loadOpenRouterKey())
+    }
+
+    @Test
+    fun aKeyWrittenAsTypedTextByAnEarlierBuildIsMovedIntoEncryptedStorage() {
+        preferences.edit().putString("openrouter_key", "sk-or-v1-old").commit()
+
+        assertEquals("sk-or-v1-old", repository.loadOpenRouterKey())
+        assertNull(preferences.getString("openrouter_key", null))
+        assertFalse(preferences.getString("openrouter_key_encrypted", null)!!.contains("sk-or-v1-old"))
+    }
+
+    @Test
+    fun savingANewKeyRemovesAnEarlierTypedCopyInsteadOfRestoringIt() {
+        preferences.edit().putString("openrouter_key", "sk-or-v1-old").commit()
+
+        repository.saveOpenRouterKey("sk-or-v1-new")
+
+        assertEquals("sk-or-v1-new", repository.loadOpenRouterKey())
+        assertNull(preferences.getString("openrouter_key", null))
     }
 
     @Test
@@ -41,6 +89,7 @@ class SettingsRepositoryTest {
         repository.saveOpenRouterKey("")
 
         assertEquals("", repository.loadOpenRouterKey())
+        assertNull(preferences.getString("openrouter_key_encrypted", null))
     }
 
     @Test
@@ -54,7 +103,7 @@ class SettingsRepositoryTest {
 
         assertEquals(
             listOf("openai/gpt-4o", "anthropic/claude:free"),
-            SettingsRepository(preferences).loadFavoriteModelIds(),
+            SettingsRepository(preferences, testSecretCipher()).loadFavoriteModelIds(),
         )
     }
 
@@ -86,6 +135,6 @@ class SettingsRepositoryTest {
         )
         repository.saveSelectedModels(models)
 
-        assertEquals(models, SettingsRepository(preferences).loadSelectedModels())
+        assertEquals(models, SettingsRepository(preferences, testSecretCipher()).loadSelectedModels())
     }
 }
