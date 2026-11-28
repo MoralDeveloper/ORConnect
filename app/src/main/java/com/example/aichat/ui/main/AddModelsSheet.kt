@@ -1,6 +1,5 @@
 package com.example.aichat.ui.main
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -56,6 +57,8 @@ private val SearchGap = 12.dp
 fun AddModelsSheet(
     modelsRepository: ModelsRepository,
     settingsRepository: SettingsRepository,
+    selectedModelIds: List<String>,
+    onModelSelect: (OpenRouterModel) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
     val viewModel: AddModelsViewModel = viewModel {
@@ -68,10 +71,14 @@ fun AddModelsSheet(
     ) {
         AddModelsContent(
             uiState = uiState,
+            selectedModelIds = selectedModelIds,
             onQueryChange = viewModel::onQueryChange,
             onTabSelect = viewModel::onTabSelect,
             onFavoriteClick = viewModel::onFavoriteToggle,
-            onModelClick = viewModel::onModelPick,
+            onModelClick = { model ->
+                viewModel.onModelPick(model.id)
+                onModelSelect(model)
+            },
             onRetry = viewModel::onRetry,
         )
     }
@@ -79,16 +86,17 @@ fun AddModelsSheet(
 
 /**
  * Search field, tabs, and the model list for the sheet. It holds no state, so previews and screenshot tests can
- * show each state.
+ * show each state. Models whose ids are in [selectedModelIds] are marked as selected.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ColumnScope.AddModelsContent(
     uiState: AddModelsUiState,
+    selectedModelIds: List<String>,
     onQueryChange: (String) -> Unit,
     onTabSelect: (ModelTab) -> Unit,
     onFavoriteClick: (String) -> Unit,
-    onModelClick: (String) -> Unit,
+    onModelClick: (OpenRouterModel) -> Unit,
     onRetry: () -> Unit,
 ) {
     SearchField(query = uiState.query, onQueryChange = onQueryChange)
@@ -113,6 +121,7 @@ internal fun ColumnScope.AddModelsContent(
                 ModelList(
                     models = models,
                     favoriteIds = uiState.favoriteIds,
+                    selectedModelIds = selectedModelIds,
                     onFavoriteClick = onFavoriteClick,
                     onModelClick = onModelClick,
                     modifier = Modifier.weight(1f),
@@ -169,8 +178,9 @@ private fun ModelTabs(selectedTab: ModelTab, onTabSelect: (ModelTab) -> Unit) {
 private fun ModelList(
     models: List<OpenRouterModel>,
     favoriteIds: List<String>,
+    selectedModelIds: List<String>,
     onFavoriteClick: (String) -> Unit,
-    onModelClick: (String) -> Unit,
+    onModelClick: (OpenRouterModel) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(modifier = modifier.fillMaxWidth()) {
@@ -178,7 +188,8 @@ private fun ModelList(
             ModelRow(
                 model = model,
                 isFavorite = model.id in favoriteIds,
-                onClick = { onModelClick(model.id) },
+                isSelected = model.id in selectedModelIds,
+                onClick = { onModelClick(model) },
                 onFavoriteClick = { onFavoriteClick(model.id) },
             )
         }
@@ -189,11 +200,16 @@ private fun ModelList(
 private fun ModelRow(
     model: OpenRouterModel,
     isFavorite: Boolean,
+    isSelected: Boolean,
     onClick: () -> Unit,
     onFavoriteClick: () -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth().selectable(
+            selected = isSelected,
+            onClick = onClick,
+            role = Role.Checkbox,
+        ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f).padding(vertical = 8.dp)) {
@@ -210,6 +226,13 @@ private fun ModelRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (isSelected) {
+            Icon(
+                painter = painterResource(R.drawable.ic_check),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
             )
         }
         IconButton(
@@ -268,7 +291,7 @@ private fun EmptyModels(messageRes: Int, modifier: Modifier = Modifier) {
  * OpenRouter names look like "Company: Model". The company is dropped here because the list shows the model
  * name on its own; search still matches the full name.
  */
-private fun modelDisplayName(model: OpenRouterModel): String {
+internal fun modelDisplayName(model: OpenRouterModel): String {
     val name = model.name.ifBlank { model.id }
     return name.substringAfter(": ", name).ifBlank { name }
 }
@@ -300,6 +323,9 @@ internal object AddModelsSamples {
         favoriteIds = listOf(models[1].id),
         recentIds = listOf(models[0].id),
     )
+
+    /** Two models selected, so the sheet shows the selected state on more than one row. */
+    val selectedIds = listOf(models[0].id, models[1].id)
 }
 
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
@@ -313,6 +339,7 @@ private fun AddModelsContentPreview() {
             ) {
                 AddModelsContent(
                     uiState = AddModelsSamples.loaded,
+                    selectedModelIds = AddModelsSamples.selectedIds,
                     onQueryChange = {},
                     onTabSelect = {},
                     onFavoriteClick = {},

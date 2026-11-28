@@ -1,6 +1,8 @@
 package com.example.aichat.ui.main
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,6 +14,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -22,16 +27,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.aichat.R
 import com.example.aichat.data.models.ModelsRepository
+import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.ui.components.AdaptiveContent
 import com.example.aichat.ui.theme.AIChatTheme
@@ -39,7 +48,7 @@ import com.example.aichat.ui.theme.AIChatTheme
 // Touch target for the header buttons. Matches the 48dp minimum touch target.
 private val HeaderButtonSize = 48.dp
 
-// Gap between the menu button and the model icon, and between the trailing header buttons.
+// Gap between the menu button and the model button, and between the trailing header buttons.
 private val HeaderTitleGap = 12.dp
 private val HeaderActionGap = 10.dp
 
@@ -58,19 +67,23 @@ fun MainScreen(
     modelsRepository: ModelsRepository,
     settingsRepository: SettingsRepository,
     onOpenSettings: () -> Unit,
-    viewModel: MainViewModel = viewModel(),
+    viewModel: MainViewModel = viewModel { MainViewModel(settingsRepository) },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     MainContent(
         uiState = uiState,
         onInputChange = viewModel::onInputChange,
         onAddModelsOpenChange = viewModel::onAddModelsOpenChange,
+        onModelMenuOpenChange = viewModel::onModelMenuOpenChange,
+        onModelToggle = viewModel::onModelToggle,
         onOpenSettings = onOpenSettings,
     )
     if (uiState.addModelsOpen) {
         AddModelsSheet(
             modelsRepository = modelsRepository,
             settingsRepository = settingsRepository,
+            selectedModelIds = uiState.selectedModels.map { it.id },
+            onModelSelect = viewModel::onModelToggle,
             onDismissRequest = { viewModel.onAddModelsOpenChange(false) },
         )
     }
@@ -85,6 +98,8 @@ fun MainContent(
     uiState: MainUiState,
     onInputChange: (String) -> Unit,
     onAddModelsOpenChange: (Boolean) -> Unit,
+    onModelMenuOpenChange: (Boolean) -> Unit,
+    onModelToggle: (OpenRouterModel) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
@@ -93,7 +108,14 @@ fun MainContent(
             horizontalPadding = 18.dp,
         ) {
             MainHeader(
-                onAddModelsClick = { onAddModelsOpenChange(true) },
+                selectedModels = uiState.selectedModels,
+                modelMenuOpen = uiState.modelMenuOpen,
+                onModelMenuOpenChange = onModelMenuOpenChange,
+                onModelToggle = onModelToggle,
+                onAddModelClick = {
+                    onModelMenuOpenChange(false)
+                    onAddModelsOpenChange(true)
+                },
                 onOpenSettings = onOpenSettings,
             )
             MainIntro(
@@ -139,11 +161,18 @@ private fun MainIntro(subtitleSeed: Int, modifier: Modifier = Modifier) {
 }
 
 /**
- * Header row: the menu button and model button on the left, and the new chat and settings buttons on the right.
- * The model button opens the add models side sheet.
+ * Header row: the menu button and the model dropdown on the left, and the new chat and settings buttons on the
+ * right.
  */
 @Composable
-private fun MainHeader(onAddModelsClick: () -> Unit, onOpenSettings: () -> Unit) {
+private fun MainHeader(
+    selectedModels: List<OpenRouterModel>,
+    modelMenuOpen: Boolean,
+    onModelMenuOpenChange: (Boolean) -> Unit,
+    onModelToggle: (OpenRouterModel) -> Unit,
+    onAddModelClick: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -162,17 +191,14 @@ private fun MainHeader(onAddModelsClick: () -> Unit, onOpenSettings: () -> Unit)
             )
         }
         Spacer(Modifier.width(HeaderTitleGap))
-        IconButton(
-            onClick = onAddModelsClick,
-            modifier = Modifier.size(HeaderButtonSize),
-            colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_smart_toy),
-                contentDescription = stringResource(R.string.model),
-            )
-        }
-        Spacer(Modifier.weight(1f))
+        ModelMenu(
+            selectedModels = selectedModels,
+            expanded = modelMenuOpen,
+            onExpandedChange = onModelMenuOpenChange,
+            onModelToggle = onModelToggle,
+            onAddModelClick = onAddModelClick,
+            modifier = Modifier.weight(1f),
+        )
         IconButton(
             onClick = {},
             modifier = Modifier.size(HeaderButtonSize),
@@ -197,6 +223,77 @@ private fun MainHeader(onAddModelsClick: () -> Unit, onOpenSettings: () -> Unit)
     }
 }
 
+/**
+ * Model button in the header. It shows the selected model's name, or a count when several are selected. Its
+ * dropdown lists the selected models, where tapping one deselects it, and ends with an "Add model" item that
+ * opens the add models sheet.
+ */
+@Composable
+private fun ModelMenu(
+    selectedModels: List<OpenRouterModel>,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    onModelToggle: (OpenRouterModel) -> Unit,
+    onAddModelClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier) {
+        ModelMenuButton(
+            label = when (selectedModels.size) {
+                0 -> stringResource(R.string.select_model)
+                1 -> modelDisplayName(selectedModels.single())
+                else -> stringResource(R.string.models_selected_count, selectedModels.size)
+            },
+            onClick = { onExpandedChange(true) },
+        )
+        DropdownMenu(expanded = expanded, onDismissRequest = { onExpandedChange(false) }) {
+            selectedModels.forEach { model ->
+                DropdownMenuItem(
+                    text = { Text(modelDisplayName(model)) },
+                    onClick = { onModelToggle(model) },
+                    trailingIcon = {
+                        Icon(painter = painterResource(R.drawable.ic_check), contentDescription = null)
+                    },
+                )
+            }
+            if (selectedModels.isNotEmpty()) {
+                HorizontalDivider()
+            }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.add_model)) },
+                onClick = onAddModelClick,
+                leadingIcon = {
+                    Icon(painter = painterResource(R.drawable.ic_add), contentDescription = null)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ModelMenuButton(label: String, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = HeaderButtonSize)
+            .clip(MaterialTheme.shapes.extraLarge)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        Spacer(Modifier.width(4.dp))
+        Icon(painter = painterResource(R.drawable.ic_expand_more), contentDescription = null)
+    }
+}
+
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
 private fun MainContentPreview() {
@@ -205,6 +302,8 @@ private fun MainContentPreview() {
             uiState = MainUiState(),
             onInputChange = {},
             onAddModelsOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelToggle = {},
             onOpenSettings = {},
         )
     }

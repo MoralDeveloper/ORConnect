@@ -2,6 +2,8 @@ package com.example.aichat.data.settings
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.example.aichat.data.models.OpenRouterModel
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
@@ -9,7 +11,8 @@ import kotlinx.serialization.json.Json
 
 /**
  * Saved app settings, in a private preferences file. The OpenRouter key is stored as typed. Favorite and recent
- * model ids are stored in order, newest first.
+ * model ids are stored in order, newest first. Selected models are stored in the order they were picked, with
+ * their names, so the main screen can show them without loading the catalog.
  */
 class SettingsRepository(
     private val preferences: SharedPreferences,
@@ -20,29 +23,36 @@ class SettingsRepository(
         preferences.edit { putString(KeyOpenRouterKey, key) }
     }
 
-    fun loadFavoriteModelIds(): List<String> = loadIds(KeyFavoriteModelIds)
+    fun loadFavoriteModelIds(): List<String> = loadList(KeyFavoriteModelIds, String.serializer())
 
     fun saveFavoriteModelIds(ids: List<String>) {
-        saveIds(KeyFavoriteModelIds, ids)
+        saveList(KeyFavoriteModelIds, ids, String.serializer())
     }
 
-    fun loadRecentModelIds(): List<String> = loadIds(KeyRecentModelIds)
+    fun loadRecentModelIds(): List<String> = loadList(KeyRecentModelIds, String.serializer())
 
     fun saveRecentModelIds(ids: List<String>) {
-        saveIds(KeyRecentModelIds, ids)
+        saveList(KeyRecentModelIds, ids, String.serializer())
     }
 
-    private fun loadIds(key: String): List<String> {
+    fun loadSelectedModels(): List<OpenRouterModel> = loadList(KeySelectedModels, OpenRouterModel.serializer())
+
+    fun saveSelectedModels(models: List<OpenRouterModel>) {
+        saveList(KeySelectedModels, models, OpenRouterModel.serializer())
+    }
+
+    /** Returns the list stored under [key], or an empty list when nothing is stored or it cannot be read. */
+    private fun <T> loadList(key: String, itemSerializer: KSerializer<T>): List<T> {
         val stored = preferences.getString(key, null) ?: return emptyList()
         return try {
-            Json.decodeFromString(ListSerializer(String.serializer()), stored)
+            Json.decodeFromString(ListSerializer(itemSerializer), stored)
         } catch (error: SerializationException) {
             emptyList()
         }
     }
 
-    private fun saveIds(key: String, ids: List<String>) {
-        preferences.edit { putString(key, Json.encodeToString(ListSerializer(String.serializer()), ids)) }
+    private fun <T> saveList(key: String, items: List<T>, itemSerializer: KSerializer<T>) {
+        preferences.edit { putString(key, Json.encodeToString(ListSerializer(itemSerializer), items)) }
     }
 
     companion object {
@@ -50,5 +60,6 @@ class SettingsRepository(
         private const val KeyOpenRouterKey = "openrouter_key"
         private const val KeyFavoriteModelIds = "favorite_model_ids"
         private const val KeyRecentModelIds = "recent_model_ids"
+        private const val KeySelectedModels = "selected_models"
     }
 }
