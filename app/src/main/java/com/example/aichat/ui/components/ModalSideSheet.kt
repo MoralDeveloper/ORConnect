@@ -2,6 +2,7 @@ package com.example.aichat.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.clickable
@@ -30,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,9 +49,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import com.example.aichat.R
 import com.example.aichat.ui.theme.AIChatTheme
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 internal const val ModalSideSheetScrimTag = "ModalSideSheetScrim"
 
@@ -76,13 +80,21 @@ fun ModalSideSheet(
     var dismissing by remember { mutableStateOf(false) }
     val visibleState = remember { MutableTransitionState(false).apply { targetState = true } }
     val requestDismiss = { dismissing = true }
+    val dimFadeSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     Dialog(
         onDismissRequest = requestDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
         if (dismissing) {
             LaunchedEffect(Unit) {
                 visibleState.targetState = false
+                // The dialog window dims the whole screen until the dialog is removed, so fade the dim out
+                // on its own, faster than the sheet slides away.
+                launch {
+                    val startDim = window?.attributes?.dimAmount ?: 0f
+                    animate(startDim, 0f, animationSpec = dimFadeSpec) { value, _ -> window?.setDimAmount(value) }
+                }
                 snapshotFlow { visibleState.isIdle && !visibleState.currentState }.first { it }
                 onDismissRequest()
             }
