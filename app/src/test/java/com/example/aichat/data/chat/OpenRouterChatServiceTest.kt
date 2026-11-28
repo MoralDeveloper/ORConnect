@@ -1,0 +1,195 @@
+package com.example.aichat.data.chat
+
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.SocketEffect
+import okhttp3.OkHttpClient
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.util.concurrent.TimeUnit
+
+class OpenRouterChatServiceTest {
+
+    private val server = MockWebServer()
+    private lateinit var service: OpenRouterChatService
+
+    @Before
+    fun startServer() {
+        server.start()
+        service = OpenRouterChatService(OkHttpClient(), server.url("/api/v1/chat/completions").toString())
+    }
+
+    @After
+    fun stopServer() {
+        server.close()
+    }
+
+    @Test
+    fun streamsTheTextFragmentsInOrderUntilDone() {
+        enqueueStream(
+            ": OPENROUTER PROCESSING\n\n",
+            event(chunk("Hel")),
+            event(chunk("lo")),
+            event(chunk(" there")),
+            event("[DONE]"),
+        )
+
+        assertEquals(listOf("Hel", "lo", " there"), streamAll())
+    }
+
+    @Test
+    fun chunksWithoutTextAreSkipped() {
+        enqueueStream(
+            event("""{"choices":[{"delta":{"role":"assistant","content":null}}]}"""),
+            event(chunk("Hi")),
+            event("""{"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":1}}"""),
+            event("[DONE]"),
+        )
+
+        assertEquals(listOf("Hi"), streamAll())
+    }
+
+    @Test
+    fun fragmentsArrivingInSmallPiecesAreStillReadWholeLines() {
+        // Each piece of the body arrives separately, so a line is split across reads.
+        enqueueStream(event(chunk("Split reply")) + event("[DONE]"), throttled = true)
+
+        assertEquals(listOf("Split reply"), streamAll())
+    }
+
+    @Test
+    fun sendsAnAuthorizedStreamingRequestWithTheConversation() {
+        enqueueStream(event("[DONE]"))
+
+        runBlocking {
+            service.streamReply(
+                apiKey = "sk-test",
+                model = "openai/gpt-4o",
+                messages = listOf(
+                    ChatMessage(ChatRole.USER, "Hi"),
+                    ChatMessage(ChatRole.ASSISTANT, "Hello"),
+                    ChatMessage(ChatRole.USER, "How are you?"),
+                ),
+            ).collect {}
+        }
+
+        val request = server.takeRequest()
+        assertEquals("POST", request.method)
+        assertEquals("/api/v1/chat/completions", request.url.encodedPath)
+        assertEquals("Bearer sk-test", request.headers["Authorization"])
+        assertTrue(request.headers["Content-Type"].orEmpty().startsWith("application/json"))
+
+        val body = Json.parseToJsonElement(requireNotNull(request.body).utf8()).jsonObject
+        assertEquals("openai/gpt-4o", body["model"]?.jsonPrimitive?.contentOrNull)
+        assertEquals(true, body["stream"]?.jsonPrimitive?.booleanOrNull)
+        val messages = body["messages"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(listOf("user", "assistant", "user"), messages.map { it["role"]?.jsonPrimitive?.contentOrNull })
+        assertEquals(listOf("Hi", "Hello", "How are you?"), messages.map { it["content"]?.jsonPrimitive?.contentOrNull })
+    }
+
+    @Test
+    fun aRejectedRequestReportsTheErrorMessageFromTheJsonBody() {
+        server.enqueue(
+            MockResponse.Builder()
+                .code(401)
+                .body("""{"error":{"code":401,"message":"No auth credentials found"}}""")
+                .build(),
+        )
+
+        val error = assertThrows(ChatStreamException::class.java) { streamAll() }
+
+        assertEquals("No auth credentials found", error.message)
+    }
+
+    @Test
+    fun aRejectedRequestWithoutAJsonBodyReportsTheStatusCode() {
+        server.enqueue(MockResponse.Builder().code(503).body("Service Unavailable").build())
+
+        val error = assertThrows(ChatStreamException::class.java) { streamAll() }
+
+        assertEquals("HTTP 503", error.message)
+    }
+
+    @Test
+    fun anErrorInTheStreamEndsItWithItsMessageAndKeepsTheTextBeforeIt() {
+        enqueueStream(
+            event(chunk("Partial")),
+            "data: {\"error\":{\"message\":\"Provider disconnected\"}}\n\n",
+        )
+        val received = mutableListOf<String>()
+
+        val error = assertThrows(ChatStreamException::class.java) { streamInto(received) }
+
+        assertEquals("Provider disconnected", error.message)
+        assertEquals(listOf("Partial"), received)
+    }
+
+    @Test
+    fun aConnectionThatClosesBeforeDoneIsInterruptedAndKeepsTheTextReceived() {
+        enqueueStream(event(chunk("Par")) + event(chunk("tial")), closeAfterBody = true)
+        val received = mutableListOf<String>()
+
+        assertThrows(ChatInterruptedException::class.java) { streamInto(received) }
+
+        assertEquals(listOf("Par", "tial"), received)
+    }
+
+    @Test
+    fun aLastLineWithoutItsNewlineIsNotProcessed() {
+        // The final fragment was cut off before its newline, so it is not treated as a complete event.
+        enqueueStream(
+            event(chunk("Hel")) + "data: ${chunk("lo")}",
+            closeAfterBody = true,
+        )
+        val received = mutableListOf<String>()
+
+        assertThrows(ChatInterruptedException::class.java) { streamInto(received) }
+
+        assertEquals(listOf("Hel"), received)
+    }
+
+    /** One complete event: a `data:` line followed by the blank line that ends it. */
+    private fun event(payload: String) = "data: $payload\n\n"
+
+    private fun chunk(content: String) = """{"choices":[{"delta":{"content":"$content"}}]}"""
+
+    private fun enqueueStream(
+        vararg parts: String,
+        throttled: Boolean = false,
+        closeAfterBody: Boolean = false,
+    ) {
+        val response = MockResponse.Builder()
+            .addHeader("Content-Type", "text/event-stream")
+            .body(parts.joinToString(""))
+        if (throttled) response.throttleBody(8, 1, TimeUnit.MILLISECONDS)
+        if (closeAfterBody) response.onResponseEnd(SocketEffect.ShutdownConnection)
+        server.enqueue(response.build())
+    }
+
+    private fun streamAll(): List<String> {
+        val received = mutableListOf<String>()
+        streamInto(received)
+        return received
+    }
+
+    private fun streamInto(received: MutableList<String>) {
+        runBlocking {
+            service.streamReply(
+                apiKey = "sk-test",
+                model = "openai/gpt-4o",
+                messages = listOf(ChatMessage(ChatRole.USER, "Hi")),
+            ).collect { received += it }
+        }
+    }
+}
