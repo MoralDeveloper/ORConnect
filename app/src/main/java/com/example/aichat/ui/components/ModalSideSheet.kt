@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.material3.Icon
@@ -54,8 +53,8 @@ import kotlinx.coroutines.flow.first
 
 internal const val ModalSideSheetScrimTag = "ModalSideSheetScrim"
 
-// Widest a modal side sheet grows on large windows. Narrower windows give it the full width.
-private val SideSheetMaxWidth = 360.dp
+// Share of the window width the sheet covers, in every orientation. The scrim keeps the rest.
+private const val SideSheetWidthFraction = 0.75f
 
 // Space around the sheet content, kept clear of the status and navigation bars.
 private val SideSheetPadding = 24.dp
@@ -129,7 +128,7 @@ internal fun ModalSideSheetContent(
     Surface(
         modifier = modifier
             .fillMaxHeight()
-            .widthIn(max = SideSheetMaxWidth)
+            .fillMaxWidth(SideSheetWidthFraction)
             // Consumes taps on the panel so they do not dismiss the sheet through the scrim.
             .pointerInput(Unit) { detectTapGestures {} },
         shape = MaterialTheme.shapes.extraLarge.copy(topEnd = ZeroCornerSize, bottomEnd = ZeroCornerSize),
