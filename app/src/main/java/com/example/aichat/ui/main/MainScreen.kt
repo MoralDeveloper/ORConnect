@@ -18,13 +18,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.CheckableDropdownMenuItem
+import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -314,9 +317,10 @@ private fun MainHeader(
 
 /**
  * Model button in the header. It shows the selected model's name, or a count when several are selected. Its
- * dropdown lists the selected models, where tapping one deselects it, and ends with an "Add model" item that
- * opens the add models sheet.
+ * Material 3 Expressive menu lists the selected models as checked items, where unchecking one deselects it, and
+ * ends with an "Add model" item that opens the add models sheet. The two sections are separate groups.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ModelMenu(
     selectedModels: List<OpenRouterModel>,
@@ -335,26 +339,30 @@ private fun ModelMenu(
             },
             onClick = { onExpandedChange(true) },
         )
-        DropdownMenu(expanded = expanded, onDismissRequest = { onExpandedChange(false) }) {
-            selectedModels.forEach { model ->
+        DropdownMenuPopup(expanded = expanded, onDismissRequest = { onExpandedChange(false) }) {
+            val groupCount = if (selectedModels.isEmpty()) 1 else 2
+            if (selectedModels.isNotEmpty()) {
+                DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, groupCount)) {
+                    selectedModels.forEachIndexed { index, model ->
+                        CheckableDropdownMenuItem(
+                            text = { Text(modelDisplayName(model)) },
+                            checked = true,
+                            onCheckedChange = { onModelToggle(model) },
+                            shapes = MenuDefaults.itemShape(index, selectedModels.size),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(MenuDefaults.GroupSpacing))
+            }
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(groupCount - 1, groupCount)) {
                 DropdownMenuItem(
-                    text = { Text(modelDisplayName(model)) },
-                    onClick = { onModelToggle(model) },
-                    trailingIcon = {
-                        Icon(painter = painterResource(R.drawable.ic_check), contentDescription = null)
+                    text = { Text(stringResource(R.string.add_model)) },
+                    onClick = onAddModelClick,
+                    leadingIcon = {
+                        Icon(painter = painterResource(R.drawable.ic_add), contentDescription = null)
                     },
                 )
             }
-            if (selectedModels.isNotEmpty()) {
-                HorizontalDivider()
-            }
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.add_model)) },
-                onClick = onAddModelClick,
-                leadingIcon = {
-                    Icon(painter = painterResource(R.drawable.ic_add), contentDescription = null)
-                },
-            )
         }
     }
 }

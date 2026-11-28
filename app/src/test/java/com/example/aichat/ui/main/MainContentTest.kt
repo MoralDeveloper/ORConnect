@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
@@ -86,6 +87,14 @@ class MainContentTest {
 
         composeTestRule.onNode(hasText("GPT-4o") and hasAnyAncestor(isPopup())).assertIsDisplayed()
         composeTestRule.onNodeWithText(context.getString(R.string.add_model)).assertIsDisplayed()
+    }
+
+    @Test
+    fun aSelectedModelInTheMenuIsShownChecked() {
+        setMain(MainUiState(selectedModels = listOf(gpt, claude), modelMenuOpen = true))
+
+        composeTestRule.onNode(hasText("GPT-4o") and hasAnyAncestor(isPopup())).assertIsSelected()
+        composeTestRule.onNode(hasText("Claude Sonnet 4.5") and hasAnyAncestor(isPopup())).assertIsSelected()
     }
 
     @Test
