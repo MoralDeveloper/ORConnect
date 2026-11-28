@@ -14,6 +14,8 @@ fun MainScreenIdlePortrait() {
             uiState = MainUiState(),
             onInputChange = {},
             onAddModelsOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelToggle = {},
             onOpenSettings = {},
         )
     }
@@ -28,6 +30,40 @@ fun MainScreenTypedPortrait() {
             uiState = MainUiState(inputText = "Hello"),
             onInputChange = {},
             onAddModelsOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelToggle = {},
+            onOpenSettings = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun MainScreenOneModelSelectedPortrait() {
+    AIChatTheme {
+        MainContent(
+            uiState = MainUiState(selectedModels = AddModelsSamples.models.take(1)),
+            onInputChange = {},
+            onAddModelsOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelToggle = {},
+            onOpenSettings = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun MainScreenSeveralModelsSelectedLandscape() {
+    AIChatTheme {
+        MainContent(
+            uiState = MainUiState(selectedModels = AddModelsSamples.models.take(2)),
+            onInputChange = {},
+            onAddModelsOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelToggle = {},
             onOpenSettings = {},
         )
     }
@@ -42,6 +78,8 @@ fun MainScreenIdleLandscape() {
             uiState = MainUiState(),
             onInputChange = {},
             onAddModelsOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelToggle = {},
             onOpenSettings = {},
         )
     }
@@ -56,6 +94,8 @@ fun MainScreenTypedLandscape() {
             uiState = MainUiState(inputText = "Hello"),
             onInputChange = {},
             onAddModelsOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelToggle = {},
             onOpenSettings = {},
         )
     }

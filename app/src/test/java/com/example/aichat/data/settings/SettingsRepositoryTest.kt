@@ -1,6 +1,7 @@
 package com.example.aichat.data.settings
 
 import android.content.Context
+import com.example.aichat.data.models.OpenRouterModel
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -70,5 +71,21 @@ class SettingsRepositoryTest {
         preferences.edit().putString("favorite_model_ids", "not a list").commit()
 
         assertEquals(emptyList<String>(), repository.loadFavoriteModelIds())
+    }
+
+    @Test
+    fun selectedModelsAreEmptyUntilSaved() {
+        assertEquals(emptyList<OpenRouterModel>(), repository.loadSelectedModels())
+    }
+
+    @Test
+    fun selectedModelsKeepTheirOrderAndNamesAcrossRepositories() {
+        val models = listOf(
+            OpenRouterModel("openai/gpt-4o", "OpenAI: GPT-4o"),
+            OpenRouterModel("anthropic/claude-sonnet-4.5", "Anthropic: Claude Sonnet 4.5"),
+        )
+        repository.saveSelectedModels(models)
+
+        assertEquals(models, SettingsRepository(preferences).loadSelectedModels())
     }
 }

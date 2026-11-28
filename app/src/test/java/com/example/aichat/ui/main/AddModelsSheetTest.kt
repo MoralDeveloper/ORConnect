@@ -3,7 +3,11 @@ package com.example.aichat.ui.main
 import android.content.Context
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -15,6 +19,7 @@ import com.example.aichat.R
 import com.example.aichat.data.models.HttpStatusException
 import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.models.ModelsTransport
+import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.ui.theme.AIChatTheme
 import org.junit.Assert.assertEquals
@@ -118,7 +123,29 @@ class AddModelsSheetTest {
         assertEquals(1, dismissals)
     }
 
-    private fun setSheet() {
+    @Test
+    fun aSelectedModelIsMarkedAsSelected() {
+        setSheet(selectedModelIds = listOf(GPT_ID))
+
+        composeTestRule.onNode(isSelectable() and hasText(GPT_TITLE)).assertIsSelected()
+        composeTestRule.onNode(isSelectable() and hasText(CLAUDE_TITLE)).assertIsNotSelected()
+    }
+
+    @Test
+    fun pickingAModelSelectsIt() {
+        var selected: OpenRouterModel? = null
+        setSheet(onModelSelect = { selected = it })
+
+        composeTestRule.onNodeWithText(CLAUDE_TITLE).performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(OpenRouterModel(CLAUDE_ID, CLAUDE_NAME), selected)
+    }
+
+    private fun setSheet(
+        selectedModelIds: List<String> = emptyList(),
+        onModelSelect: (OpenRouterModel) -> Unit = {},
+    ) {
         val transport = object : ModelsTransport {
             override suspend fun get(url: String, bearerToken: String?): String {
                 if (failNextLoad) {
@@ -134,6 +161,8 @@ class AddModelsSheetTest {
                 AddModelsSheet(
                     modelsRepository = ModelsRepository(settings, transport),
                     settingsRepository = settings,
+                    selectedModelIds = selectedModelIds,
+                    onModelSelect = onModelSelect,
                     onDismissRequest = { dismissals++ },
                 )
             }
@@ -143,6 +172,7 @@ class AddModelsSheetTest {
 
     private companion object {
         const val GPT_ID = "openai/gpt-4o"
+        const val CLAUDE_ID = "anthropic/claude-sonnet-4.5"
         const val GPT_NAME = "OpenAI: GPT-4o"
         const val CLAUDE_NAME = "Anthropic: Claude Sonnet 4.5"
         const val GPT_TITLE = "GPT-4o"
@@ -150,7 +180,7 @@ class AddModelsSheetTest {
 
         const val CATALOG_JSON = "{\"data\":[" +
             "{\"id\":\"$GPT_ID\",\"name\":\"$GPT_NAME\"}," +
-            "{\"id\":\"anthropic/claude-sonnet-4.5\",\"name\":\"$CLAUDE_NAME\"}" +
+            "{\"id\":\"$CLAUDE_ID\",\"name\":\"$CLAUDE_NAME\"}" +
             "]}"
     }
 }
