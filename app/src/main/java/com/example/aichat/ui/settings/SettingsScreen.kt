@@ -7,25 +7,34 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.aichat.R
@@ -34,6 +43,7 @@ import com.example.aichat.R
 private val SettingsHorizontalPadding = 16.dp
 private val SettingsRowVerticalPadding = 12.dp
 private val SettingsRowGap = 16.dp
+private val SettingsKeyFieldHeight = 48.dp
 
 /**
  * Settings screen under a large top bar. The title collapses into a small bar as the screen scrolls. Each change
@@ -96,12 +106,16 @@ fun SettingsContent(
     }
 }
 
-/** The OpenRouter key label on the left and its text field on the right. */
+/**
+ * The OpenRouter key label on the left and its text field on the right. The key is hidden until the eye button
+ * in the field is pressed.
+ */
 @Composable
 private fun OpenRouterKeyRow(
     key: String,
     onKeyChange: (String) -> Unit,
 ) {
+    var keyVisible by rememberSaveable { mutableStateOf(false) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -117,9 +131,29 @@ private fun OpenRouterKeyRow(
         OutlinedTextField(
             value = key,
             onValueChange = onKeyChange,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .height(SettingsKeyFieldHeight),
             singleLine = true,
             textStyle = MaterialTheme.typography.bodyLarge,
+            visualTransformation = if (keyVisible) VisualTransformation.None else PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            trailingIcon = {
+                IconButton(onClick = { keyVisible = !keyVisible }) {
+                    Icon(
+                        painter = painterResource(
+                            if (keyVisible) R.drawable.ic_visibility_off else R.drawable.ic_visibility,
+                        ),
+                        contentDescription = stringResource(
+                            if (keyVisible) R.string.hide_openrouter_key else R.string.show_openrouter_key,
+                        ),
+                    )
+                }
+            },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                unfocusedBorderColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            ),
         )
     }
 }
