@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -39,6 +43,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.aichat.R
+import com.example.aichat.data.chat.ChatMessage
+import com.example.aichat.data.chat.ChatRole
+import com.example.aichat.data.chat.ChatService
 import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.data.settings.SettingsRepository
@@ -62,17 +69,23 @@ private val InputBarBottomSpacing = 12.dp
 // with the reference layout.
 private val InputBarSideInset = 25.dp
 
+// Space between messages, and the widest a message bubble may grow before it wraps.
+private val MessageSpacing = 12.dp
+private val MaxBubbleWidth = 480.dp
+
 @Composable
 fun MainScreen(
     modelsRepository: ModelsRepository,
     settingsRepository: SettingsRepository,
+    chatService: ChatService,
     onOpenSettings: () -> Unit,
-    viewModel: MainViewModel = viewModel { MainViewModel(settingsRepository) },
+    viewModel: MainViewModel = viewModel { MainViewModel(settingsRepository, chatService) },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     MainContent(
         uiState = uiState,
         onInputChange = viewModel::onInputChange,
+        onSend = viewModel::onSend,
         onAddModelsOpenChange = viewModel::onAddModelsOpenChange,
         onModelMenuOpenChange = viewModel::onModelMenuOpenChange,
         onModelToggle = viewModel::onModelToggle,
@@ -90,13 +103,15 @@ fun MainScreen(
 }
 
 /**
- * Stateless main screen. The header sits at the top, the intro takes the space in between, and the input bar
- * sits at the bottom. The intro uses weight so the input bar keeps its height on every window size.
+ * Stateless main screen. The header sits at the top, the conversation takes the space in between, and the input
+ * bar sits at the bottom. Until the first message is sent, the intro shows in that space instead. The middle
+ * takes weight so the input bar keeps its height on every window size.
  */
 @Composable
 fun MainContent(
     uiState: MainUiState,
     onInputChange: (String) -> Unit,
+    onSend: () -> Unit,
     onAddModelsOpenChange: (Boolean) -> Unit,
     onModelMenuOpenChange: (Boolean) -> Unit,
     onModelToggle: (OpenRouterModel) -> Unit,
@@ -118,18 +133,91 @@ fun MainContent(
                 },
                 onOpenSettings = onOpenSettings,
             )
-            MainIntro(
-                subtitleSeed = uiState.subtitleSeed,
-                modifier = Modifier.weight(1f),
-            )
+            if (uiState.messages.isEmpty() && uiState.replyError == null) {
+                MainIntro(
+                    subtitleSeed = uiState.subtitleSeed,
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                Conversation(
+                    messages = uiState.messages,
+                    replyError = uiState.replyError,
+                    modifier = Modifier.weight(1f),
+                )
+            }
             InputBar(
                 text = uiState.inputText,
                 onTextChange = onInputChange,
+                onSend = onSend,
+                sendEnabled = !uiState.replying,
                 modifier = Modifier
                     .padding(start = InputBarSideInset, end = InputBarSideInset, bottom = InputBarBottomSpacing),
             )
         }
     }
+}
+
+/**
+ * The conversation, newest message at the bottom. The list is laid out in reverse, so the bottom stays in view
+ * while a reply streams in. A send problem shows below the last message.
+ */
+@Composable
+private fun Conversation(
+    messages: List<ChatMessage>,
+    replyError: ReplyError?,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(
+        modifier = modifier.fillMaxWidth(),
+        reverseLayout = true,
+        verticalArrangement = Arrangement.spacedBy(MessageSpacing),
+        contentPadding = PaddingValues(vertical = MessageSpacing),
+    ) {
+        if (replyError != null) {
+            item {
+                Text(
+                    text = replyError.message(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+        items(messages.asReversed()) { message -> MessageBubble(message) }
+    }
+}
+
+/** A user message in a rounded bubble on the right. The assistant's reply is plain text on the left. */
+@Composable
+private fun MessageBubble(message: ChatMessage) {
+    val style = MaterialTheme.typography.bodyLarge
+    val textColor = MaterialTheme.colorScheme.onSurface
+    if (message.role == ChatRole.USER) {
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+            Surface(
+                modifier = Modifier.widthIn(max = MaxBubbleWidth),
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Text(
+                    text = message.content,
+                    style = style,
+                    color = textColor,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                )
+            }
+        }
+    } else {
+        Text(text = message.content, style = style, color = textColor, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+/** The words for a send problem. Failure details come from OpenRouter, so they are shown as they arrive. */
+@Composable
+private fun ReplyError.message(): String = when (this) {
+    ReplyError.NoModelSelected -> stringResource(R.string.reply_error_no_model)
+    ReplyError.MissingApiKey -> stringResource(R.string.reply_error_no_key)
+    ReplyError.Interrupted -> stringResource(R.string.reply_error_interrupted)
+    is ReplyError.Failed -> stringResource(R.string.reply_error_failed, detail)
 }
 
 /**
@@ -301,6 +389,7 @@ private fun MainContentPreview() {
         MainContent(
             uiState = MainUiState(),
             onInputChange = {},
+            onSend = {},
             onAddModelsOpenChange = {},
             onModelMenuOpenChange = {},
             onModelToggle = {},

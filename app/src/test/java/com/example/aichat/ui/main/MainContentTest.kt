@@ -3,6 +3,7 @@ package com.example.aichat.ui.main
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
@@ -12,6 +13,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.example.aichat.R
+import com.example.aichat.data.chat.ChatMessage
+import com.example.aichat.data.chat.ChatRole
 import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.ui.theme.AIChatTheme
 import org.junit.Assert.assertEquals
@@ -119,6 +122,66 @@ class MainContentTest {
         composeTestRule.onNodeWithText(context.getString(R.string.add_model)).assertIsDisplayed()
     }
 
+    @Test
+    fun theConversationReplacesTheIntroAndShowsBothSides() {
+        val subtitle = context.resources.getStringArray(R.array.intro_subtitles)[0]
+        setMain(
+            MainUiState(
+                messages = listOf(
+                    ChatMessage(ChatRole.USER, "What is Kotlin?"),
+                    ChatMessage(ChatRole.ASSISTANT, "A programming language."),
+                ),
+            ),
+        )
+
+        composeTestRule.onNodeWithText("What is Kotlin?").assertIsDisplayed()
+        composeTestRule.onNodeWithText("A programming language.").assertIsDisplayed()
+        composeTestRule.onAllNodesWithText(subtitle).assertCountEquals(0)
+    }
+
+    @Test
+    fun theIntroShowsBeforeAnyMessage() {
+        val subtitle = context.resources.getStringArray(R.array.intro_subtitles)[0]
+        setMain(MainUiState(subtitleSeed = 0))
+
+        composeTestRule.onNodeWithText(subtitle).assertIsDisplayed()
+    }
+
+    @Test
+    fun aMissingModelIsReportedInTheConversationArea() {
+        setMain(MainUiState(replyError = ReplyError.NoModelSelected))
+
+        composeTestRule.onNodeWithText(context.getString(R.string.reply_error_no_model)).assertIsDisplayed()
+    }
+
+    @Test
+    fun aFailedReplyShowsOpenRouterMessage() {
+        setMain(MainUiState(replyError = ReplyError.Failed("Rate limit exceeded")))
+
+        composeTestRule.onNodeWithText(context.getString(R.string.reply_error_failed, "Rate limit exceeded"))
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun anInterruptedReplyIsReported() {
+        setMain(
+            MainUiState(
+                messages = listOf(ChatMessage(ChatRole.ASSISTANT, "Par")),
+                replyError = ReplyError.Interrupted,
+            ),
+        )
+
+        composeTestRule.onNodeWithText("Par").assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.reply_error_interrupted)).assertIsDisplayed()
+    }
+
+    @Test
+    fun theSendButtonIsOffWhileAReplyStreamsIn() {
+        setMain(MainUiState(inputText = "Next question", replying = true))
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.send)).assertIsNotEnabled()
+    }
+
     private fun setMain(
         uiState: MainUiState,
         onAddModelsOpenChange: (Boolean) -> Unit = {},
@@ -130,6 +193,7 @@ class MainContentTest {
                 MainContent(
                     uiState = uiState,
                     onInputChange = {},
+                    onSend = {},
                     onAddModelsOpenChange = onAddModelsOpenChange,
                     onModelMenuOpenChange = onModelMenuOpenChange,
                     onModelToggle = onModelToggle,

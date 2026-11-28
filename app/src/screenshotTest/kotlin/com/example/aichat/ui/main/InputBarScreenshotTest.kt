@@ -93,3 +93,25 @@ fun InputBarNarrowScreenshot() {
         }
     }
 }
+
+// While a reply streams in, the send button is shown but off.
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 120)
+@Composable
+fun InputBarSendDisabledScreenshot() {
+    AIChatTheme {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 43.dp, vertical = 16.dp)) {
+                InputBarContent(
+                    fieldState = rememberTextFieldState(initialText = "Hello"),
+                    showPlaceholder = false,
+                    expansion = InputBarFocusedExpansion,
+                    menuExpanded = false,
+                    onMenuExpandedChange = {},
+                    showSend = true,
+                    sendEnabled = false,
+                )
+            }
+        }
+    }
+}

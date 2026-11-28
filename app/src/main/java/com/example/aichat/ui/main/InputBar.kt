@@ -95,21 +95,28 @@ private val InputBarImeSettleTolerance = 24.dp
 
 /**
  * The input bar at the bottom of the main screen: a Material 3 Expressive floating toolbar holding a plus
- * button, a text field with a placeholder, a voice input button, and a voice mode button. The plus button
- * opens a menu of attachment and chat options above the bar. The text field takes the width left between the
- * buttons, so the buttons keep their size on every window size.
+ * button, a text field with a placeholder, a voice input button, and a primary button. The primary button is
+ * voice mode while the field is empty, and turns into a send button with an up arrow once text is typed. The
+ * plus button opens a menu of attachment and chat options above the bar. The text field takes the width left
+ * between the buttons, so the buttons keep their size on every window size.
  *
-  * Tapping the bar focuses the text field, which widens the bar by [InputBarFocusedExpansion]. Hiding the
-  * keyboard narrows the bar once it has dropped by more than the settle tolerance, and the focus is cleared
-  * once the keyboard is gone. A bar with text stays wide. Tapping the bar while the keyboard hides reopens it.
-  */
+ * Tapping the bar focuses the text field, which widens the bar by [InputBarFocusedExpansion]. Hiding the
+ * keyboard narrows the bar once it has dropped by more than the settle tolerance, and the focus is cleared
+ * once the keyboard is gone. A bar with text stays wide. Tapping the bar while the keyboard hides reopens it.
+ *
+ * [onSend] runs when the send button is tapped. [sendEnabled] turns the send button off, for example while a
+ * reply is still streaming in.
+ */
 @Composable
 fun InputBar(
     text: String,
     onTextChange: (String) -> Unit,
     modifier: Modifier = Modifier,
+    onSend: () -> Unit = {},
+    sendEnabled: Boolean = true,
     imeInsets: WindowInsets = WindowInsets.ime,
 ) {
+
     val fieldState = rememberTextFieldState(initialText = text)
     val currentText by rememberUpdatedState(text)
     // Copies changes made outside the field, such as a reset from the ViewModel, into the field.
@@ -188,6 +195,9 @@ fun InputBar(
     InputBarContent(
         fieldState = fieldState,
         showPlaceholder = text.isEmpty(),
+        showSend = text.isNotBlank(),
+        sendEnabled = sendEnabled,
+        onSend = onSend,
         expansion = expansion,
         menuExpanded = menuExpanded,
         onMenuExpandedChange = { menuExpanded = it },
@@ -215,7 +225,8 @@ fun InputBar(
 /**
  * The input bar's layout at a given [expansion] and menu state. It holds no state, so previews and screenshot
  * tests can pin the width and the menu. [fieldModifier] is applied to the text field, [onMenuExpandedChange]
- * is called by the plus button, and [onBarClick] runs when the bar is tapped.
+ * is called by the plus button, and [onBarClick] runs when the bar is tapped. [showSend] swaps the primary
+ * button from voice mode to send, which calls [onSend] when [sendEnabled] is true.
  */
 @Composable
 internal fun InputBarContent(
@@ -227,6 +238,9 @@ internal fun InputBarContent(
     modifier: Modifier = Modifier,
     fieldModifier: Modifier = Modifier,
     onBarClick: () -> Unit = {},
+    showSend: Boolean = false,
+    sendEnabled: Boolean = true,
+    onSend: () -> Unit = {},
 ) {
     val barInteractionSource = remember { MutableInteractionSource() }
     val menuGap by animateDpAsState(
@@ -336,17 +350,26 @@ internal fun InputBarContent(
             }
             Spacer(Modifier.width(TrailingButtonGap))
             FilledIconButton(
-                onClick = {},
+                // Voice mode does nothing yet. Send is only reachable once there is text to send.
+                onClick = { if (showSend) onSend() },
+                enabled = !showSend || sendEnabled,
                 modifier = Modifier.size(VoiceButtonSize),
                 colors = IconButtonDefaults.filledIconButtonColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                 ),
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_graphic_eq),
-                    contentDescription = stringResource(R.string.voice_mode),
-                )
+                if (showSend) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_arrow_upward),
+                        contentDescription = stringResource(R.string.send),
+                    )
+                } else {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_graphic_eq),
+                        contentDescription = stringResource(R.string.voice_mode),
+                    )
+                }
             }
         }
     }

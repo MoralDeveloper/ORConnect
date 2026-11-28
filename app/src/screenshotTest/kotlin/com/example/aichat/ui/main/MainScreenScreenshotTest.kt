@@ -3,7 +3,19 @@ package com.example.aichat.ui.main
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
+import com.example.aichat.data.chat.ChatMessage
+import com.example.aichat.data.chat.ChatRole
 import com.example.aichat.ui.theme.AIChatTheme
+
+private val SampleConversation = listOf(
+    ChatMessage(ChatRole.USER, "What is a sealed interface in Kotlin?"),
+    ChatMessage(
+        ChatRole.ASSISTANT,
+        "A sealed interface limits its implementations to the same module and " +
+            "package, so a `when` over it can be checked for completeness.",
+    ),
+    ChatMessage(ChatRole.USER, "Show a short example."),
+)
 
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
@@ -13,6 +25,7 @@ fun MainScreenIdlePortrait() {
         MainContent(
             uiState = MainUiState(),
             onInputChange = {},
+            onSend = {},
             onAddModelsOpenChange = {},
             onModelMenuOpenChange = {},
             onModelToggle = {},
@@ -29,6 +42,7 @@ fun MainScreenTypedPortrait() {
         MainContent(
             uiState = MainUiState(inputText = "Hello"),
             onInputChange = {},
+            onSend = {},
             onAddModelsOpenChange = {},
             onModelMenuOpenChange = {},
             onModelToggle = {},
@@ -45,6 +59,7 @@ fun MainScreenOneModelSelectedPortrait() {
         MainContent(
             uiState = MainUiState(selectedModels = AddModelsSamples.models.take(1)),
             onInputChange = {},
+            onSend = {},
             onAddModelsOpenChange = {},
             onModelMenuOpenChange = {},
             onModelToggle = {},
@@ -61,6 +76,7 @@ fun MainScreenSeveralModelsSelectedLandscape() {
         MainContent(
             uiState = MainUiState(selectedModels = AddModelsSamples.models.take(2)),
             onInputChange = {},
+            onSend = {},
             onAddModelsOpenChange = {},
             onModelMenuOpenChange = {},
             onModelToggle = {},
@@ -77,6 +93,7 @@ fun MainScreenIdleLandscape() {
         MainContent(
             uiState = MainUiState(),
             onInputChange = {},
+            onSend = {},
             onAddModelsOpenChange = {},
             onModelMenuOpenChange = {},
             onModelToggle = {},
@@ -93,6 +110,68 @@ fun MainScreenTypedLandscape() {
         MainContent(
             uiState = MainUiState(inputText = "Hello"),
             onInputChange = {},
+            onSend = {},
+            onAddModelsOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelToggle = {},
+            onOpenSettings = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun MainScreenConversationPortrait() {
+    AIChatTheme {
+        MainContent(
+            uiState = MainUiState(
+                messages = SampleConversation,
+                selectedModels = AddModelsSamples.models.take(1),
+            ),
+            onInputChange = {},
+            onSend = {},
+            onAddModelsOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelToggle = {},
+            onOpenSettings = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun MainScreenConversationLandscape() {
+    AIChatTheme {
+        MainContent(
+            uiState = MainUiState(
+                messages = SampleConversation,
+                selectedModels = AddModelsSamples.models.take(1),
+            ),
+            onInputChange = {},
+            onSend = {},
+            onAddModelsOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelToggle = {},
+            onOpenSettings = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun MainScreenReplyFailedPortrait() {
+    AIChatTheme {
+        MainContent(
+            uiState = MainUiState(
+                messages = SampleConversation.take(1),
+                replyError = ReplyError.Failed("Rate limit exceeded"),
+                selectedModels = AddModelsSamples.models.take(1),
+            ),
+            onInputChange = {},
+            onSend = {},
             onAddModelsOpenChange = {},
             onModelMenuOpenChange = {},
             onModelToggle = {},

@@ -13,6 +13,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -327,6 +328,50 @@ class InputBarTest {
         }
     }
 
+    @Test
+    fun theVoiceModeButtonShowsWhileTheInputIsEmpty() {
+        showInputBar()
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.voice_mode)).assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.send)).assertDoesNotExist()
+    }
+
+    @Test
+    fun theSendButtonReplacesVoiceModeOnceTextIsTyped() {
+        input.value = "hello"
+        showInputBar()
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.send)).assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.voice_mode)).assertDoesNotExist()
+    }
+
+    @Test
+    fun blankTextStillShowsVoiceMode() {
+        input.value = "   "
+        showInputBar()
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.voice_mode)).assertIsDisplayed()
+    }
+
+    @Test
+    fun tappingSendCallsOnSend() {
+        var sends = 0
+        input.value = "hello"
+        showInputBar(onSend = { sends++ })
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.send)).performClick()
+
+        assertEquals(1, sends)
+    }
+
+    @Test
+    fun theSendButtonIsDisabledWhenSendingIsNotAllowed() {
+        input.value = "hello"
+        showInputBar(sendEnabled = false)
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.send)).assertIsNotEnabled()
+    }
+
     /** Bounds of the bar and the things on it, in the same order every time. */
     private fun barElementBounds(): List<Rect> = listOf(
         composeTestRule.onNodeWithTag(InputBarTestTag),
@@ -340,7 +385,7 @@ class InputBarTest {
         composeTestRule.onNodeWithTag(InputBarTestTag).fetchSemanticsNode().boundsInRoot.width
 
     /** Places the bar at the bottom of a full-size screen, as the main screen does, so the menu has room above it. */
-    private fun showInputBar() {
+    private fun showInputBar(onSend: () -> Unit = {}, sendEnabled: Boolean = true) {
         composeTestRule.setContent {
             AIChatTheme {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
@@ -348,6 +393,8 @@ class InputBarTest {
                         InputBar(
                             text = input.value,
                             onTextChange = { input.value = it },
+                            onSend = onSend,
+                            sendEnabled = sendEnabled,
                             imeInsets = FakeImeInsets(imeBottom),
                         )
                     }

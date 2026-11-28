@@ -19,6 +19,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import com.example.aichat.data.chat.ChatService
 import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.ui.main.MainScreen
@@ -26,7 +27,11 @@ import com.example.aichat.ui.settings.SettingsScreen
 import com.example.aichat.ui.settings.SettingsViewModel
 
 @Composable
-fun AppNavigation(settingsRepository: SettingsRepository, modelsRepository: ModelsRepository) {
+fun AppNavigation(
+    settingsRepository: SettingsRepository,
+    modelsRepository: ModelsRepository,
+    chatService: ChatService,
+) {
     val context = LocalContext.current
     val backStack = rememberNavBackStack(MainRoute)
     val slideTransition = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
@@ -59,6 +64,7 @@ fun AppNavigation(settingsRepository: SettingsRepository, modelsRepository: Mode
                     MainScreen(
                         modelsRepository = modelsRepository,
                         settingsRepository = settingsRepository,
+                        chatService = chatService,
                         onOpenSettings = { backStack.add(SettingsRoute) },
                     )
                 }

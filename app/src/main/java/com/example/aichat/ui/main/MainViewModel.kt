@@ -1,13 +1,35 @@
 package com.example.aichat.ui.main
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.aichat.data.chat.ChatInterruptedException
+import com.example.aichat.data.chat.ChatMessage
+import com.example.aichat.data.chat.ChatRole
+import com.example.aichat.data.chat.ChatService
 import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.data.settings.SettingsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.io.IOException
 import kotlin.random.Random
+
+/** Why a send did not produce a complete reply. The screen words each case. */
+sealed interface ReplyError {
+    /** Nothing is selected, so there is no model to ask. The typed text is kept. */
+    data object NoModelSelected : ReplyError
+
+    /** No OpenRouter key is saved. The typed text is kept. */
+    data object MissingApiKey : ReplyError
+
+    /** The connection ended before the reply was complete. The text received so far is kept. */
+    data object Interrupted : ReplyError
+
+    /** OpenRouter rejected the request or reported an error. [detail] is its message. */
+    data class Failed(val detail: String) : ReplyError
+}
 
 data class MainUiState(
     /** Text typed into the input bar. */
@@ -19,14 +41,21 @@ data class MainUiState(
     val subtitleSeed: Int = 0,
     /** Whether the add models side sheet is open, opened from the "Add model" item in the header dropdown. */
     val addModelsOpen: Boolean = false,
-    /** Models the user selected, in the order they were picked. */
+    /** Models the user selected, in the order they were picked. The first one answers chat messages. */
     val selectedModels: List<OpenRouterModel> = emptyList(),
     /** Whether the model dropdown under the header is open. */
     val modelMenuOpen: Boolean = false,
+    /** The conversation, oldest first. While a reply streams in, the last message is the reply so far. */
+    val messages: List<ChatMessage> = emptyList(),
+    /** Whether a reply is streaming in. Sending is turned off until it finishes. */
+    val replying: Boolean = false,
+    /** The problem with the last send, or null when it worked or none was made yet. */
+    val replyError: ReplyError? = null,
 )
 
 class MainViewModel(
     private val settingsRepository: SettingsRepository,
+    private val chatService: ChatService,
     random: Random = Random.Default,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(
@@ -39,6 +68,60 @@ class MainViewModel(
 
     fun onInputChange(text: String) {
         _uiState.update { it.copy(inputText = text) }
+    }
+
+    /**
+     * Sends the typed text as a user message and streams the reply from the first selected model. Blank text, and
+     * sends while a reply is streaming in, are ignored. If nothing is selected or no key is saved, the text stays
+     * in the input and [MainUiState.replyError] says why.
+     */
+    fun onSend() {
+        val state = _uiState.value
+        val text = state.inputText.trim()
+        if (text.isEmpty() || state.replying) return
+
+        val model = state.selectedModels.firstOrNull()
+        val apiKey = settingsRepository.loadOpenRouterKey()
+        if (model == null || apiKey.isBlank()) {
+            val problem = if (model == null) ReplyError.NoModelSelected else ReplyError.MissingApiKey
+            _uiState.update { it.copy(replyError = problem) }
+            return
+        }
+
+        val history = state.messages + ChatMessage(ChatRole.USER, text)
+        _uiState.update {
+            it.copy(
+                inputText = "",
+                messages = history + ChatMessage(ChatRole.ASSISTANT, ""),
+                replying = true,
+                replyError = null,
+            )
+        }
+        viewModelScope.launch { streamReply(apiKey, model.id, history) }
+    }
+
+    /** Streams the reply into the last message. A failure keeps the text received before it. */
+    private suspend fun streamReply(apiKey: String, modelId: String, history: List<ChatMessage>) {
+        val reply = StringBuilder()
+        var problem: ReplyError? = null
+        try {
+            chatService.streamReply(apiKey, modelId, history).collect { fragment ->
+                reply.append(fragment)
+                _uiState.update { state ->
+                    val messages = state.messages.dropLast(1) + ChatMessage(ChatRole.ASSISTANT, reply.toString())
+                    state.copy(messages = messages)
+                }
+            }
+        } catch (interrupted: ChatInterruptedException) {
+            problem = ReplyError.Interrupted
+        } catch (failure: IOException) {
+            problem = ReplyError.Failed(failure.message ?: failure.toString())
+        }
+        _uiState.update { state ->
+            // A reply that failed before any text arrived leaves no empty message behind.
+            val messages = if (reply.isEmpty()) state.messages.dropLast(1) else state.messages
+            state.copy(messages = messages, replying = false, replyError = problem)
+        }
     }
 
     fun onAddModelsOpenChange(open: Boolean) {
