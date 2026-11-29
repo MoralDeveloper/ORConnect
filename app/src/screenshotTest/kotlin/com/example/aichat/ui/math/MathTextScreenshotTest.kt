@@ -25,11 +25,21 @@ private const val WideDisplay = "A long sum:\n\$\$x_1 + x_2 + x_3 + x_4 + x_5 + 
 private const val FailedAndStreaming = "Unknown \$\\notARealCommand\$ is shown as its source, and " +
     "this \$\\alpha + "
 
+// The underbrace label hangs below the baseline. The line after it must not be drawn over that label.
+private const val DeepInlineFormula = "Grouped \$\\underbrace{a+b}_{\\text{sum}}\$ here.\nNext line of text."
+
 @PreviewTest
 @Preview(showBackground = true, widthDp = 360, heightDp = 360)
 @Composable
 fun MathTextMixedInlineAndDisplay() {
     AIChatTheme { MathTextPreview(MixedReply) }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 360, heightDp = 160)
+@Composable
+fun MathTextInlineFormulaWithDepthDoesNotOverlapNextLine() {
+    AIChatTheme { MathTextPreview(DeepInlineFormula) }
 }
 
 @PreviewTest

@@ -23,13 +23,18 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import io.ratex.DisplayList
 import io.ratex.RaTeXFontLoader
 import io.ratex.RaTeXRenderer
@@ -132,7 +137,10 @@ private fun InlineParagraph(
 ) {
     val density = LocalDensity.current
     val fontSizePx = with(density) { style.fontSize.toPx() }
+    val measurer = rememberTextMeasurer()
+    val (fontAscentPx, fontDescentPx) = remember(measurer, style) { fontAscentAndDescentPx(measurer, style) }
     val inlineContent = mutableMapOf<String, InlineTextContent>()
+    var extraLinePx = 0f
     val text = buildAnnotatedString {
         segments.forEach { segment ->
             when (segment) {
@@ -156,17 +164,48 @@ private fun InlineParagraph(
                             FormulaCanvas(renderer, Modifier.size(formulaSize(density, renderer)))
                         }
                         appendInlineContent(id, alternateText = formulaDescription(segment.latex))
+                        // A fixed line height ignores what the placeholder adds above or below the text, so the
+                        // paragraph's line height is grown instead. Half of the extra goes above and half below.
+                        val overhangPx = maxOf(
+                            renderer.heightPx - fontAscentPx,
+                            renderer.depthPx - fontDescentPx,
+                            0f,
+                        )
+                        extraLinePx = maxOf(extraLinePx, 2f * overhangPx)
                     }
                 }
             }
         }
     }
+    val paragraphStyle = if (extraLinePx > 0f) {
+        val baseLinePx = if (style.lineHeight.isSpecified) {
+            with(density) { style.lineHeight.toPx() }
+        } else {
+            fontAscentPx + fontDescentPx
+        }
+        style.copy(
+            lineHeight = with(density) { (baseLinePx + extraLinePx).toDp().toSp() },
+            lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+        )
+    } else {
+        style
+    }
     Text(
         text = text,
-        style = style,
+        style = paragraphStyle,
         color = color,
         inlineContent = inlineContent,
     )
+}
+
+/**
+ * The ascent and descent of the text in [style], in pixels, measured from a one-line layout. The ascent is positive
+ * and points up from the baseline, and the descent points down.
+ */
+private fun fontAscentAndDescentPx(measurer: TextMeasurer, style: TextStyle): Pair<Float, Float> {
+    val layout = measurer.measure(AnnotatedString("x"), style)
+    val baseline = layout.getLineBaseline(0)
+    return (baseline - layout.getLineTop(0)) to (layout.getLineBottom(0) - baseline)
 }
 
 @Composable
