@@ -65,7 +65,10 @@ fun AssistantReply(
     CompositionLocalProvider(LocalMarkdownAlertIcons provides replyAlertIcons()) {
         Column(modifier = modifier) {
             blocks.forEach { block ->
-                if (block.hasMath) {
+                val chart = block.chart
+                if (chart != null) {
+                    ReplyChart(chart)
+                } else if (block.hasMath) {
                     MathText(text = block.text, style = style, color = color, immediate = inspection)
                 } else {
                     val state = rememberMarkdownState(block.text, immediate = inspection, retainState = true)
@@ -82,18 +85,22 @@ fun AssistantReply(
     }
 }
 
-/** A run of lines of a reply. [hasMath] is true when the run contains formulas that [MathText] must draw. */
-internal data class ReplyBlock(val text: String, val hasMath: Boolean)
+/**
+ * A run of lines of a reply. [hasMath] is true when the run contains formulas that [MathText] must draw. [chart] is set
+ * when the run is a `chart` block whose JSON is valid; an invalid one stays an ordinary code block.
+ */
+internal data class ReplyBlock(val text: String, val hasMath: Boolean, val chart: ChartSpec? = null)
 
 /**
  * Joins adjacent blocks without math into one block, so the text between two formulas is one Markdown document.
  * Each Markdown document is laid out on its own, so drawing a run of text as several of them shows only the first.
+ * A chart is never joined, because it is drawn on its own.
  */
 internal fun groupReply(blocks: List<ReplyBlock>): List<ReplyBlock> {
     val groups = mutableListOf<ReplyBlock>()
     for (block in blocks) {
         val last = groups.lastOrNull()
-        if (last != null && !last.hasMath && !block.hasMath) {
+        if (last != null && !last.hasMath && !block.hasMath && last.chart == null && block.chart == null) {
             groups[groups.lastIndex] = ReplyBlock("${last.text}\n\n${block.text}", hasMath = false)
         } else {
             groups += block
@@ -105,6 +112,9 @@ internal fun groupReply(blocks: List<ReplyBlock>): List<ReplyBlock> {
 /** An opening or closing code fence: three or more backticks or tildes, indented by at most three spaces. */
 private val FenceLine = Regex("""^ {0,3}(`{3,}|~{3,})(.*)$""")
 
+/** The info string of a fence that starts a chart block. */
+private const val ChartInfo = "chart"
+
 /**
  * Splits [text] into blocks. Blank lines end a block, except inside a fenced code block, which is always one block
  * and never contains math. A fence that is never closed runs to the end of the reply.
@@ -113,11 +123,14 @@ internal fun splitReply(text: String): List<ReplyBlock> {
     val blocks = mutableListOf<ReplyBlock>()
     val lines = mutableListOf<String>()
     var openFence: String? = null
-    fun endBlock(code: Boolean) {
+    var openInfo = ""
+    fun endBlock(code: Boolean, chart: Boolean = false) {
         if (lines.any { it.isNotBlank() }) {
             val body = lines.joinToString("\n")
             val hasMath = !code && parseMathSegments(body).any { it !is MathSegment.Text }
-            blocks += ReplyBlock(body, hasMath)
+            // The JSON is the lines between the opening and closing fence.
+            val spec = if (chart) parseChartSpec(lines.drop(1).dropLast(1).joinToString("\n")) else null
+            blocks += ReplyBlock(body, hasMath, spec)
         }
         lines.clear()
     }
@@ -130,12 +143,13 @@ internal fun splitReply(text: String): List<ReplyBlock> {
                 // A closing fence uses the same character, is at least as long as the opening one, and has no info string.
                 if (fence != null && fence.groupValues[2].isBlank() && closes(fence.groupValues[1], open)) {
                     openFence = null
-                    endBlock(code = true)
+                    endBlock(code = true, chart = openInfo == ChartInfo)
                 }
             }
             fence != null -> {
                 endBlock(code = false)
                 openFence = fence.groupValues[1]
+                openInfo = fence.groupValues[2].trim()
                 lines += line
             }
             line.isBlank() -> endBlock(code = false)

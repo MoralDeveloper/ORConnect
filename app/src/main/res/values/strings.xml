@@ -19,6 +19,7 @@
     <string name="alert_important">Important</string>
     <string name="alert_warning">Warning</string>
     <string name="alert_caution">Caution</string>
+    <string name="chart_description">Chart</string>
     <string name="search_models">Search models</string>
     <string name="clear_search">Clear search</string>
     <string name="tab_all">All</string>

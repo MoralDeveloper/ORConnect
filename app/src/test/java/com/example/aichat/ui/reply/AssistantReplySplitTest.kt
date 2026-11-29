@@ -73,4 +73,33 @@ class AssistantReplySplitTest {
             groupReply(splitReply("Before.\n\nTwo.\n\nSolve \$x\$.\n\nAfter.\n\nThree.")),
         )
     }
+
+    @Test
+    fun aValidChartBlockIsItsOwnBlockAndIsNotJoinedToTheText() {
+        val chart = ChartSpec(ChartType.COLUMN, null, listOf("Jan", "Feb"), listOf(4f, 7f))
+        val fence = "```chart\n{\"type\": \"column\", \"labels\": [\"Jan\", \"Feb\"], \"values\": [4, 7]}\n```"
+        val blocks = splitReply("Sales:\n$fence\nDone.")
+        assertEquals(
+            listOf(
+                ReplyBlock("Sales:", hasMath = false),
+                ReplyBlock(fence, hasMath = false, chart = chart),
+                ReplyBlock("Done.", hasMath = false),
+            ),
+            groupReply(blocks),
+        )
+    }
+
+    @Test
+    fun anInvalidChartBlockStaysACodeBlock() {
+        val fence = "```chart\n{\"type\": \"pie\", \"labels\": [], \"values\": []}\n```"
+        assertEquals(listOf(ReplyBlock(fence, hasMath = false)), splitReply(fence))
+    }
+
+    @Test
+    fun anUnclosedChartBlockIsCodeUntilItsFenceArrives() {
+        assertEquals(
+            listOf(ReplyBlock("```chart\n{\"type\": \"line\"", hasMath = false)),
+            splitReply("```chart\n{\"type\": \"line\""),
+        )
+    }
 }
