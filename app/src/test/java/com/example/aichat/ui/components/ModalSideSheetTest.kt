@@ -5,6 +5,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -96,10 +97,45 @@ class ModalSideSheetTest {
 
         composeTestRule.mainClock.autoAdvance = false
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.close)).performClick()
-        composeTestRule.mainClock.advanceTimeByFrame()
 
+        // Checked before any frame is drawn: taps must pass through from the tap that starts the close.
         assertTrue(dialogWindow.attributes.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0)
+        composeTestRule.mainClock.advanceTimeByFrame()
         assertEquals("The sheet should still be sliding out", 0, dismissals)
+    }
+
+    @Test
+    fun theSheetIsDismissedAsSoonAsItHasLeftTheWindow() {
+        var dismissals = 0
+        setSheet { dismissals++ }
+        val windowEnd = composeTestRule.onNodeWithTag(ModalSideSheetScrimTag).fetchSemanticsNode().boundsInWindow.right
+
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.close)).performClick()
+        // The panel's start edge before each frame. Read before advancing, since the dismissal removes the sheet.
+        val panelStarts = mutableListOf<Float>()
+        while (dismissals == 0 && panelStarts.size < MAX_FRAMES) {
+            panelStarts += panelStart()
+            composeTestRule.mainClock.advanceTimeByFrame()
+        }
+        val dismissedAtFrame = panelStarts.size
+
+        assertEquals(1, dismissals)
+        assertTrue("The sheet should move before it is dismissed", panelStarts.size >= 2)
+        val leftWindowFrame = panelStarts.indexOfFirst { it >= windowEnd }
+        if (leftWindowFrame >= 0) {
+            assertTrue(
+                "Dismissed ${dismissedAtFrame - leftWindowFrame} frames after the sheet left the window",
+                dismissedAtFrame - leftWindowFrame <= DISMISS_FRAME_TOLERANCE,
+            )
+        } else {
+            // The sheet can clear the edge on the same frame it is dismissed, so it must be about to.
+            val step = panelStarts.last() - panelStarts[panelStarts.size - 2]
+            assertTrue(
+                "Dismissed while the sheet was still far from the window edge",
+                windowEnd - panelStarts.last() <= DISMISS_FRAME_TOLERANCE * step,
+            )
+        }
     }
 
     @Test
@@ -152,9 +188,15 @@ class ModalSideSheetTest {
         }
     }
 
+    // The panel's start edge in window coordinates; it moves as the sheet slides out.
+    private fun panelStart(): Float =
+        composeTestRule.onNode(hasTestTag(ModalSideSheetPanelTag), useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInWindow.left
+
     private companion object {
         const val HEADLINE = "Add models"
         const val ACTION = "Do it"
         const val MAX_FRAMES = 300
+        const val DISMISS_FRAME_TOLERANCE = 3
     }
 }

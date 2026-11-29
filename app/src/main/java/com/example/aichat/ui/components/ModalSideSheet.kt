@@ -1,16 +1,15 @@
 package com.example.aichat.ui.components
 
+import android.view.Window
 import android.view.WindowManager
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -20,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -31,32 +31,37 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.example.aichat.R
 import com.example.aichat.ui.theme.AIChatTheme
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 internal const val ModalSideSheetScrimTag = "ModalSideSheetScrim"
+internal const val ModalSideSheetPanelTag = "ModalSideSheetPanel"
 
 // Share of the window width the sheet covers, in every orientation. The scrim keeps the rest.
 private const val SideSheetWidthFraction = 0.75f
@@ -72,8 +77,9 @@ enum class ModalSideSheetSide { Start, End }
 
 /**
  * A Material 3 modal side sheet anchored to [side] of the window. It shows [headline] with a close button above
- * [content], over a scrim. It closes on the close button, a tap on the scrim, or back. The exit animation runs
- * before [onDismissRequest] is called, so the caller removes the sheet once it has left the screen.
+ * [content], over a scrim. It closes on the close button, a tap on the scrim, or back. The sheet slides out with an
+ * expressive spring, which can overshoot, so [onDismissRequest] is called as soon as the sheet has left the window
+ * rather than when the spring settles. The caller then removes the sheet.
  *
  * [content] receives a `closeSheet` callback, which starts the same exit animation. Use it to close the sheet after
  * an action inside it.
@@ -86,31 +92,49 @@ fun ModalSideSheet(
     content: @Composable ColumnScope.(closeSheet: () -> Unit) -> Unit = {},
 ) {
     var dismissing by remember { mutableStateOf(false) }
-    val visibleState = remember { MutableTransitionState(false).apply { targetState = true } }
-    val requestDismiss = { dismissing = true }
+    // The dialog window, once it is composed. Read when the sheet starts to close.
+    var dialogWindow by remember { mutableStateOf<Window?>(null) }
+    // 0 when the sheet is fully shown, 1 when it has slid past the window edge it is anchored to.
+    val slideOut = remember { Animatable(1f) }
+    val requestDismiss = {
+        // The dialog window covers the whole screen until it is removed, so let taps pass through to the screen
+        // underneath from the moment the sheet starts to close, in the same call as the close.
+        dialogWindow?.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+        dismissing = true
+    }
     val dimFadeSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val slideSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+    // The sheet slides towards the window edge it is not anchored to: the start edge for an end sheet, and so on.
+    val slideDirection = if (side == ModalSideSheetSide.Start) -1 else 1
     Dialog(
         onDismissRequest = requestDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
-        if (dismissing) {
-            LaunchedEffect(Unit) {
-                // The dialog window covers the whole screen until it is removed, so let taps pass through
-                // to the screen underneath while the sheet slides out.
-                window?.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
-                visibleState.targetState = false
+        DisposableEffect(window) {
+            dialogWindow = window
+            onDispose { dialogWindow = null }
+        }
+        LaunchedEffect(dismissing) {
+            if (!dismissing) {
+                slideOut.animateTo(0f, slideSpec)
+            } else {
                 // The dialog window dims the whole screen until the dialog is removed, so fade the dim out
                 // on its own, so the screen undims before the sheet has fully left.
-                launch {
+                val dimming = launch {
                     val startDim = window?.attributes?.dimAmount ?: 0f
                     animate(startDim, 0f, animationSpec = dimFadeSpec) { value, _ -> window?.setDimAmount(value) }
                 }
-                snapshotFlow { visibleState.isIdle && !visibleState.currentState }.first { it }
-                onDismissRequest()
+                // The spring can overshoot and settle late, so dismiss as soon as the sheet has left the window.
+                launch {
+                    snapshotFlow { slideOut.value >= 1f }.first { it }
+                    dimming.join()
+                    onDismissRequest()
+                }
+                slideOut.animateTo(1f, slideSpec)
             }
         }
-        Box(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag(ModalSideSheetScrimTag)
@@ -121,25 +145,20 @@ fun ModalSideSheet(
                 ),
             contentAlignment = if (side == ModalSideSheetSide.Start) Alignment.CenterStart else Alignment.CenterEnd,
         ) {
-            AnimatedVisibility(
-                visibleState = visibleState,
-                modifier = Modifier.fillMaxHeight(),
-                enter = slideInHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()) { side.edgeOffset(it) },
-                exit = slideOutHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()) { side.edgeOffset(it) },
-            ) {
-                ModalSideSheetContent(
-                    headline = headline,
-                    onCloseClick = requestDismiss,
-                    side = side,
-                    content = { content(requestDismiss) },
-                )
-            }
+            val windowWidth = constraints.maxWidth
+            ModalSideSheetContent(
+                headline = headline,
+                onCloseClick = requestDismiss,
+                side = side,
+                modifier = Modifier.offset {
+                    val distance = slideOut.value * SideSheetWidthFraction * windowWidth
+                    IntOffset(x = (slideDirection * distance).roundToInt(), y = 0)
+                },
+                content = { content(requestDismiss) },
+            )
         }
     }
 }
-
-// Horizontal offset of a sheet that is fully off screen: its own width past the edge it is anchored to.
-private fun ModalSideSheetSide.edgeOffset(width: Int): Int = if (this == ModalSideSheetSide.Start) -width else width
 
 /**
  * The sheet panel: a surface with the [headline] and a close button, followed by [content]. It holds no state,
@@ -159,6 +178,7 @@ internal fun ModalSideSheetContent(
         modifier = modifier
             .fillMaxHeight()
             .fillMaxWidth(SideSheetWidthFraction)
+            .testTag(ModalSideSheetPanelTag)
             // Consumes taps on the panel so they do not dismiss the sheet through the scrim.
             .pointerInput(Unit) { detectTapGestures {} },
         shape = if (side == ModalSideSheetSide.Start) {
