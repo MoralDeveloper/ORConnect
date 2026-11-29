@@ -119,6 +119,7 @@ class OpenRouterChatServiceTest {
         assertTrue("inline \$ form", Regex("""(?<!\$)\$(?!\$)""").containsMatchIn(prompt))
         assertTrue("display \$\$ form", prompt.contains("\$\$"))
         assertTrue("forbids paren and bracket math", prompt.contains("Do not use (...) or [...] delimiters"))
+        assertTrue("describes the chart block", prompt.contains("fenced block whose info string is chart"))
     }
 
     @Test

@@ -123,5 +123,6 @@ val SystemPrompt: String = """
     - Write money with words or a currency code, like 5 dollars or USD 5, not with a dollar sign.
     - For notes and warnings, use a GitHub alert: a blockquote whose first line is [!NOTE], [!TIP], [!IMPORTANT], [!WARNING], or [!CAUTION], like "> [!WARNING]", followed by the text in the rest of the blockquote.
     - For checklists and task lists, use "- [ ]" for an open item and "- [x]" for a done item.
+    - To draw a chart, write a fenced block whose info string is chart, containing only JSON such as {"type": "column", "title": "Sales", "labels": ["Jan", "Feb"], "values": [4, 7]}. Use "type" "column" or "line". "labels" are text and "values" are numbers, and both lists must have the same length. Use a chart only when a picture of the numbers helps the reader.
     - For responses with many sections where some are more important than others, use collapsible sections (HTML details/summary tags) to highlight key information while allowing users to expand less critical details.
     """.trimIndent()
