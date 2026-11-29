@@ -2,25 +2,46 @@ package com.example.aichat.ui.reply
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
 import com.example.aichat.ui.math.MathSegment
 import com.example.aichat.ui.math.MathText
 import com.example.aichat.ui.math.parseMathSegments
+import com.mikepenz.markdown.compose.LocalMarkdownAlertIcons
 import com.mikepenz.markdown.compose.components.MarkdownComponents
 import com.mikepenz.markdown.compose.components.markdownComponents
+import com.mikepenz.markdown.compose.extendedspans.ExtendedSpans
+import com.mikepenz.markdown.compose.extendedspans.RoundedCornerSpanPainter
 import com.mikepenz.markdown.m3.Markdown
+import com.mikepenz.markdown.m3.elements.MarkdownCheckBox
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
+import com.mikepenz.markdown.model.markdownExtendedSpans
 import com.mikepenz.markdown.model.rememberMarkdownState
 
 private val ReplyComponents: MarkdownComponents = markdownComponents(
+    checkbox = { MarkdownCheckBox(it.content, it.node, it.typography.text) },
+    alert = ReplyAlert,
     codeBlock = ReplyIndentedCode,
     codeFence = ReplyCodeFence,
 )
+
+/** Gives inline code the rounded background of GitHub's code spans. */
+private val ReplyInlineCodeSpans: @Composable () -> ExtendedSpans = {
+    remember {
+        ExtendedSpans(
+            RoundedCornerSpanPainter(
+                cornerRadius = 6.sp,
+                padding = RoundedCornerSpanPainter.TextPaddingValues(horizontal = 4.sp, vertical = 2.sp),
+            ),
+        )
+    }
+}
 
 /**
  * An assistant reply. A block that contains math is drawn by [MathText], which draws its formulas. Every other block
@@ -39,18 +60,23 @@ fun AssistantReply(
 ) {
     val blocks = remember(text) { groupReply(splitReply(text)) }
     val inspection = LocalInspectionMode.current
-    Column(modifier = modifier) {
-        blocks.forEach { block ->
-            if (block.hasMath) {
-                MathText(text = block.text, style = style, color = color, immediate = inspection)
-            } else {
-                val state = rememberMarkdownState(block.text, immediate = inspection, retainState = true)
-                Markdown(
-                    state,
-                    colors = markdownColor(text = color),
-                    typography = markdownTypography(text = style, paragraph = style),
-                    components = ReplyComponents,
-                )
+    val colors = markdownColor(text = color, alert = replyAlertColors())
+    val extendedSpans = markdownExtendedSpans(extendedSpans = ReplyInlineCodeSpans)
+    CompositionLocalProvider(LocalMarkdownAlertIcons provides replyAlertIcons()) {
+        Column(modifier = modifier) {
+            blocks.forEach { block ->
+                if (block.hasMath) {
+                    MathText(text = block.text, style = style, color = color, immediate = inspection)
+                } else {
+                    val state = rememberMarkdownState(block.text, immediate = inspection, retainState = true)
+                    Markdown(
+                        state,
+                        colors = colors,
+                        typography = markdownTypography(text = style, paragraph = style),
+                        extendedSpans = extendedSpans,
+                        components = ReplyComponents,
+                    )
+                }
             }
         }
     }

@@ -19,6 +19,14 @@ private const val MarkdownAndCode = "# Result\n\nUse **bold**, *italic* and `inl
 private const val MathAndCode = "Euler's identity is \$e^{i\\pi} + 1 = 0\$.\n\n" +
     "```sh\necho \"\$HOME\" costs \$5\n```\n\nThat is all."
 
+private const val TablesAndAlerts = "| Module | Purpose |\n|---|---|\n" +
+    "| `-m2` | Material 2 defaults |\n| `-m3` | Material 3 defaults |\n\n" +
+    "> [!NOTE]\n> GitHub alerts render with an accent bar, an icon and a title.\n\n" +
+    "> [!WARNING]\n> Every color and dimension is configurable."
+
+private const val CheckboxesAndInlineCode = "- [x] Checked checkbox\n- [ ] Unchecked checkbox\n\n" +
+    "Inline `code spans` get a rounded background."
+
 @PreviewTest
 @Preview(showBackground = true, widthDp = 360, heightDp = 360)
 @Composable
@@ -31,6 +39,20 @@ fun AssistantReplyMarkdownAndCode() {
 @Composable
 fun AssistantReplyMathAndCode() {
     AIChatTheme { ReplyPreview(MathAndCode) }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 360, heightDp = 560)
+@Composable
+fun AssistantReplyTablesAndAlerts() {
+    AIChatTheme { ReplyPreview(TablesAndAlerts) }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 360, heightDp = 240)
+@Composable
+fun AssistantReplyCheckboxesAndInlineCode() {
+    AIChatTheme { ReplyPreview(CheckboxesAndInlineCode) }
 }
 
 @Composable

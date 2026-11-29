@@ -14,6 +14,11 @@
     <string name="add_models">Add models</string>
     <string name="close">Close</string>
     <string name="copy_code">Copy code</string>
+    <string name="alert_note">Note</string>
+    <string name="alert_tip">Tip</string>
+    <string name="alert_important">Important</string>
+    <string name="alert_warning">Warning</string>
+    <string name="alert_caution">Caution</string>
     <string name="search_models">Search models</string>
     <string name="clear_search">Clear search</string>
     <string name="tab_all">All</string>
