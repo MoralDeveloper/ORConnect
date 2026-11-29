@@ -12,16 +12,14 @@ import com.example.aichat.ui.math.MathText
 import com.example.aichat.ui.math.parseMathSegments
 import com.mikepenz.markdown.compose.components.MarkdownComponents
 import com.mikepenz.markdown.compose.components.markdownComponents
-import com.mikepenz.markdown.compose.elements.highlightedCodeBlock
-import com.mikepenz.markdown.compose.elements.highlightedCodeFence
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
 import com.mikepenz.markdown.model.rememberMarkdownState
 
 private val ReplyComponents: MarkdownComponents = markdownComponents(
-    codeBlock = highlightedCodeBlock,
-    codeFence = highlightedCodeFence,
+    codeBlock = ReplyIndentedCode,
+    codeFence = ReplyCodeFence,
 )
 
 /**
