@@ -57,8 +57,8 @@ class OpenRouterChatService(
 ) : ChatService {
 
     override fun streamReply(apiKey: String, model: String, messages: List<ChatMessage>): Flow<String> = flow {
-        // The instructions are sent with the request only. They are not part of the conversation shown to the user.
-        val conversation = listOf(ChatMessage(ChatRole.SYSTEM, MathFormattingInstructions)) + messages
+        // The system prompt is sent with the request only. It is not part of the conversation shown to the user.
+        val conversation = listOf(ChatMessage(ChatRole.SYSTEM, SystemPrompt)) + messages
         val body = Json.encodeToString(ChatRequest.serializer(), ChatRequest(model, conversation, stream = true))
         val request = Request.Builder()
             .url(endpoint)
@@ -108,10 +108,20 @@ class OpenRouterChatService(
 }
 
 /**
- * Asks the model to write math as LaTeX, which the app draws with RaTeX. This is a request, not a guarantee: models
- * may still reply without delimiters, and then the math shows as plain text.
+ * The system prompt sent first in every request. It tells the model how to format replies for this app: Markdown,
+ * code fences, alerts, task lists, and LaTeX math between dollar signs, which the app draws with RaTeX. This is a
+ * request, not a guarantee: a model may ignore it, and then its math may show as plain text.
  */
-const val MathFormattingInstructions =
-    "When your reply contains mathematics, write it as LaTeX. Put inline formulas between single dollar signs " +
-        "or between \\( and \\), like \$x^2\$ or \\(x^2\\), and display formulas between double dollar signs on " +
-        "their own line, like \$\$\\frac{a}{b}\$\$. Use plain words, not dollar signs, for money."
+val SystemPrompt: String = """
+    You are a concise assistant. Answer in plain English.
+
+    Formatting Rules:
+    - Use Markdown for lists, tables, and styling.
+    - Use ```code fences``` for all code blocks, and name the language after the opening fence when you know it.
+    - Format file names, paths, and function names with `inline code` backticks.
+    - For all mathematical expressions, you must use dollar-sign delimiters. Use $...$ for inline math and $$...$$ for block math. Do not use (...) or [...] delimiters.
+    - Write money with words or a currency code, like 5 dollars or USD 5, not with a dollar sign.
+    - For notes and warnings, use a GitHub alert: a blockquote whose first line is [!NOTE], [!TIP], [!IMPORTANT], [!WARNING], or [!CAUTION], like "> [!WARNING]", followed by the text in the rest of the blockquote.
+    - For checklists and task lists, use "- [ ]" for an open item and "- [x]" for a done item.
+    - For responses with many sections where some are more important than others, use collapsible sections (HTML details/summary tags) to highlight key information while allowing users to expand less critical details.
+    """.trimIndent()

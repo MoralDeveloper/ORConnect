@@ -105,7 +105,7 @@ class OpenRouterChatServiceTest {
     }
 
     @Test
-    fun sendsTheMathFormattingInstructionsAsTheFirstMessage() {
+    fun sendsTheSystemPromptAsTheFirstMessage() {
         enqueueStream(event("[DONE]"))
 
         streamAll()
@@ -113,12 +113,12 @@ class OpenRouterChatServiceTest {
         val body = Json.parseToJsonElement(requireNotNull(server.takeRequest().body).utf8()).jsonObject
         val system = body["messages"]!!.jsonArray.first().jsonObject
         assertEquals("system", system["role"]?.jsonPrimitive?.contentOrNull)
-        assertEquals(MathFormattingInstructions, system["content"]?.jsonPrimitive?.contentOrNull)
-        val instructions = MathFormattingInstructions
-        assertTrue("inline \\( \\) form", instructions.contains("\\(") && instructions.contains("\\)"))
+        assertEquals(SystemPrompt, system["content"]?.jsonPrimitive?.contentOrNull)
+        val prompt = SystemPrompt
         // A lone "$" is one that is not part of a "$$" pair, so "$$" alone does not satisfy this check.
-        assertTrue("inline \$ form", Regex("""(?<!\$)\$(?!\$)""").containsMatchIn(instructions))
-        assertTrue("display \$\$ form", instructions.contains("\$\$"))
+        assertTrue("inline \$ form", Regex("""(?<!\$)\$(?!\$)""").containsMatchIn(prompt))
+        assertTrue("display \$\$ form", prompt.contains("\$\$"))
+        assertTrue("forbids paren and bracket math", prompt.contains("Do not use (...) or [...] delimiters"))
     }
 
     @Test
