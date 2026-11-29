@@ -113,6 +113,8 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.okhttp)
     implementation(libs.ratex.android)
+    implementation(libs.markdown.renderer.m3)
+    implementation(libs.markdown.renderer.code)
     testImplementation(libs.junit)
     testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.robolectric)
