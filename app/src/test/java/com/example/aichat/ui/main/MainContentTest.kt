@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -14,12 +15,14 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import com.example.aichat.R
 import com.example.aichat.data.chat.ChatMessage
 import com.example.aichat.data.chat.ChatRole
 import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.ui.theme.AIChatTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -96,6 +99,18 @@ class MainContentTest {
 
         composeTestRule.onNode(hasText("GPT-4o") and hasAnyAncestor(isPopup())).assertIsSelected()
         composeTestRule.onNode(hasText("Claude Sonnet 4.5") and hasAnyAncestor(isPopup())).assertIsSelected()
+    }
+
+    @Test
+    fun theModelButtonIsNoWiderThanItsLabel() {
+        setMain(MainUiState(selectedModels = listOf(gpt)))
+
+        val button = composeTestRule.onNode(hasText("GPT-4o") and hasClickAction()).fetchSemanticsNode().boundsInRoot
+        val label = composeTestRule.onNode(hasText("GPT-4o") and !hasClickAction(), useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val paddingAndIconAllowance = with(composeTestRule.density) { 60.dp.toPx() }
+
+        assertTrue(button.width - label.width <= paddingAndIconAllowance)
     }
 
     @Test

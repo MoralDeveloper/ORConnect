@@ -331,37 +331,40 @@ private fun ModelMenu(
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier) {
-        ModelMenuButton(
-            label = when (selectedModels.size) {
-                0 -> stringResource(R.string.select_model)
-                1 -> modelDisplayName(selectedModels.single())
-                else -> stringResource(R.string.models_selected_count, selectedModels.size)
-            },
-            onClick = { onExpandedChange(true) },
-        )
-        DropdownMenuPopup(expanded = expanded, onDismissRequest = { onExpandedChange(false) }) {
-            val groupCount = if (selectedModels.isEmpty()) 1 else 2
-            if (selectedModels.isNotEmpty()) {
-                DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, groupCount)) {
-                    selectedModels.forEachIndexed { index, model ->
-                        CheckableDropdownMenuItem(
-                            text = { Text(modelDisplayName(model)) },
-                            checked = true,
-                            onCheckedChange = { onModelToggle(model) },
-                            shapes = MenuDefaults.itemShape(index, selectedModels.size),
-                        )
+        // Wraps the button so the menu anchors to the button's own width, not the width the header gives it.
+        Box {
+            ModelMenuButton(
+                label = when (selectedModels.size) {
+                    0 -> stringResource(R.string.select_model)
+                    1 -> modelDisplayName(selectedModels.single())
+                    else -> stringResource(R.string.models_selected_count, selectedModels.size)
+                },
+                onClick = { onExpandedChange(true) },
+            )
+            DropdownMenuPopup(expanded = expanded, onDismissRequest = { onExpandedChange(false) }) {
+                val groupCount = if (selectedModels.isEmpty()) 1 else 2
+                if (selectedModels.isNotEmpty()) {
+                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, groupCount)) {
+                        selectedModels.forEachIndexed { index, model ->
+                            CheckableDropdownMenuItem(
+                                text = { Text(modelDisplayName(model)) },
+                                checked = true,
+                                onCheckedChange = { onModelToggle(model) },
+                                shapes = MenuDefaults.itemShape(index, selectedModels.size),
+                            )
+                        }
                     }
+                    Spacer(Modifier.height(MenuDefaults.GroupSpacing))
                 }
-                Spacer(Modifier.height(MenuDefaults.GroupSpacing))
-            }
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(groupCount - 1, groupCount)) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.add_model)) },
-                    onClick = onAddModelClick,
-                    leadingIcon = {
-                        Icon(painter = painterResource(R.drawable.ic_add), contentDescription = null)
-                    },
-                )
+                DropdownMenuGroup(shapes = MenuDefaults.groupShape(groupCount - 1, groupCount)) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.add_model)) },
+                        onClick = onAddModelClick,
+                        leadingIcon = {
+                            Icon(painter = painterResource(R.drawable.ic_add), contentDescription = null)
+                        },
+                    )
+                }
             }
         }
     }
@@ -371,7 +374,6 @@ private fun ModelMenu(
 private fun ModelMenuButton(label: String, onClick: () -> Unit) {
     Row(
         modifier = Modifier
-            .fillMaxWidth()
             .heightIn(min = HeaderButtonSize)
             .clip(MaterialTheme.shapes.extraLarge)
             .clickable(role = Role.Button, onClick = onClick)
