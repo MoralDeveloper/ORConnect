@@ -6,11 +6,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import com.example.aichat.ui.theme.AIChatTheme
+import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModelProducer
+import kotlinx.coroutines.runBlocking
 
 private const val MarkdownAndCode = "# Result\n\nUse **bold**, *italic* and `inline code`.\n\n" +
     "- first item\n- second item\n\n```kotlin\nval total = items.sum()\n```"
@@ -54,6 +57,48 @@ fun AssistantReplyTablesAndAlerts() {
 fun AssistantReplyCheckboxesAndInlineCode() {
     AIChatTheme { ReplyPreview(CheckboxesAndInlineCode) }
 }
+
+// The model is filled before the first frame, so the screenshot does not depend on Vico's asynchronous transaction.
+private val ColumnChart = ChartSpec(
+    type = ChartType.COLUMN,
+    title = "Sales",
+    labels = listOf("Jan", "Feb", "Mar", "Apr"),
+    values = listOf(4f, 7f, 5f, 9f),
+)
+
+private val LineChart = ChartSpec(
+    type = ChartType.LINE,
+    labels = listOf("Jan", "Feb", "Mar", "Apr"),
+    values = listOf(3f, 2f, 6f, 5f),
+)
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 360, heightDp = 300)
+@Composable
+fun AssistantReplyColumnChart() {
+    AIChatTheme { ChartPreview(ColumnChart) }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 360, heightDp = 300)
+@Composable
+fun AssistantReplyLineChart() {
+    AIChatTheme { ChartPreview(LineChart) }
+}
+
+@Composable
+private fun ChartPreview(spec: ChartSpec) {
+    Surface(color = MaterialTheme.colorScheme.background) {
+        DrawChart(
+            spec = spec,
+            modelProducer = remember(spec) { filledModel(spec) },
+            modifier = Modifier.padding(16.dp),
+        )
+    }
+}
+
+private fun filledModel(spec: ChartSpec): CartesianChartModelProducer =
+    CartesianChartModelProducer().also { producer -> runBlocking { producer.setChart(spec) } }
 
 @Composable
 private fun ReplyPreview(text: String) {

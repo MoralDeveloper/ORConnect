@@ -34,14 +34,26 @@ import com.patrykandpatrick.vico.compose.m3.common.rememberM3VicoTheme
 @Composable
 internal fun ReplyChart(spec: ChartSpec, modifier: Modifier = Modifier) {
     val modelProducer = remember { CartesianChartModelProducer() }
-    LaunchedEffect(spec) {
-        modelProducer.runTransaction {
-            when (spec.type) {
-                ChartType.COLUMN -> columnModel { series(spec.values) }
-                ChartType.LINE -> lineModel { series(spec.values) }
-            }
+    LaunchedEffect(spec) { modelProducer.setChart(spec) }
+    DrawChart(spec, modelProducer, modifier)
+}
+
+/**
+ * Puts the values of [spec] into the model. Vico applies a transaction asynchronously, so the chart is drawn only
+ * after this call completes.
+ */
+internal suspend fun CartesianChartModelProducer.setChart(spec: ChartSpec) {
+    runTransaction {
+        when (spec.type) {
+            ChartType.COLUMN -> columnModel { series(spec.values) }
+            ChartType.LINE -> lineModel { series(spec.values) }
         }
     }
+}
+
+/** Draws [spec] from a [modelProducer] that already holds its values, as filled by [setChart]. */
+@Composable
+internal fun DrawChart(spec: ChartSpec, modelProducer: CartesianChartModelProducer, modifier: Modifier = Modifier) {
     val labelFormatter = remember(spec.labels) {
         CartesianValueFormatter { _, x, _ -> spec.labels.getOrElse(x.toInt()) { "" } }
     }
