@@ -31,10 +31,21 @@ fun ModalSideSheetLandscape() {
     }
 }
 
-// Places the panel at the end edge, as the dialog does on screen.
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
-private fun SheetOnScreen(content: @Composable () -> Unit) {
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
+fun ModalSideSheetStartPortrait() {
+    AIChatTheme {
+        SheetOnScreen(alignment = Alignment.CenterStart) {
+            ModalSideSheetContent(headline = "Chats", onCloseClick = {}, side = ModalSideSheetSide.Start)
+        }
+    }
+}
+
+// Places the panel at the end edge, as the dialog does on screen, unless [alignment] says otherwise.
+@Composable
+private fun SheetOnScreen(alignment: Alignment = Alignment.CenterEnd, content: @Composable () -> Unit) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = alignment) {
         content()
     }
 }

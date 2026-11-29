@@ -1,5 +1,8 @@
 package com.example.aichat.ui.components
 
+import android.view.WindowManager
+import androidx.compose.material3.Button
+import androidx.compose.material3.Text
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -84,6 +87,63 @@ class ModalSideSheetTest {
         assertEquals("The sheet should still be sliding out when the dim is gone", 0, dismissals)
     }
 
+    @Test
+    fun closingTheSheetLetsTapsReachTheScreenWhileItSlidesOut() {
+        var dismissals = 0
+        setSheet { dismissals++ }
+        val dialogWindow = requireNotNull(ShadowDialog.getLatestDialog()).window!!
+        assertEquals(0, dialogWindow.attributes.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.close)).performClick()
+        composeTestRule.mainClock.advanceTimeByFrame()
+
+        assertTrue(dialogWindow.attributes.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0)
+        assertEquals("The sheet should still be sliding out", 0, dismissals)
+    }
+
+    @Test
+    fun aStartSideSheetSitsOnTheStartEdgeAndIsDismissedFromTheOtherSide() {
+        var dismissals = 0
+        composeTestRule.setContent {
+            AIChatTheme {
+                ModalSideSheet(
+                    headline = HEADLINE,
+                    onDismissRequest = { dismissals++ },
+                    side = ModalSideSheetSide.Start,
+                )
+            }
+        }
+
+        // The headline is on the panel, so tapping it keeps the sheet open.
+        composeTestRule.onNodeWithText(HEADLINE).performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(0, dismissals)
+
+        // The top-right corner is outside a start-side panel, so tapping it dismisses the sheet.
+        composeTestRule.onNodeWithTag(ModalSideSheetScrimTag)
+            .performTouchInput { click(Offset(width - 5f, 5f)) }
+        composeTestRule.waitForIdle()
+        assertEquals(1, dismissals)
+    }
+
+    @Test
+    fun aCloseCallbackGivenToTheContentDismissesTheSheet() {
+        var dismissals = 0
+        composeTestRule.setContent {
+            AIChatTheme {
+                ModalSideSheet(headline = HEADLINE, onDismissRequest = { dismissals++ }) { closeSheet ->
+                    Button(onClick = closeSheet) { Text(ACTION) }
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithText(ACTION).performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(1, dismissals)
+    }
+
     private fun setSheet(onDismissRequest: () -> Unit) {
         composeTestRule.setContent {
             AIChatTheme {
@@ -94,6 +154,7 @@ class ModalSideSheetTest {
 
     private companion object {
         const val HEADLINE = "Add models"
+        const val ACTION = "Do it"
         const val MAX_FRAMES = 300
     }
 }

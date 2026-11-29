@@ -1,5 +1,6 @@
 package com.example.aichat.ui.components
 
+import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animate
@@ -66,16 +67,23 @@ private val SideSheetPadding = 24.dp
 // Space between the headline row and the sheet content.
 private val SideSheetHeaderGap = 16.dp
 
+/** The window edge a [ModalSideSheet] is anchored to and slides in from. */
+enum class ModalSideSheetSide { Start, End }
+
 /**
- * A Material 3 modal side sheet anchored to the end edge of the window. It shows [headline] with a close button
- * above [content], over a scrim. It closes on the close button, a tap on the scrim, or back. The exit animation
- * runs before [onDismissRequest] is called, so the caller removes the sheet once it has left the screen.
+ * A Material 3 modal side sheet anchored to [side] of the window. It shows [headline] with a close button above
+ * [content], over a scrim. It closes on the close button, a tap on the scrim, or back. The exit animation runs
+ * before [onDismissRequest] is called, so the caller removes the sheet once it has left the screen.
+ *
+ * [content] receives a `closeSheet` callback, which starts the same exit animation. Use it to close the sheet after
+ * an action inside it.
  */
 @Composable
 fun ModalSideSheet(
     headline: String,
     onDismissRequest: () -> Unit,
-    content: @Composable ColumnScope.() -> Unit = {},
+    side: ModalSideSheetSide = ModalSideSheetSide.End,
+    content: @Composable ColumnScope.(closeSheet: () -> Unit) -> Unit = {},
 ) {
     var dismissing by remember { mutableStateOf(false) }
     val visibleState = remember { MutableTransitionState(false).apply { targetState = true } }
@@ -88,6 +96,9 @@ fun ModalSideSheet(
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
         if (dismissing) {
             LaunchedEffect(Unit) {
+                // The dialog window covers the whole screen until it is removed, so let taps pass through
+                // to the screen underneath while the sheet slides out.
+                window?.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
                 visibleState.targetState = false
                 // The dialog window dims the whole screen until the dialog is removed, so fade the dim out
                 // on its own, so the screen undims before the sheet has fully left.
@@ -108,42 +119,53 @@ fun ModalSideSheet(
                     indication = null,
                     onClick = requestDismiss,
                 ),
-            contentAlignment = Alignment.CenterEnd,
+            contentAlignment = if (side == ModalSideSheetSide.Start) Alignment.CenterStart else Alignment.CenterEnd,
         ) {
             AnimatedVisibility(
                 visibleState = visibleState,
                 modifier = Modifier.fillMaxHeight(),
-                enter = slideInHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()) { it },
-                exit = slideOutHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()) { it },
+                enter = slideInHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()) { side.edgeOffset(it) },
+                exit = slideOutHorizontally(MaterialTheme.motionScheme.defaultSpatialSpec()) { side.edgeOffset(it) },
             ) {
                 ModalSideSheetContent(
                     headline = headline,
                     onCloseClick = requestDismiss,
-                    content = content,
+                    side = side,
+                    content = { content(requestDismiss) },
                 )
             }
         }
     }
 }
 
+// Horizontal offset of a sheet that is fully off screen: its own width past the edge it is anchored to.
+private fun ModalSideSheetSide.edgeOffset(width: Int): Int = if (this == ModalSideSheetSide.Start) -width else width
+
 /**
  * The sheet panel: a surface with the [headline] and a close button, followed by [content]. It holds no state,
  * so previews and screenshot tests can show it. Taps on the panel are consumed, so they do not reach the scrim.
+ * [side] sets which edge the panel is rounded on, the edge away from the window edge it sits on.
  */
 @Composable
 internal fun ModalSideSheetContent(
     headline: String,
     onCloseClick: () -> Unit,
     modifier: Modifier = Modifier,
+    side: ModalSideSheetSide = ModalSideSheetSide.End,
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
+    val shape = MaterialTheme.shapes.extraLarge
     Surface(
         modifier = modifier
             .fillMaxHeight()
             .fillMaxWidth(SideSheetWidthFraction)
             // Consumes taps on the panel so they do not dismiss the sheet through the scrim.
             .pointerInput(Unit) { detectTapGestures {} },
-        shape = MaterialTheme.shapes.extraLarge.copy(topEnd = ZeroCornerSize, bottomEnd = ZeroCornerSize),
+        shape = if (side == ModalSideSheetSide.Start) {
+            shape.copy(topStart = ZeroCornerSize, bottomStart = ZeroCornerSize)
+        } else {
+            shape.copy(topEnd = ZeroCornerSize, bottomEnd = ZeroCornerSize)
+        },
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
