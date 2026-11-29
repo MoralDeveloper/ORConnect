@@ -21,6 +21,8 @@ import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModelProdu
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianValueFormatter
 import com.patrykandpatrick.vico.compose.cartesian.data.columnModel
 import com.patrykandpatrick.vico.compose.cartesian.data.lineModel
+import com.patrykandpatrick.vico.compose.cartesian.layer.LineCartesianLayer
+import com.patrykandpatrick.vico.compose.cartesian.layer.rememberLine
 import com.patrykandpatrick.vico.compose.cartesian.layer.rememberColumnCartesianLayer
 import com.patrykandpatrick.vico.compose.cartesian.layer.rememberLineCartesianLayer
 import com.patrykandpatrick.vico.compose.cartesian.rememberCartesianChart
@@ -60,7 +62,11 @@ internal fun DrawChart(spec: ChartSpec, modelProducer: CartesianChartModelProduc
     ProvideVicoTheme(theme = rememberM3VicoTheme()) {
         val layer = when (spec.type) {
             ChartType.COLUMN -> rememberColumnCartesianLayer()
-            ChartType.LINE -> rememberLineCartesianLayer()
+            ChartType.LINE -> rememberLineCartesianLayer(
+                lineProvider = LineCartesianLayer.LineProvider.series(
+                    LineCartesianLayer.rememberLine(interpolator = LineCartesianLayer.Interpolator.catmullRom()),
+                ),
+            )
         }
         val chart = rememberCartesianChart(
             layer,
