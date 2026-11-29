@@ -20,7 +20,7 @@ sealed interface MathSegment {
  * A single `$` starts inline math only when the next character is not whitespace. It ends only at a `$` that follows
  * a non-space character and is not followed by a digit, so prices such as "$5 and $10" stay plain text. Inline math
  * stays on one line. A delimiter with no closing partner is plain text. A reply that is still streaming therefore
- * shows the formula once its closing delimiter arrives.
+ * shows the formula once its closing delimiter arrives. A backtick code span is plain text, and so is anything in it.
  */
 fun parseMathSegments(text: String): List<MathSegment> {
     val segments = mutableListOf<MathSegment>()
@@ -42,6 +42,17 @@ fun parseMathSegments(text: String): List<MathSegment> {
             text.startsWith("\\$", index) -> {
                 plain.append('$')
                 index += 2
+            }
+            // Code is not math. A code span is copied through unchanged, so its "$" and "\(" stay as they are.
+            text[index] == '`' -> {
+                val end = codeSpanEnd(text, index)
+                if (end == -1) {
+                    plain.append('`')
+                    index++
+                } else {
+                    plain.append(text, index, end)
+                    index = end
+                }
             }
             else -> {
                 plain.append(text[index])
@@ -101,6 +112,25 @@ private fun inlineDollar(text: String, start: Int): MathMatch? {
         }
     }
     return null
+}
+
+/**
+ * The index just past the code span that opens at [start], or -1 when it never closes. The closing run must have
+ * the same number of backticks as the opening run, so "``a`b``" is one span.
+ */
+private fun codeSpanEnd(text: String, start: Int): Int {
+    var open = start
+    while (open < text.length && text[open] == '`') open++
+    val run = open - start
+    var search = open
+    while (true) {
+        val candidate = text.indexOf('`', search)
+        if (candidate == -1) return -1
+        var close = candidate
+        while (close < text.length && text[close] == '`') close++
+        if (close - candidate == run) return close
+        search = close
+    }
 }
 
 private fun closesInlineDollar(text: String, index: Int): Boolean {

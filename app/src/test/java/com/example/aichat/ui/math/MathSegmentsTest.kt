@@ -173,4 +173,19 @@ class MathSegmentsTest {
             parseMathSegments("cost \$ and \$y^2\$"),
         )
     }
+
+    @Test
+    fun dollarSignsInsideCodeSpansAreText() {
+        assertEquals(listOf(Text("Use `\$x\$` here.")), parseMathSegments("Use `\$x\$` here."))
+    }
+
+    @Test
+    fun codeSpanOnlyClosesWithTheSameNumberOfBackticks() {
+        assertEquals(listOf(Text("a ``b`\$x\$`` c")), parseMathSegments("a ``b`\$x\$`` c"))
+    }
+
+    @Test
+    fun unclosedBacktickDoesNotHideAFormula() {
+        assertEquals(listOf(Text("a ` b "), Inline("x", "\$x\$")), parseMathSegments("a ` b \$x\$"))
+    }
 }
