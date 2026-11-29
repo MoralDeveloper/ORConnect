@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -52,17 +53,31 @@ fun MathText(
     style: TextStyle,
     color: Color,
     modifier: Modifier = Modifier,
+    immediate: Boolean = false,
 ) {
     val segments = remember(text) { parseMathSegments(text) }
     val argb = color.toArgb()
     val keys = remember(segments, argb) { formulaKeysOf(segments, argb) }
     MathTextContent(
         segments = segments,
-        formulas = rememberFormulas(keys),
+        formulas = if (immediate) immediateFormulas(keys) else rememberFormulas(keys),
         style = style,
         color = color,
         modifier = modifier,
     )
+}
+
+/**
+ * Lays [keys] out on the calling thread, so a screenshot preview captures every formula. The app never uses this:
+ * [rememberFormulas] lays out in the background and lets the text show first.
+ */
+@Composable
+private fun immediateFormulas(keys: List<FormulaKey>): Map<FormulaKey, FormulaResult> {
+    val context = LocalContext.current
+    return remember(keys) {
+        RaTeXFontLoader.ensureLoaded(context)
+        keys.associateWith { layOutFormula(it) }
+    }
 }
 
 /** [MathText] with its formulas already laid out. Formulas missing from [formulas] are still pending. */

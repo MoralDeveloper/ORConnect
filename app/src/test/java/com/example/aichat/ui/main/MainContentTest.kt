@@ -145,6 +145,8 @@ class MainContentTest {
         )
 
         composeTestRule.onNodeWithText("What is Kotlin?").assertIsDisplayed()
+        // The reply is Markdown, which is parsed in the background, so it appears a moment after the first frame.
+        composeTestRule.waitUntilExactlyOneExists(hasText("A programming language."))
         composeTestRule.onNodeWithText("A programming language.").assertIsDisplayed()
         composeTestRule.onAllNodesWithText(subtitle).assertCountEquals(0)
     }

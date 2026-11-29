@@ -1,0 +1,126 @@
+package com.example.aichat.ui.reply
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.text.TextStyle
+import com.example.aichat.ui.math.MathSegment
+import com.example.aichat.ui.math.MathText
+import com.example.aichat.ui.math.parseMathSegments
+import com.mikepenz.markdown.compose.components.MarkdownComponents
+import com.mikepenz.markdown.compose.components.markdownComponents
+import com.mikepenz.markdown.compose.elements.highlightedCodeBlock
+import com.mikepenz.markdown.compose.elements.highlightedCodeFence
+import com.mikepenz.markdown.m3.Markdown
+import com.mikepenz.markdown.m3.markdownColor
+import com.mikepenz.markdown.m3.markdownTypography
+import com.mikepenz.markdown.model.rememberMarkdownState
+
+private val ReplyComponents: MarkdownComponents = markdownComponents(
+    codeBlock = highlightedCodeBlock,
+    codeFence = highlightedCodeFence,
+)
+
+/**
+ * An assistant reply. A block that contains math is drawn by [MathText], which draws its formulas. Every other block
+ * is drawn as Markdown, and its code is highlighted. Blocks are separated by blank lines, and a fenced code block
+ * is always one block, so the "$" signs in code are never read as math.
+ *
+ * In a preview or screenshot render ([LocalInspectionMode]), the Markdown is parsed and the formulas are laid out on
+ * the calling thread, so the capture shows the finished result. The app lays them out in the background.
+ */
+@Composable
+fun AssistantReply(
+    text: String,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    val blocks = remember(text) { groupReply(splitReply(text)) }
+    val inspection = LocalInspectionMode.current
+    Column(modifier = modifier) {
+        blocks.forEach { block ->
+            if (block.hasMath) {
+                MathText(text = block.text, style = style, color = color, immediate = inspection)
+            } else {
+                val state = rememberMarkdownState(block.text, immediate = inspection, retainState = true)
+                Markdown(
+                    state,
+                    colors = markdownColor(text = color),
+                    typography = markdownTypography(text = style, paragraph = style),
+                    components = ReplyComponents,
+                )
+            }
+        }
+    }
+}
+
+/** A run of lines of a reply. [hasMath] is true when the run contains formulas that [MathText] must draw. */
+internal data class ReplyBlock(val text: String, val hasMath: Boolean)
+
+/**
+ * Joins adjacent blocks without math into one block, so the text between two formulas is one Markdown document.
+ * Each Markdown document is laid out on its own, so drawing a run of text as several of them shows only the first.
+ */
+internal fun groupReply(blocks: List<ReplyBlock>): List<ReplyBlock> {
+    val groups = mutableListOf<ReplyBlock>()
+    for (block in blocks) {
+        val last = groups.lastOrNull()
+        if (last != null && !last.hasMath && !block.hasMath) {
+            groups[groups.lastIndex] = ReplyBlock("${last.text}\n\n${block.text}", hasMath = false)
+        } else {
+            groups += block
+        }
+    }
+    return groups
+}
+
+/** An opening or closing code fence: three or more backticks or tildes, indented by at most three spaces. */
+private val FenceLine = Regex("""^ {0,3}(`{3,}|~{3,})(.*)$""")
+
+/**
+ * Splits [text] into blocks. Blank lines end a block, except inside a fenced code block, which is always one block
+ * and never contains math. A fence that is never closed runs to the end of the reply.
+ */
+internal fun splitReply(text: String): List<ReplyBlock> {
+    val blocks = mutableListOf<ReplyBlock>()
+    val lines = mutableListOf<String>()
+    var openFence: String? = null
+    fun endBlock(code: Boolean) {
+        if (lines.any { it.isNotBlank() }) {
+            val body = lines.joinToString("\n")
+            val hasMath = !code && parseMathSegments(body).any { it !is MathSegment.Text }
+            blocks += ReplyBlock(body, hasMath)
+        }
+        lines.clear()
+    }
+    text.lines().forEach { line ->
+        val fence = FenceLine.matchEntire(line)
+        val open = openFence
+        when {
+            open != null -> {
+                lines += line
+                // A closing fence uses the same character, is at least as long as the opening one, and has no info string.
+                if (fence != null && fence.groupValues[2].isBlank() && closes(fence.groupValues[1], open)) {
+                    openFence = null
+                    endBlock(code = true)
+                }
+            }
+            fence != null -> {
+                endBlock(code = false)
+                openFence = fence.groupValues[1]
+                lines += line
+            }
+            line.isBlank() -> endBlock(code = false)
+            else -> lines += line
+        }
+    }
+    endBlock(code = openFence != null)
+    return blocks
+}
+
+private fun closes(closing: String, opening: String): Boolean =
+    closing.first() == opening.first() && closing.length >= opening.length
