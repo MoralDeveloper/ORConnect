@@ -1,6 +1,7 @@
 package com.example.aichat.ui.main
 
 import android.content.Context
+import com.example.aichat.data.chat.ChatHistoryRepository
 import com.example.aichat.data.chat.ChatInterruptedException
 import com.example.aichat.data.chat.ChatMessage
 import com.example.aichat.data.chat.ChatRole
@@ -9,12 +10,14 @@ import com.example.aichat.data.chat.ChatStreamException
 import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.data.settings.testSecretCipher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -22,6 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import java.io.File
 import kotlin.random.Random
 
 @RunWith(RobolectricTestRunner::class)
@@ -31,12 +35,27 @@ class MainViewModelTest {
         .getSharedPreferences(SettingsRepository.PreferencesName, Context.MODE_PRIVATE)
     private val settings = SettingsRepository(preferences, testSecretCipher())
     private val chatService = FakeChatService()
-    private val viewModel = MainViewModel(settings, chatService)
+    private val chatFile = File(RuntimeEnvironment.getApplication().filesDir, "chats.json")
+    private lateinit var viewModel: MainViewModel
 
     @Before
     fun saveKey() {
+        chatFile.delete()
         settings.saveOpenRouterKey("sk-test")
+        viewModel = newViewModel()
     }
+
+    /** Saves and loads run on the test thread, so each call finishes before the next line runs. */
+    private fun newViewModel(
+        settingsRepository: SettingsRepository = settings,
+        random: Random = Random.Default,
+    ) = MainViewModel(
+        settingsRepository,
+        chatService,
+        ChatHistoryRepository(chatFile),
+        random,
+        Dispatchers.Unconfined,
+    )
 
     @Test
     fun initialInputIsEmpty() {
@@ -118,21 +137,21 @@ class MainViewModelTest {
         viewModel.onModelToggle(GPT)
         viewModel.onModelToggle(CLAUDE)
 
-        val nextLaunch = MainViewModel(SettingsRepository(preferences, testSecretCipher()), chatService)
+        val nextLaunch = newViewModel(SettingsRepository(preferences, testSecretCipher()))
 
         assertEquals(listOf(GPT, CLAUDE), nextLaunch.uiState.value.selectedModels)
     }
 
     @Test
     fun subtitleSeedIsPickedWhenTheViewModelIsCreated() {
-        val seededViewModel = MainViewModel(settings, chatService, Random(42))
+        val seededViewModel = newViewModel(random = Random(42))
 
         assertEquals(Random(42).nextInt(), seededViewModel.uiState.value.subtitleSeed)
     }
 
     @Test
     fun inputChangesKeepTheSubtitleSeed() {
-        val seededViewModel = MainViewModel(settings, chatService, Random(42))
+        val seededViewModel = newViewModel(random = Random(42))
         val seed = seededViewModel.uiState.value.subtitleSeed
 
         seededViewModel.onInputChange("hello")
@@ -281,6 +300,194 @@ class MainViewModelTest {
 
         assertEquals(1, chatService.requests.size)
         assertEquals("Second", viewModel.uiState.value.inputText)
+    }
+
+    @Test
+    fun theChatHistoryIsClosedInitiallyAndOpensAndCloses() {
+        assertFalse(viewModel.uiState.value.chatsOpen)
+
+        viewModel.onChatsOpenChange(true)
+        assertTrue(viewModel.uiState.value.chatsOpen)
+
+        viewModel.onChatsOpenChange(false)
+        assertFalse(viewModel.uiState.value.chatsOpen)
+    }
+
+    @Test
+    fun sendingSavesTheChatAndListsItWithItsTitle() {
+        viewModel.onModelToggle(GPT)
+        chatService.reply = flowOf("Hello")
+
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+
+        val state = viewModel.uiState.value
+        val chat = state.chats.single()
+        assertEquals("Hi", chat.title)
+        assertEquals(listOf(USER_HI, ChatMessage(ChatRole.ASSISTANT, "Hello")), chat.messages)
+        assertEquals(chat.id, state.currentChatId)
+    }
+
+    @Test
+    fun theTitleIsTheFirstMessageOnOneLineAndShortened() {
+        viewModel.onModelToggle(GPT)
+
+        viewModel.onInputChange("  Hi\n   there  ")
+        viewModel.onSend()
+        assertEquals("Hi there", viewModel.uiState.value.chats.single().title)
+
+        viewModel.onNewChat()
+        viewModel.onInputChange("word ".repeat(30))
+        viewModel.onSend()
+        val longTitle = viewModel.uiState.value.chats.first().title
+        assertEquals(60, longTitle.length)
+        assertTrue(longTitle.endsWith("…"))
+    }
+
+    @Test
+    fun savedChatsAreLoadedOnTheNextLaunch() {
+        viewModel.onModelToggle(GPT)
+        chatService.reply = flowOf("Hello")
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+
+        val nextLaunch = newViewModel()
+
+        assertEquals(viewModel.uiState.value.chats, nextLaunch.uiState.value.chats)
+        assertEquals(1, nextLaunch.uiState.value.chats.size)
+    }
+
+    @Test
+    fun aFollowUpUpdatesTheSameChatAndMovesItToTheTop() {
+        viewModel.onModelToggle(GPT)
+        chatService.reply = flowOf("Hello")
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        val firstChatId = viewModel.uiState.value.chats.single().id
+
+        viewModel.onNewChat()
+        chatService.reply = flowOf("Yo")
+        viewModel.onInputChange("Other")
+        viewModel.onSend()
+        assertEquals(2, viewModel.uiState.value.chats.size)
+
+        viewModel.onChatSelect(firstChatId)
+        chatService.reply = flowOf("Again")
+        viewModel.onInputChange("More")
+        viewModel.onSend()
+
+        val chats = viewModel.uiState.value.chats
+        assertEquals(listOf(firstChatId, chats[1].id), chats.map { it.id })
+        assertEquals(4, chats.first().messages.size)
+        assertEquals("More", chatService.requests.last().messages.last().content)
+    }
+
+    @Test
+    fun newChatStartsAnEmptyConversationThatIsSavedAsAnotherChat() {
+        viewModel.onModelToggle(GPT)
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        val firstChatId = viewModel.uiState.value.currentChatId
+
+        viewModel.onNewChat()
+        assertTrue(viewModel.uiState.value.messages.isEmpty())
+        assertNull(viewModel.uiState.value.currentChatId)
+
+        viewModel.onInputChange("Other")
+        viewModel.onSend()
+
+        assertNotEquals(firstChatId, viewModel.uiState.value.currentChatId)
+        assertEquals(2, viewModel.uiState.value.chats.size)
+    }
+
+    @Test
+    fun selectingAChatOpensItsConversation() {
+        viewModel.onModelToggle(GPT)
+        chatService.reply = flowOf("Hello")
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        val saved = viewModel.uiState.value.chats.single()
+        viewModel.onNewChat()
+
+        viewModel.onChatSelect(saved.id)
+
+        assertEquals(saved.messages, viewModel.uiState.value.messages)
+        assertEquals(saved.id, viewModel.uiState.value.currentChatId)
+    }
+
+    @Test
+    fun newChatAndChatSelectAreIgnoredWhileAReplyStreamsIn() {
+        viewModel.onModelToggle(GPT)
+        chatService.reply = flowOf("Hello")
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        val savedId = viewModel.uiState.value.chats.single().id
+        chatService.reply = flow {
+            emit("Partial")
+            awaitCancellation()
+        }
+        viewModel.onNewChat()
+        viewModel.onInputChange("Second")
+        viewModel.onSend()
+        val streamingId = viewModel.uiState.value.currentChatId
+
+        viewModel.onNewChat()
+        viewModel.onChatSelect(savedId)
+
+        assertTrue(viewModel.uiState.value.replying)
+        assertEquals(streamingId, viewModel.uiState.value.currentChatId)
+        assertEquals("Second", viewModel.uiState.value.messages.first { it.role == ChatRole.USER }.content)
+    }
+
+    @Test
+    fun anInterruptedReplySavesTheTextReceived() {
+        viewModel.onModelToggle(GPT)
+        chatService.reply = flow {
+            emit("Par")
+            throw ChatInterruptedException()
+        }
+
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+
+        val chat = viewModel.uiState.value.chats.single()
+        assertEquals(listOf(USER_HI, ChatMessage(ChatRole.ASSISTANT, "Par")), chat.messages)
+    }
+
+    @Test
+    fun aFailedReplySavesOnlyTheUserMessage() {
+        viewModel.onModelToggle(GPT)
+        chatService.reply = flow { throw ChatStreamException("Rate limit exceeded") }
+
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+
+        assertEquals(listOf(USER_HI), viewModel.uiState.value.chats.single().messages)
+    }
+
+    @Test
+    fun aSendThatIsNotMadeDoesNotCreateAChat() {
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+
+        assertTrue(viewModel.uiState.value.chats.isEmpty())
+        assertNull(viewModel.uiState.value.currentChatId)
+    }
+
+    @Test
+    fun aChatThatCannotBeWrittenStaysInTheConversationButIsNotListed() {
+        // A directory where the file should be makes every read and write fail.
+        chatFile.delete()
+        chatFile.mkdirs()
+        val unsaved = newViewModel()
+        unsaved.onModelToggle(GPT)
+        chatService.reply = flowOf("Hello")
+
+        unsaved.onInputChange("Hi")
+        unsaved.onSend()
+
+        assertEquals(listOf(USER_HI, ChatMessage(ChatRole.ASSISTANT, "Hello")), unsaved.uiState.value.messages)
+        assertTrue(unsaved.uiState.value.chats.isEmpty())
     }
 
     private class FakeChatService : ChatService {

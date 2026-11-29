@@ -220,11 +220,40 @@ class MainContentTest {
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.send)).assertIsNotEnabled()
     }
 
+    @Test
+    fun theMenuButtonAsksToOpenTheChatHistory() {
+        var chatsRequest: Boolean? = null
+        setMain(MainUiState(), onChatsOpenChange = { chatsRequest = it })
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.menu)).performClick()
+
+        assertEquals(true, chatsRequest)
+    }
+
+    @Test
+    fun theHeaderNewChatButtonStartsANewChat() {
+        var newChatRequests = 0
+        setMain(MainUiState(), onNewChat = { newChatRequests++ })
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.new_chat)).performClick()
+
+        assertEquals(1, newChatRequests)
+    }
+
+    @Test
+    fun theHeaderNewChatButtonIsOffWhileAReplyStreamsIn() {
+        setMain(MainUiState(replying = true))
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.new_chat)).assertIsNotEnabled()
+    }
+
     private fun setMain(
         uiState: MainUiState,
         onAddModelsOpenChange: (Boolean) -> Unit = {},
         onModelMenuOpenChange: (Boolean) -> Unit = {},
         onModelToggle: (OpenRouterModel) -> Unit = {},
+        onChatsOpenChange: (Boolean) -> Unit = {},
+        onNewChat: () -> Unit = {},
     ) {
         composeTestRule.setContent {
             AIChatTheme {
@@ -235,6 +264,8 @@ class MainContentTest {
                     onAddModelsOpenChange = onAddModelsOpenChange,
                     onModelMenuOpenChange = onModelMenuOpenChange,
                     onModelToggle = onModelToggle,
+                    onChatsOpenChange = onChatsOpenChange,
+                    onNewChat = onNewChat,
                     onOpenSettings = {},
                 )
             }

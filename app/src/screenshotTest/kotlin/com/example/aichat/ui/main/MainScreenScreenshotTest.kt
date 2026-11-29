@@ -29,6 +29,8 @@ fun MainScreenIdlePortrait() {
             onAddModelsOpenChange = {},
             onModelMenuOpenChange = {},
             onModelToggle = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
             onOpenSettings = {},
         )
     }
@@ -46,6 +48,8 @@ fun MainScreenTypedPortrait() {
             onAddModelsOpenChange = {},
             onModelMenuOpenChange = {},
             onModelToggle = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
             onOpenSettings = {},
         )
     }
@@ -63,6 +67,8 @@ fun MainScreenOneModelSelectedPortrait() {
             onAddModelsOpenChange = {},
             onModelMenuOpenChange = {},
             onModelToggle = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
             onOpenSettings = {},
         )
     }
@@ -80,6 +86,8 @@ fun MainScreenSeveralModelsSelectedLandscape() {
             onAddModelsOpenChange = {},
             onModelMenuOpenChange = {},
             onModelToggle = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
             onOpenSettings = {},
         )
     }
@@ -97,6 +105,8 @@ fun MainScreenIdleLandscape() {
             onAddModelsOpenChange = {},
             onModelMenuOpenChange = {},
             onModelToggle = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
             onOpenSettings = {},
         )
     }
@@ -114,6 +124,8 @@ fun MainScreenTypedLandscape() {
             onAddModelsOpenChange = {},
             onModelMenuOpenChange = {},
             onModelToggle = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
             onOpenSettings = {},
         )
     }
@@ -134,6 +146,8 @@ fun MainScreenConversationPortrait() {
             onAddModelsOpenChange = {},
             onModelMenuOpenChange = {},
             onModelToggle = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
             onOpenSettings = {},
         )
     }
@@ -154,6 +168,8 @@ fun MainScreenConversationLandscape() {
             onAddModelsOpenChange = {},
             onModelMenuOpenChange = {},
             onModelToggle = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
             onOpenSettings = {},
         )
     }
@@ -175,6 +191,8 @@ fun MainScreenReplyFailedPortrait() {
             onAddModelsOpenChange = {},
             onModelMenuOpenChange = {},
             onModelToggle = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
             onOpenSettings = {},
         )
     }

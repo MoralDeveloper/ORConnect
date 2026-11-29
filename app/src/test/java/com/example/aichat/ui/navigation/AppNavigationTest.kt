@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.example.aichat.R
+import com.example.aichat.data.chat.ChatHistoryRepository
 import com.example.aichat.data.chat.OpenRouterChatService
 import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.settings.SettingsRepository
@@ -19,6 +20,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 class AppNavigationTest {
@@ -38,6 +40,7 @@ class AppNavigationTest {
                     settingsRepository = repository,
                     modelsRepository = ModelsRepository(repository),
                     chatService = OpenRouterChatService(OkHttpClient()),
+                    chatHistoryRepository = ChatHistoryRepository(File(context.filesDir, "chats.json")),
                 )
             }
         }

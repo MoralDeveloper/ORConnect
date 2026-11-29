@@ -5,6 +5,8 @@
     <string name="models_selected_count">%1$d selected</string>
     <string name="add_model">Add model</string>
     <string name="new_chat">New chat</string>
+    <string name="chats">Chats</string>
+    <string name="no_chats">No chats yet</string>
     <string name="settings">Settings</string>
     <string name="settings_openrouter_key">OpenRouter Key</string>
     <string name="back">Back</string>

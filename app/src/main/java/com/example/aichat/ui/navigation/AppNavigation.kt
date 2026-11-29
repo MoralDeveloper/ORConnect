@@ -19,6 +19,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import com.example.aichat.data.chat.ChatHistoryRepository
 import com.example.aichat.data.chat.ChatService
 import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.settings.SettingsRepository
@@ -31,6 +32,7 @@ fun AppNavigation(
     settingsRepository: SettingsRepository,
     modelsRepository: ModelsRepository,
     chatService: ChatService,
+    chatHistoryRepository: ChatHistoryRepository,
 ) {
     val context = LocalContext.current
     val backStack = rememberNavBackStack(MainRoute)
@@ -65,6 +67,7 @@ fun AppNavigation(
                         modelsRepository = modelsRepository,
                         settingsRepository = settingsRepository,
                         chatService = chatService,
+                        chatHistoryRepository = chatHistoryRepository,
                         onOpenSettings = { backStack.add(SettingsRoute) },
                     )
                 }

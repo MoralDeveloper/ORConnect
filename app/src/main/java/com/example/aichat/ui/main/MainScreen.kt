@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.aichat.R
+import com.example.aichat.data.chat.ChatHistoryRepository
 import com.example.aichat.data.chat.ChatMessage
 import com.example.aichat.data.chat.ChatRole
 import com.example.aichat.data.chat.ChatService
@@ -90,8 +91,11 @@ fun MainScreen(
     modelsRepository: ModelsRepository,
     settingsRepository: SettingsRepository,
     chatService: ChatService,
+    chatHistoryRepository: ChatHistoryRepository,
     onOpenSettings: () -> Unit,
-    viewModel: MainViewModel = viewModel { MainViewModel(settingsRepository, chatService) },
+    viewModel: MainViewModel = viewModel {
+        MainViewModel(settingsRepository, chatService, chatHistoryRepository)
+    },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     MainContent(
@@ -101,6 +105,8 @@ fun MainScreen(
         onAddModelsOpenChange = viewModel::onAddModelsOpenChange,
         onModelMenuOpenChange = viewModel::onModelMenuOpenChange,
         onModelToggle = viewModel::onModelToggle,
+        onChatsOpenChange = viewModel::onChatsOpenChange,
+        onNewChat = viewModel::onNewChat,
         onOpenSettings = onOpenSettings,
     )
     if (uiState.addModelsOpen) {
@@ -110,6 +116,16 @@ fun MainScreen(
             selectedModelIds = uiState.selectedModels.map { it.id },
             onModelSelect = viewModel::onModelToggle,
             onDismissRequest = { viewModel.onAddModelsOpenChange(false) },
+        )
+    }
+    if (uiState.chatsOpen) {
+        ChatHistorySheet(
+            chats = uiState.chats,
+            currentChatId = uiState.currentChatId,
+            actionsEnabled = !uiState.replying,
+            onNewChat = viewModel::onNewChat,
+            onChatSelect = viewModel::onChatSelect,
+            onDismissRequest = { viewModel.onChatsOpenChange(false) },
         )
     }
 }
@@ -127,6 +143,8 @@ fun MainContent(
     onAddModelsOpenChange: (Boolean) -> Unit,
     onModelMenuOpenChange: (Boolean) -> Unit,
     onModelToggle: (OpenRouterModel) -> Unit,
+    onChatsOpenChange: (Boolean) -> Unit,
+    onNewChat: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
@@ -137,12 +155,15 @@ fun MainContent(
             MainHeader(
                 selectedModels = uiState.selectedModels,
                 modelMenuOpen = uiState.modelMenuOpen,
+                newChatEnabled = !uiState.replying,
+                onMenuClick = { onChatsOpenChange(true) },
                 onModelMenuOpenChange = onModelMenuOpenChange,
                 onModelToggle = onModelToggle,
                 onAddModelClick = {
                     onModelMenuOpenChange(false)
                     onAddModelsOpenChange(true)
                 },
+                onNewChatClick = onNewChat,
                 onOpenSettings = onOpenSettings,
             )
             if (uiState.messages.isEmpty() && uiState.replyError == null) {
@@ -262,15 +283,18 @@ private fun MainIntro(subtitleSeed: Int, modifier: Modifier = Modifier) {
 
 /**
  * Header row: the menu button and the model dropdown on the left, and the new chat and settings buttons on the
- * right.
+ * right. The menu button opens the chat history. The new chat button is off while a reply streams in.
  */
 @Composable
 private fun MainHeader(
     selectedModels: List<OpenRouterModel>,
     modelMenuOpen: Boolean,
+    newChatEnabled: Boolean,
+    onMenuClick: () -> Unit,
     onModelMenuOpenChange: (Boolean) -> Unit,
     onModelToggle: (OpenRouterModel) -> Unit,
     onAddModelClick: () -> Unit,
+    onNewChatClick: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     Row(
@@ -281,7 +305,7 @@ private fun MainHeader(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(
-            onClick = {},
+            onClick = onMenuClick,
             modifier = Modifier.size(HeaderButtonSize),
             colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
         ) {
@@ -300,7 +324,8 @@ private fun MainHeader(
             modifier = Modifier.weight(1f),
         )
         IconButton(
-            onClick = {},
+            onClick = onNewChatClick,
+            enabled = newChatEnabled,
             modifier = Modifier.size(HeaderButtonSize),
             colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
         ) {
@@ -417,6 +442,8 @@ private fun MainContentPreview() {
             onAddModelsOpenChange = {},
             onModelMenuOpenChange = {},
             onModelToggle = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
             onOpenSettings = {},
         )
     }

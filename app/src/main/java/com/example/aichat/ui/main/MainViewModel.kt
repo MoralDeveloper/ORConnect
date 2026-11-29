@@ -2,18 +2,24 @@ package com.example.aichat.ui.main
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.aichat.data.chat.ChatHistoryRepository
 import com.example.aichat.data.chat.ChatInterruptedException
 import com.example.aichat.data.chat.ChatMessage
 import com.example.aichat.data.chat.ChatRole
 import com.example.aichat.data.chat.ChatService
+import com.example.aichat.data.chat.SavedChat
 import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.data.settings.SettingsRepository
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.util.UUID
 import kotlin.random.Random
 
 /** Why a send did not produce a complete reply. The screen words each case. */
@@ -41,6 +47,12 @@ data class MainUiState(
     val subtitleSeed: Int = 0,
     /** Whether the add models side sheet is open, opened from the "Add model" item in the header dropdown. */
     val addModelsOpen: Boolean = false,
+    /** Whether the chat history side sheet is open, opened from the menu button. */
+    val chatsOpen: Boolean = false,
+    /** Saved chats, most recently updated first. */
+    val chats: List<SavedChat> = emptyList(),
+    /** The saved chat the conversation belongs to. It is null until the first message of a new chat is sent. */
+    val currentChatId: String? = null,
     /** Models the user selected, in the order they were picked. The first one answers chat messages. */
     val selectedModels: List<OpenRouterModel> = emptyList(),
     /** Whether the model dropdown under the header is open. */
@@ -53,10 +65,17 @@ data class MainUiState(
     val replyError: ReplyError? = null,
 )
 
+/** Longest chat title in characters, before it is cut short with an ellipsis. */
+private const val MaxTitleLength = 60
+
 class MainViewModel(
     private val settingsRepository: SettingsRepository,
     private val chatService: ChatService,
+    private val chatHistoryRepository: ChatHistoryRepository,
     random: Random = Random.Default,
+    // Loads and saves run here. One thread runs them in the order they were started, so a save never overtakes
+    // an earlier one.
+    private val storageDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(
         MainUiState(
@@ -66,6 +85,13 @@ class MainViewModel(
     )
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
+    init {
+        viewModelScope.launch {
+            val chats = withContext(storageDispatcher) { chatHistoryRepository.loadChats() }
+            _uiState.update { it.copy(chats = chats) }
+        }
+    }
+
     fun onInputChange(text: String) {
         _uiState.update { it.copy(inputText = text) }
     }
@@ -73,7 +99,8 @@ class MainViewModel(
     /**
      * Sends the typed text as a user message and streams the reply from the first selected model. Blank text, and
      * sends while a reply is streaming in, are ignored. If nothing is selected or no key is saved, the text stays
-     * in the input and [MainUiState.replyError] says why.
+     * in the input and [MainUiState.replyError] says why. The chat is saved once the user message is sent and again
+     * when the reply ends, so a reply that stops early keeps the text received so far.
      */
     fun onSend() {
         val state = _uiState.value
@@ -88,16 +115,22 @@ class MainViewModel(
             return
         }
 
+        val chatId = state.currentChatId ?: UUID.randomUUID().toString()
         val history = state.messages + ChatMessage(ChatRole.USER, text)
         _uiState.update {
             it.copy(
                 inputText = "",
                 messages = history + ChatMessage(ChatRole.ASSISTANT, ""),
+                currentChatId = chatId,
                 replying = true,
                 replyError = null,
             )
         }
-        viewModelScope.launch { streamReply(apiKey, model.id, history) }
+        viewModelScope.launch {
+            saveChat(chatId, history)
+            streamReply(apiKey, model.id, history)
+            saveChat(chatId, _uiState.value.messages)
+        }
     }
 
     /** Streams the reply into the last message. A failure keeps the text received before it. */
@@ -124,12 +157,47 @@ class MainViewModel(
         }
     }
 
+    /**
+     * Saves [messages] as chat [chatId] and moves it to the top of the chat list. A chat that cannot be written
+     * stays in the conversation, but it is not listed in the chat history.
+     */
+    private suspend fun saveChat(chatId: String, messages: List<ChatMessage>) {
+        val chat = SavedChat(id = chatId, title = chatTitle(messages), messages = messages)
+        val chats = try {
+            withContext(storageDispatcher) { chatHistoryRepository.saveChat(chat) }
+        } catch (failure: IOException) {
+            return
+        }
+        _uiState.update { it.copy(chats = chats) }
+    }
+
     fun onAddModelsOpenChange(open: Boolean) {
         _uiState.update { it.copy(addModelsOpen = open) }
     }
 
     fun onModelMenuOpenChange(open: Boolean) {
         _uiState.update { it.copy(modelMenuOpen = open) }
+    }
+
+    fun onChatsOpenChange(open: Boolean) {
+        _uiState.update { it.copy(chatsOpen = open) }
+    }
+
+    /**
+     * Starts an empty chat. Its messages are saved the first time it is sent. Ignored while a reply is streaming in,
+     * because that reply would otherwise land in the new chat.
+     */
+    fun onNewChat() {
+        if (_uiState.value.replying) return
+        _uiState.update { it.copy(messages = emptyList(), currentChatId = null, replyError = null) }
+    }
+
+    /** Opens the saved chat [chatId] in the conversation. Ignored while a reply is streaming in. */
+    fun onChatSelect(chatId: String) {
+        val state = _uiState.value
+        if (state.replying) return
+        val chat = state.chats.firstOrNull { it.id == chatId } ?: return
+        _uiState.update { it.copy(messages = chat.messages, currentChatId = chat.id, replyError = null) }
     }
 
     /** Selects [model], or deselects it when it is already selected. New selections go to the end of the list. */
@@ -142,5 +210,16 @@ class MainViewModel(
         }
         settingsRepository.saveSelectedModels(updated)
         _uiState.update { it.copy(selectedModels = updated) }
+    }
+}
+
+/** The first message the user sent, on one line and cut to [MaxTitleLength] characters. */
+internal fun chatTitle(messages: List<ChatMessage>): String {
+    val firstMessage = messages.firstOrNull { it.role == ChatRole.USER }?.content.orEmpty()
+    val oneLine = firstMessage.trim().replace(Regex("\\s+"), " ")
+    return if (oneLine.length <= MaxTitleLength) {
+        oneLine
+    } else {
+        oneLine.take(MaxTitleLength - 1).trimEnd() + "…"
     }
 }
