@@ -100,6 +100,58 @@ private fun ChartPreview(spec: ChartSpec) {
 private fun filledModel(spec: ChartSpec): CartesianChartModelProducer =
     CartesianChartModelProducer().also { producer -> runBlocking { producer.setChart(spec) } }
 
+private const val QuadraticCalculation = "Solve \$x^2 - 5x + 6 = 0\$ with the quadratic formula:\n\n" +
+    "\$\$x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}\$\$\n\n" +
+    "The roots are \$x = 2\$ and \$x = 3\$, where the graph crosses zero."
+
+private val QuadraticGraph = ChartSpec(
+    type = ChartType.LINE,
+    title = "y = x² - 5x + 6",
+    labels = listOf("0", "1", "2", "3", "4", "5"),
+    values = listOf(6f, 2f, 0f, 0f, 2f, 6f),
+)
+
+private const val SquareAreas = "The area of a square with side \$s\$ is \$A = s^2\$. For sides 1 to 4:"
+
+private val SquareAreaColumns = ChartSpec(
+    type = ChartType.COLUMN,
+    title = "Area (A = s²)",
+    labels = listOf("1", "2", "3", "4"),
+    values = listOf(1f, 4f, 9f, 16f),
+)
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 360, heightDp = 560)
+@Composable
+fun AssistantReplyQuadraticGraph() {
+    AIChatTheme { ReplyWithChartPreview(QuadraticCalculation, QuadraticGraph) }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 360, heightDp = 460)
+@Composable
+fun AssistantReplySquareAreaColumns() {
+    AIChatTheme { ReplyWithChartPreview(SquareAreas, SquareAreaColumns) }
+}
+
+@Composable
+private fun ReplyWithChartPreview(text: String, spec: ChartSpec) {
+    Surface(color = MaterialTheme.colorScheme.background) {
+        Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+            AssistantReply(
+                text = text,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            DrawChart(
+                spec = spec,
+                modelProducer = remember(spec) { filledModel(spec) },
+                modifier = Modifier.padding(top = 16.dp),
+            )
+        }
+    }
+}
+
 @Composable
 private fun ReplyPreview(text: String) {
     Surface(color = MaterialTheme.colorScheme.background) {
