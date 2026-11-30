@@ -126,12 +126,12 @@ fun AssistantReplyTwoLineChart() {
 private val CircleOutline = ChartSpec(
     type = ChartType.LINE,
     series = listOf(
-        (-8..8).map { it / 4f }.let { xs ->
-            val halfHeights = xs.map { x -> sqrt(4f - x * x) }
+        (-8..8).map { it / 4.0 }.let { xs ->
+            val halfHeights = xs.map { x -> sqrt(4.0 - x * x) }
             ChartSeries(
                 name = "Circle",
                 x = xs.flatMap { listOf(it, it) },
-                values = halfHeights.flatMap { listOf(-it, it) },
+                values = halfHeights.flatMap { listOf(-it.toFloat(), it.toFloat()) },
             )
         },
     ),

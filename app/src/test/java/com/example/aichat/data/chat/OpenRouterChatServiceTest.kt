@@ -124,6 +124,7 @@ class OpenRouterChatServiceTest {
         assertTrue("limits a pie chart to six slices", prompt.contains("at most 6 labels"))
         assertTrue("describes a numeric x-axis for a line graph", prompt.contains("numeric x-axis"))
         assertTrue("allows several values at one x", prompt.contains("up to 3 at one x"))
+        assertTrue("limits x to four decimal places", prompt.contains("at most four decimal places"))
     }
 
     @Test

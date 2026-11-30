@@ -1,8 +1,14 @@
 package com.example.aichat.ui.reply
 
+import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModel
+import com.patrykandpatrick.vico.compose.cartesian.data.LineCartesianLayerModel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 class ChartSpecTest {
 
@@ -162,7 +168,7 @@ class ChartSpecTest {
                 ChartType.LINE,
                 null,
                 emptyList(),
-                listOf(ChartSeries(name = "circle", values = listOf(1f, -1f, 0f), x = listOf(0f, 0f, 1f))),
+                listOf(ChartSeries(name = "circle", values = listOf(1f, -1f, 0f), x = listOf(0.0, 0.0, 1.0))),
             ),
             parseChartSpec("""{"type": "line", "series": [{"name": "circle", "x": [0, 0, 1], "values": [1, -1, 0]}]}"""),
         )
@@ -201,7 +207,7 @@ class ChartSpecTest {
     fun splitsRepeatedXValuesIntoCurvesBySize() {
         val spec = checkNotNull(parseChartSpec("""{"type": "line", "series": [{"x": [0, 1, 0, 1], "values": [5, 2, -5, -2]}]}"""))
         assertEquals(
-            listOf(LineCurve(0, listOf(0f, 1f), listOf(-5f, -2f)), LineCurve(0, listOf(0f, 1f), listOf(5f, 2f))),
+            listOf(LineCurve(0, listOf(0.0, 1.0), listOf(-5f, -2f)), LineCurve(0, listOf(0.0, 1.0), listOf(5f, 2f))),
             spec.lineCurves(),
         )
     }
@@ -210,7 +216,7 @@ class ChartSpecTest {
     fun aCurveSkipsAnXThatHasOnlyOneValue() {
         val spec = checkNotNull(parseChartSpec("""{"type": "line", "series": [{"x": [0, 0, 1], "values": [5, -5, 2]}]}"""))
         assertEquals(
-            listOf(LineCurve(0, listOf(0f, 1f), listOf(-5f, 2f)), LineCurve(0, listOf(0f), listOf(5f))),
+            listOf(LineCurve(0, listOf(0.0, 1.0), listOf(-5f, 2f)), LineCurve(0, listOf(0.0), listOf(5f))),
             spec.lineCurves(),
         )
     }
@@ -223,8 +229,44 @@ class ChartSpecTest {
             ),
         )
         assertEquals(
-            listOf(LineCurve(0, listOf(0f, 1f), listOf(1f, 2f)), LineCurve(1, listOf(0f, 1f), listOf(3f, 4f))),
+            listOf(LineCurve(0, listOf(0.0, 1.0), listOf(1f, 2f)), LineCurve(1, listOf(0.0, 1.0), listOf(3f, 4f))),
             spec.lineCurves(),
         )
+    }
+
+    @Test
+    fun rejectsNumericXBeyondTheRangeTheChartCanDraw() {
+        assertNull(
+            parseChartSpec("""{"type": "line", "series": [{"name": "far", "x": [0, 5000], "values": [1, 2]}]}"""),
+        )
+    }
+
+    @Test
+    fun roundsNumericXToFourDecimalPlaces() {
+        assertEquals(
+            listOf(0.1235, 2.9877),
+            parseChartSpec("""{"type": "line", "series": [{"name": "p", "x": [0.123456, 2.98769], "values": [1, 2]}]}""")
+                ?.series?.single()?.x,
+        )
+    }
+
+    @Test
+    fun aHeartWithFullPrecisionXValuesIsDrawableByVico() {
+        // A parametric heart, sampled with x values that do not fall on a short decimal grid.
+        val samples = (0 until 96).map { i ->
+            val t = 2 * PI * i / 96
+            val x = 16 * sin(t).let { it * it * it }
+            val y = 13 * cos(t) - 5 * cos(2 * t) - 2 * cos(3 * t) - cos(4 * t)
+            x to y
+        }
+        val xs = samples.joinToString { it.first.toString() }
+        val ys = samples.joinToString { it.second.toString() }
+        val spec = parseChartSpec("""{"type": "line", "series": [{"name": "heart", "x": [$xs], "values": [$ys]}]}""")
+        assertNotNull(spec)
+        // Vico throws when the gaps between x values need more than four decimal places; the chart must not.
+        val model = CartesianChartModel(
+            LineCartesianLayerModel.build { spec!!.lineCurves().forEach { series(it.x, it.y) } },
+        )
+        model.getXDeltaGcd()
     }
 }
