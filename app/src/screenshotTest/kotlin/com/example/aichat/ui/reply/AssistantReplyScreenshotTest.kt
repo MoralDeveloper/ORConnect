@@ -63,13 +63,33 @@ private val ColumnChart = ChartSpec(
     type = ChartType.COLUMN,
     title = "Sales",
     labels = listOf("Jan", "Feb", "Mar", "Apr"),
-    values = listOf(4f, 7f, 5f, 9f),
+    series = listOf(ChartSeries(values = listOf(4f, 7f, 5f, 9f))),
 )
 
 private val LineChart = ChartSpec(
     type = ChartType.LINE,
     labels = listOf("Jan", "Feb", "Mar", "Apr"),
-    values = listOf(3f, 2f, 6f, 5f),
+    series = listOf(ChartSeries(values = listOf(3f, 2f, 6f, 5f))),
+)
+
+private val GroupedColumns = ChartSpec(
+    type = ChartType.COLUMN,
+    title = "Sales by year",
+    labels = listOf("Jan", "Feb", "Mar", "Apr"),
+    series = listOf(
+        ChartSeries(name = "2025", values = listOf(4f, 7f, 5f, 9f)),
+        ChartSeries(name = "2026", values = listOf(6f, 5f, 8f, 7f)),
+    ),
+)
+
+private val TwoLines = ChartSpec(
+    type = ChartType.LINE,
+    title = "Temperature (°C)",
+    labels = listOf("Mon", "Tue", "Wed", "Thu", "Fri"),
+    series = listOf(
+        ChartSeries(name = "High", values = listOf(22f, 24f, 21f, 26f, 25f)),
+        ChartSeries(name = "Low", values = listOf(14f, 15f, 13f, 17f, 16f)),
+    ),
 )
 
 @PreviewTest
@@ -84,6 +104,20 @@ fun AssistantReplyColumnChart() {
 @Composable
 fun AssistantReplyLineChart() {
     AIChatTheme { ChartPreview(LineChart) }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 360, heightDp = 340)
+@Composable
+fun AssistantReplyGroupedColumnChart() {
+    AIChatTheme { ChartPreview(GroupedColumns) }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 360, heightDp = 340)
+@Composable
+fun AssistantReplyTwoLineChart() {
+    AIChatTheme { ChartPreview(TwoLines) }
 }
 
 @Composable
@@ -108,7 +142,7 @@ private val QuadraticGraph = ChartSpec(
     type = ChartType.LINE,
     title = "y = x² - 5x + 6",
     labels = listOf("0", "1", "2", "3", "4", "5"),
-    values = listOf(6f, 2f, 0f, 0f, 2f, 6f),
+    series = listOf(ChartSeries(values = listOf(6f, 2f, 0f, 0f, 2f, 6f))),
 )
 
 private const val SquareAreas = "The area of a square with side \$s\$ is \$A = s^2\$. For sides 1 to 4:"
@@ -117,7 +151,7 @@ private val SquareAreaColumns = ChartSpec(
     type = ChartType.COLUMN,
     title = "Area (A = s²)",
     labels = listOf("1", "2", "3", "4"),
-    values = listOf(1f, 4f, 9f, 16f),
+    series = listOf(ChartSeries(values = listOf(1f, 4f, 9f, 16f))),
 )
 
 @PreviewTest

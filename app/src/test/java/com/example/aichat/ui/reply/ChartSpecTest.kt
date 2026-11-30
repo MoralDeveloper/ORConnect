@@ -9,45 +9,90 @@ class ChartSpecTest {
     @Test
     fun parsesAColumnChartWithItsTitle() {
         assertEquals(
-            ChartSpec(ChartType.COLUMN, "Sales", listOf("Jan", "Feb"), listOf(4f, 7.5f)),
-            parseChartSpec("""{"type": "column", "title": "Sales", "labels": ["Jan", "Feb"], "values": [4, 7.5]}"""),
+            ChartSpec(ChartType.COLUMN, "Sales", listOf("Jan", "Feb"), listOf(ChartSeries(values = listOf(4f, 7.5f)))),
+            parseChartSpec("""{"type": "column", "title": "Sales", "labels": ["Jan", "Feb"], "series": [{"values": [4, 7.5]}]}"""),
         )
     }
 
     @Test
     fun parsesALineChartWithoutATitle() {
         assertEquals(
-            ChartSpec(ChartType.LINE, null, listOf("Mon"), listOf(3f)),
-            parseChartSpec("""{"type": "line", "labels": ["Mon"], "values": [3]}"""),
+            ChartSpec(ChartType.LINE, null, listOf("Mon"), listOf(ChartSeries(values = listOf(3f)))),
+            parseChartSpec("""{"type": "line", "labels": ["Mon"], "series": [{"values": [3]}]}"""),
+        )
+    }
+
+    @Test
+    fun parsesSeveralNamedSeriesInTheirOrder() {
+        assertEquals(
+            ChartSpec(
+                ChartType.LINE,
+                null,
+                listOf("Jan", "Feb"),
+                listOf(ChartSeries("High", listOf(5f, 6f)), ChartSeries("Low", listOf(1f, 2f))),
+            ),
+            parseChartSpec(
+                """{"type": "line", "labels": ["Jan", "Feb"], "series": [{"name": "High", "values": [5, 6]}, {"name": "Low", "values": [1, 2]}]}""",
+            ),
         )
     }
 
     @Test
     fun ignoresKeysItDoesNotKnow() {
         assertEquals(
-            ChartSpec(ChartType.LINE, null, listOf("a"), listOf(1f)),
-            parseChartSpec("""{"type": "line", "color": "red", "labels": ["a"], "values": [1]}"""),
+            ChartSpec(ChartType.LINE, null, listOf("a"), listOf(ChartSeries(values = listOf(1f)))),
+            parseChartSpec("""{"type": "line", "color": "red", "labels": ["a"], "series": [{"values": [1], "color": "red"}]}"""),
         )
     }
 
     @Test
     fun rejectsAnUnknownChartType() {
-        assertNull(parseChartSpec("""{"type": "pie", "labels": ["a"], "values": [1]}"""))
+        assertNull(parseChartSpec("""{"type": "pie", "labels": ["a"], "series": [{"values": [1]}]}"""))
+    }
+
+    @Test
+    fun rejectsTheOldSingleValuesFormat() {
+        assertNull(parseChartSpec("""{"type": "column", "labels": ["a"], "values": [1]}"""))
     }
 
     @Test
     fun rejectsLabelsAndValuesOfDifferentLengths() {
-        assertNull(parseChartSpec("""{"type": "column", "labels": ["a", "b"], "values": [1]}"""))
+        assertNull(parseChartSpec("""{"type": "column", "labels": ["a", "b"], "series": [{"values": [1]}]}"""))
     }
 
     @Test
-    fun rejectsAChartWithNoValues() {
-        assertNull(parseChartSpec("""{"type": "column", "labels": [], "values": []}"""))
+    fun rejectsASeriesWhoseLengthDiffersFromTheLabels() {
+        assertNull(
+            parseChartSpec(
+                """{"type": "line", "labels": ["a", "b"], "series": [{"name": "x", "values": [1, 2]}, {"name": "y", "values": [1]}]}""",
+            ),
+        )
+    }
+
+    @Test
+    fun rejectsAChartWithNoLabelsOrNoSeries() {
+        assertNull(parseChartSpec("""{"type": "column", "labels": [], "series": [{"values": []}]}"""))
+        assertNull(parseChartSpec("""{"type": "column", "labels": ["a"], "series": []}"""))
+    }
+
+    @Test
+    fun rejectsMoreSeriesThanTheThemeHasColors() {
+        val series = (1..MaxChartSeries + 1).joinToString(",") { """{"name": "s$it", "values": [1]}""" }
+        assertNull(parseChartSpec("""{"type": "line", "labels": ["a"], "series": [$series]}"""))
+    }
+
+    @Test
+    fun rejectsASeriesWithoutANameWhenThereAreSeveral() {
+        assertNull(
+            parseChartSpec(
+                """{"type": "line", "labels": ["a"], "series": [{"name": "x", "values": [1]}, {"values": [2]}]}""",
+            ),
+        )
     }
 
     @Test
     fun rejectsANonFiniteValue() {
-        assertNull(parseChartSpec("""{"type": "line", "labels": ["a"], "values": [1e400]}"""))
+        assertNull(parseChartSpec("""{"type": "line", "labels": ["a"], "series": [{"values": [1e400]}]}"""))
     }
 
     @Test

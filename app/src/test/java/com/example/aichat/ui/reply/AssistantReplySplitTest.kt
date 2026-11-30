@@ -76,8 +76,8 @@ class AssistantReplySplitTest {
 
     @Test
     fun aValidChartBlockIsItsOwnBlockAndIsNotJoinedToTheText() {
-        val chart = ChartSpec(ChartType.COLUMN, null, listOf("Jan", "Feb"), listOf(4f, 7f))
-        val fence = "```chart\n{\"type\": \"column\", \"labels\": [\"Jan\", \"Feb\"], \"values\": [4, 7]}\n```"
+        val chart = ChartSpec(ChartType.COLUMN, null, listOf("Jan", "Feb"), listOf(ChartSeries(values = listOf(4f, 7f))))
+        val fence = "```chart\n{\"type\": \"column\", \"labels\": [\"Jan\", \"Feb\"], \"series\": [{\"values\": [4, 7]}]}\n```"
         val blocks = splitReply("Sales:\n$fence\nDone.")
         assertEquals(
             listOf(
@@ -91,7 +91,7 @@ class AssistantReplySplitTest {
 
     @Test
     fun anInvalidChartBlockStaysACodeBlock() {
-        val fence = "```chart\n{\"type\": \"pie\", \"labels\": [], \"values\": []}\n```"
+        val fence = "```chart\n{\"type\": \"pie\", \"labels\": [], \"series\": []}\n```"
         assertEquals(listOf(ReplyBlock(fence, hasMath = false)), splitReply(fence))
     }
 
