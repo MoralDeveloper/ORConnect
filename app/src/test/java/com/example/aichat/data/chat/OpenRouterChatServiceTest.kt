@@ -121,7 +121,7 @@ class OpenRouterChatServiceTest {
         assertTrue("forbids paren and bracket math", prompt.contains("Do not use (...) or [...] delimiters"))
         assertTrue("describes the chart block", prompt.contains("fenced block whose info string is chart"))
         assertTrue("describes the pie chart type", prompt.contains("\"pie\""))
-        assertTrue("limits a pie chart to four slices", prompt.contains("at most 4 labels"))
+        assertTrue("limits a pie chart to six slices", prompt.contains("at most 6 labels"))
     }
 
     @Test

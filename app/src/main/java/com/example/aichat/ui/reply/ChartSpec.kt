@@ -7,8 +7,8 @@ import kotlinx.serialization.json.Json
 /** The most series one column or line chart can show. Each series takes one of the theme's primary, secondary and tertiary colors. */
 internal const val MaxChartSeries = 3
 
-/** The most slices one pie chart can show. Each slice takes one of the four colors of [PieSliceColors]. */
-internal const val MaxPieSlices = 4
+/** The most slices one pie chart can show. Each slice takes one of the colors of the pie chart's palette. */
+internal const val MaxPieSlices = 6
 
 /**
  * A chart described by the model in a fenced block whose info string is `chart`, as JSON such as

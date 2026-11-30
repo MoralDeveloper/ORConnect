@@ -54,6 +54,18 @@ class ChartSpecTest {
     }
 
     @Test
+    fun parsesAPieChartWithTheMostSlicesItsPaletteHas() {
+        val labels = (1..MaxPieSlices).map { "s$it" }
+        assertEquals(
+            ChartSpec(ChartType.PIE, null, labels, listOf(ChartSeries(values = labels.map { 1f }))),
+            parseChartSpec(
+                """{"type": "pie", "labels": ${labels.joinToString(",", "[", "]") { "\"$it\"" }}, """ +
+                    """"series": [{"values": [${labels.joinToString(",") { "1" }}]}]}""",
+            ),
+        )
+    }
+
+    @Test
     fun keepsAZeroSliceWhileTheTotalIsPositive() {
         assertEquals(
             ChartSpec(ChartType.PIE, null, listOf("a", "b"), listOf(ChartSeries(values = listOf(0f, 3f)))),

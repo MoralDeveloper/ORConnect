@@ -1,6 +1,7 @@
 package com.example.aichat.ui.reply
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
@@ -10,13 +11,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.aichat.R
+import com.patrykandpatrick.vico.compose.common.Fill
 import com.patrykandpatrick.vico.compose.common.ProvideVicoTheme
 import com.patrykandpatrick.vico.compose.m3.common.rememberM3VicoTheme
+import com.patrykandpatrick.vico.compose.pie.PieChart
 import com.patrykandpatrick.vico.compose.pie.PieChartHost
 import com.patrykandpatrick.vico.compose.pie.data.PieChartModelProducer
 import com.patrykandpatrick.vico.compose.pie.data.pieModel
@@ -49,7 +53,14 @@ internal suspend fun PieChartModelProducer.setPie(spec: ChartSpec) {
 internal fun DrawPieChart(spec: ChartSpec, modelProducer: PieChartModelProducer, modifier: Modifier = Modifier) {
     val colors = pieSliceColors()
     ProvideVicoTheme(theme = rememberM3VicoTheme(pieChartColors = colors)) {
-        val chart = rememberPieChart()
+        // Each slice is outlined in its own color, which covers the anti-aliased seam where two slices meet.
+        val chart = rememberPieChart(
+            sliceProvider = PieChart.SliceProvider.series(
+                colors.map { color ->
+                    PieChart.Slice(fill = Fill(color), strokeFill = Fill(color), strokeThickness = 1.dp)
+                },
+            ),
+        )
         val description = stringResource(R.string.chart_description)
         val values = spec.series.single().values
         val total = values.sum()
@@ -63,6 +74,7 @@ internal fun DrawPieChart(spec: ChartSpec, modelProducer: PieChartModelProducer,
                     .height(240.dp)
                     .semantics { contentDescription = description },
             )
+            Spacer(Modifier.height(16.dp))
             ChartLegend(
                 spec.labels.mapIndexed { index, label ->
                     val share = (values[index] * 100f / total).roundToInt()
@@ -73,6 +85,18 @@ internal fun DrawPieChart(spec: ChartSpec, modelProducer: PieChartModelProducer,
     }
 }
 
-/** One color per slice, in the order of the labels. There are exactly [MaxPieSlices] of them. */
+/**
+ * One color per slice, in the order of the labels. The first four are the accent colors of the theme; the last two are
+ * blends of them, so the palette has exactly [MaxPieSlices] colors and no slice repeats a color.
+ */
 @Composable
-private fun pieSliceColors(): List<Color> = MaterialTheme.colorScheme.run { listOf(primary, secondary, tertiary, error) }
+private fun pieSliceColors(): List<Color> = MaterialTheme.colorScheme.run {
+    listOf(
+        primary,
+        secondary,
+        tertiary,
+        error,
+        lerp(primary, tertiary, 0.5f),
+        lerp(secondary, error, 0.5f),
+    )
+}

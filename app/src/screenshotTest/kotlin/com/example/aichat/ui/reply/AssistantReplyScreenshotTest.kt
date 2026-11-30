@@ -135,6 +135,13 @@ fun AssistantReplyPieChartFourSlices() {
     AIChatTheme { PiePreview(FourSlicePie) }
 }
 
+@PreviewTest
+@Preview(showBackground = true, widthDp = 360, heightDp = 500)
+@Composable
+fun AssistantReplyPieChartSixSlices() {
+    AIChatTheme { PiePreview(SixSlicePie) }
+}
+
 @Composable
 private fun ChartPreview(spec: ChartSpec) {
     Surface(color = MaterialTheme.colorScheme.background) {
@@ -161,6 +168,13 @@ private val FourSlicePie = ChartSpec(
     title = "Monthly budget",
     labels = listOf("Rent", "Food", "Transport", "Savings"),
     series = listOf(ChartSeries(values = listOf(1200f, 450f, 150f, 300f))),
+)
+
+private val SixSlicePie = ChartSpec(
+    type = ChartType.PIE,
+    title = "Monthly budget by category",
+    labels = listOf("Rent", "Food", "Transport", "Savings", "Utilities", "Leisure"),
+    series = listOf(ChartSeries(values = listOf(1200f, 450f, 150f, 300f, 200f, 250f))),
 )
 
 @Composable
