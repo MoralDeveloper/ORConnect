@@ -284,27 +284,4 @@ class ChartSpecTest {
         )
         model.getXDeltaGcd()
     }
-
-    @Test
-    fun parsesTheWidthAndHeightTheModelChose() {
-        assertEquals(
-            ChartSpec(ChartType.COLUMN, null, listOf("a"), listOf(ChartSeries(values = listOf(1f))), width = 280.0, height = 200.0),
-            parseChartSpec("""{"type": "column", "width": 280, "height": 200, "labels": ["a"], "series": [{"values": [1]}]}"""),
-        )
-    }
-
-    @Test
-    fun keepsAWidthAndHeightWithinTheRangeTheChartCanBeDrawnAt() {
-        val spec = parseChartSpec("""{"type": "line", "width": 50, "height": 2000, "labels": ["a"], "series": [{"values": [1]}]}""")
-        assertEquals(MinChartDp, spec?.width)
-        assertEquals(MaxChartDp, spec?.height)
-    }
-
-    @Test
-    fun dropsAWidthOrHeightThatIsNotPositiveAndKeepsTheChart() {
-        val spec = parseChartSpec("""{"type": "pie", "width": 0, "height": -5, "labels": ["a", "b"], "series": [{"values": [1, 2]}]}""")
-        assertNotNull(spec)
-        assertNull(spec?.width)
-        assertNull(spec?.height)
-    }
 }

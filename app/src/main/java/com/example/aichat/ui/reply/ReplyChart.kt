@@ -109,14 +109,12 @@ internal fun DrawChart(spec: ChartSpec, modelProducer: CartesianChartModelProduc
         Column(modifier = modifier.fillMaxWidth()) {
             spec.title?.let { Text(text = it, style = MaterialTheme.typography.titleSmall) }
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val chartWidth = spec.widthWithin(maxWidth)
-                val chartHeight = spec.height?.dp ?: if (numericX) equalScaleHeight(spec, chartWidth) else DefaultChartHeight
                 CartesianChartHost(
                     chart = chart,
                     modelProducer = modelProducer,
                     modifier = Modifier
-                        .width(chartWidth)
-                        .height(chartHeight)
+                        .fillMaxWidth()
+                        .height(if (numericX) equalScaleHeight(spec, maxWidth) else 240.dp)
                         .semantics { contentDescription = description },
                     zoomState = zoomState,
                 )
@@ -155,12 +153,6 @@ private val XAxisLabelHeight = 28.dp
 private val MinNumericChartHeight = 200.dp
 private val MaxNumericChartHeight = 420.dp
 
-/** The height of a chart whose height the model did not choose. */
-internal val DefaultChartHeight = 240.dp
-
-/** The width of this chart in a reply [available] wide: the width the model chose, at most [available], or all of it. */
-internal fun ChartSpec.widthWithin(available: Dp): Dp = width?.dp?.coerceAtMost(available) ?: available
-
 /**
  * The height of a numeric x-axis chart that is [width] wide, with one unit of y the same length as one unit of x, so a
  * circle is round. It is kept within [MinNumericChartHeight] and [MaxNumericChartHeight], so a very tall or flat
@@ -171,7 +163,7 @@ private fun equalScaleHeight(spec: ChartSpec, width: Dp): Dp {
     val ys = spec.series.flatMap { it.values }.map { it.toDouble() }
     val xSpan = (xs.maxOrNull() ?: 0.0) - (xs.minOrNull() ?: 0.0)
     val ySpan = (ys.maxOrNull() ?: 0.0) - (ys.minOrNull() ?: 0.0)
-    if (xSpan <= 0.0 || ySpan <= 0.0) return DefaultChartHeight
+    if (xSpan <= 0.0 || ySpan <= 0.0) return 240.dp
     val plotWidth = width - YAxisLabelWidth
     return (plotWidth * (ySpan / xSpan).toFloat() + XAxisLabelHeight).coerceIn(MinNumericChartHeight, MaxNumericChartHeight)
 }

@@ -21,10 +21,6 @@ internal const val MaxValuesPerX = 3
  */
 internal const val MaxNumericX = 1_000.0
 
-/** The smallest and largest width or height, in dp, that the model can ask for. A width is also kept within the reply. */
-internal const val MinChartDp = 120.0
-internal const val MaxChartDp = 600.0
-
 /**
  * A chart described by the model in a fenced block whose info string is `chart`, as JSON such as
  * `{"type": "column", "title": "Sales", "labels": ["Jan", "Feb"], "series": [{"name": "2025", "values": [4, 7]}]}`.
@@ -34,9 +30,6 @@ internal const val MaxChartDp = 600.0
  *
  * A line chart can have a numeric x-axis instead: then [labels] is empty and every series has [ChartSeries.x], one
  * number for each value. An x may repeat, with up to [MaxValuesPerX] values, for a curve that doubles back.
- *
- * [width] and [height] are optional sizes in dp, chosen by the model. Each is kept within [MinChartDp] and [MaxChartDp],
- * and a missing or non-positive size leaves the default.
  */
 @Serializable
 internal data class ChartSpec(
@@ -44,8 +37,6 @@ internal data class ChartSpec(
     val title: String? = null,
     val labels: List<String> = emptyList(),
     val series: List<ChartSeries>,
-    val width: Double? = null,
-    val height: Double? = null,
 ) {
     /** True when the x-axis is numeric, given by the [ChartSeries.x] values, rather than by [labels]. */
     fun usesNumericX(): Boolean = series.any { it.x != null }
@@ -120,21 +111,11 @@ private val ChartJson = Json { ignoreUnknownKeys = true }
  * labels, the labels and the values of each series must match in count. A line chart on a numeric x-axis has no labels,
  * every series has an x for each value, and no x repeats more than [MaxValuesPerX] times. A pie chart needs exactly one
  * series of non-negative values with a positive total, and at most [MaxPieSlices] labels. The block is then shown as code.
- * A width or height that is not a positive number is dropped, and one outside the range is moved to its nearest end.
  */
 internal fun parseChartSpec(json: String): ChartSpec? {
     val spec = runCatching { ChartJson.decodeFromString<ChartSpec>(json) }.getOrNull() ?: return null
-    return spec.takeIf { it.isValid() }?.withXRoundedToFourDecimals()?.withSizeWithinRange()
+    return spec.takeIf { it.isValid() }?.withXRoundedToFourDecimals()
 }
-
-/** Keeps a chosen width and height within [MinChartDp] and [MaxChartDp], and drops one that is not a positive number. */
-private fun ChartSpec.withSizeWithinRange(): ChartSpec = copy(
-    width = width?.let(::sizeWithinRange),
-    height = height?.let(::sizeWithinRange),
-)
-
-private fun sizeWithinRange(dp: Double): Double? =
-    if (dp.isFinite() && dp > 0.0) dp.coerceIn(MinChartDp, MaxChartDp) else null
 
 /**
  * Vico refuses x values that need more than four decimal places to be told apart, and throws while drawing. The x values
