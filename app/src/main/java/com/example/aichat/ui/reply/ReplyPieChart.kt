@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,8 +65,11 @@ internal fun DrawPieChart(spec: ChartSpec, modelProducer: PieChartModelProducer,
         val description = stringResource(R.string.chart_description)
         val values = spec.series.single().values
         val total = values.sum()
-        Column(modifier = modifier.fillMaxWidth()) {
-            spec.title?.let { Text(text = it, style = MaterialTheme.typography.titleSmall) }
+        Column(modifier = modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+            spec.title?.let {
+                Text(text = it, style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(16.dp))
+            }
             PieChartHost(
                 chart = chart,
                 modelProducer = modelProducer,
