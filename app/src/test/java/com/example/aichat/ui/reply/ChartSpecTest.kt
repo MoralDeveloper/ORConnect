@@ -46,8 +46,51 @@ class ChartSpecTest {
     }
 
     @Test
+    fun parsesAPieChartWithItsSlices() {
+        assertEquals(
+            ChartSpec(ChartType.PIE, "Time", listOf("Work", "Sleep"), listOf(ChartSeries(values = listOf(9f, 7f)))),
+            parseChartSpec("""{"type": "pie", "title": "Time", "labels": ["Work", "Sleep"], "series": [{"values": [9, 7]}]}"""),
+        )
+    }
+
+    @Test
+    fun keepsAZeroSliceWhileTheTotalIsPositive() {
+        assertEquals(
+            ChartSpec(ChartType.PIE, null, listOf("a", "b"), listOf(ChartSeries(values = listOf(0f, 3f)))),
+            parseChartSpec("""{"type": "pie", "labels": ["a", "b"], "series": [{"values": [0, 3]}]}"""),
+        )
+    }
+
+    @Test
+    fun rejectsAPieChartWithSeveralSeries() {
+        assertNull(
+            parseChartSpec(
+                """{"type": "pie", "labels": ["a"], "series": [{"values": [1]}, {"values": [2]}]}""",
+            ),
+        )
+    }
+
+    @Test
+    fun rejectsAPieChartWithANegativePart() {
+        assertNull(parseChartSpec("""{"type": "pie", "labels": ["a", "b"], "series": [{"values": [5, -1]}]}"""))
+    }
+
+    @Test
+    fun rejectsAPieChartWhosePartsAddUpToZeroOrOverflow() {
+        assertNull(parseChartSpec("""{"type": "pie", "labels": ["a", "b"], "series": [{"values": [0, 0]}]}"""))
+        assertNull(parseChartSpec("""{"type": "pie", "labels": ["a", "b"], "series": [{"values": [3e38, 3e38]}]}"""))
+    }
+
+    @Test
+    fun rejectsAPieChartWithMoreSlicesThanTheThemeHasColors() {
+        val labels = (1..MaxPieSlices + 1).joinToString(",") { "\"s$it\"" }
+        val values = (1..MaxPieSlices + 1).joinToString(",") { "1" }
+        assertNull(parseChartSpec("""{"type": "pie", "labels": [$labels], "series": [{"values": [$values]}]}"""))
+    }
+
+    @Test
     fun rejectsAnUnknownChartType() {
-        assertNull(parseChartSpec("""{"type": "pie", "labels": ["a"], "series": [{"values": [1]}]}"""))
+        assertNull(parseChartSpec("""{"type": "bar", "labels": ["a"], "series": [{"values": [1]}]}"""))
     }
 
     @Test

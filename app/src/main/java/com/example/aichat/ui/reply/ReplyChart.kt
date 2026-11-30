@@ -41,14 +41,19 @@ import com.patrykandpatrick.vico.compose.common.ProvideVicoTheme
 import com.patrykandpatrick.vico.compose.m3.common.rememberM3VicoTheme
 
 /**
- * Draws a `chart` block of a reply. The x-axis shows [ChartSpec.labels]. Each series is drawn as its own set of columns
- * or as its own line, in a color of the Material 3 theme, and a legend names the series when there are several.
+ * Draws a `chart` block of a reply. A column or line chart shows [ChartSpec.labels] on its x-axis, and each series is
+ * drawn as its own set of columns or as its own line, in a color of the Material 3 theme. A legend names the series
+ * when there are several. A pie chart is drawn by [ReplyPieChart].
  */
 @Composable
 internal fun ReplyChart(spec: ChartSpec, modifier: Modifier = Modifier) {
-    val modelProducer = remember { CartesianChartModelProducer() }
-    LaunchedEffect(spec) { modelProducer.setChart(spec) }
-    DrawChart(spec, modelProducer, modifier)
+    if (spec.type == ChartType.PIE) {
+        ReplyPieChart(spec, modifier)
+    } else {
+        val modelProducer = remember { CartesianChartModelProducer() }
+        LaunchedEffect(spec) { modelProducer.setChart(spec) }
+        DrawChart(spec, modelProducer, modifier)
+    }
 }
 
 /**
@@ -60,6 +65,7 @@ internal suspend fun CartesianChartModelProducer.setChart(spec: ChartSpec) {
         when (spec.type) {
             ChartType.COLUMN -> columnModel { spec.series.forEach { series(it.values) } }
             ChartType.LINE -> lineModel { spec.series.forEach { series(it.values) } }
+            ChartType.PIE -> error("Pie charts are filled by setPie")
         }
     }
 }
@@ -77,6 +83,7 @@ internal fun DrawChart(spec: ChartSpec, modelProducer: CartesianChartModelProduc
         val layer = when (spec.type) {
             ChartType.COLUMN -> rememberColumnCartesianLayer()
             ChartType.LINE -> rememberLineCartesianLayer(lineProvider = rememberSmoothLines(colors))
+            ChartType.PIE -> error("Pie charts are drawn by DrawPieChart")
         }
         val chart = rememberCartesianChart(
             layer,
@@ -95,7 +102,7 @@ internal fun DrawChart(spec: ChartSpec, modelProducer: CartesianChartModelProduc
                     .semantics { contentDescription = description },
             )
             if (spec.series.size > 1) {
-                SeriesLegend(spec.series, colors)
+                ChartLegend(spec.series.mapIndexed { index, series -> colors[index] to series.name.orEmpty() })
             }
         }
     }
@@ -121,16 +128,16 @@ private fun rememberSmoothLines(colors: List<Color>): LineCartesianLayer.LinePro
     )
 }
 
-/** Names each series with the color it is drawn in. */
+/** Names the series or slices of a chart, each entry with the [Color] it is drawn in. */
 @Composable
-private fun SeriesLegend(series: List<ChartSeries>, colors: List<Color>) {
+internal fun ChartLegend(entries: List<Pair<Color, String>>) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        series.forEachIndexed { index, item ->
+        entries.forEach { (color, text) ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(12.dp).background(colors[index], CircleShape))
+                Box(Modifier.size(12.dp).background(color, CircleShape))
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = item.name.orEmpty(),
+                    text = text,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

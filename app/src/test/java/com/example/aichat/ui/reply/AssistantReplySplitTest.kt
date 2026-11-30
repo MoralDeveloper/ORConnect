@@ -90,6 +90,20 @@ class AssistantReplySplitTest {
     }
 
     @Test
+    fun aValidPieChartBlockIsItsOwnBlockAndIsNotJoinedToTheText() {
+        val chart = ChartSpec(ChartType.PIE, null, listOf("Cats", "Dogs"), listOf(ChartSeries(values = listOf(2f, 3f))))
+        val fence = "```chart\n{\"type\": \"pie\", \"labels\": [\"Cats\", \"Dogs\"], \"series\": [{\"values\": [2, 3]}]}\n```"
+        assertEquals(
+            listOf(
+                ReplyBlock("Pets:", hasMath = false),
+                ReplyBlock(fence, hasMath = false, chart = chart),
+                ReplyBlock("Done.", hasMath = false),
+            ),
+            groupReply(splitReply("Pets:\n$fence\nDone.")),
+        )
+    }
+
+    @Test
     fun anInvalidChartBlockStaysACodeBlock() {
         val fence = "```chart\n{\"type\": \"pie\", \"labels\": [], \"series\": []}\n```"
         assertEquals(listOf(ReplyBlock(fence, hasMath = false)), splitReply(fence))

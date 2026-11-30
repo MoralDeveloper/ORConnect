@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import com.example.aichat.ui.theme.AIChatTheme
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModelProducer
+import com.patrykandpatrick.vico.compose.pie.data.PieChartModelProducer
 import kotlinx.coroutines.runBlocking
 
 private const val MarkdownAndCode = "# Result\n\nUse **bold**, *italic* and `inline code`.\n\n" +
@@ -120,6 +121,20 @@ fun AssistantReplyTwoLineChart() {
     AIChatTheme { ChartPreview(TwoLines) }
 }
 
+@PreviewTest
+@Preview(showBackground = true, widthDp = 360, heightDp = 400)
+@Composable
+fun AssistantReplyPieChart() {
+    AIChatTheme { PiePreview(ThreeSlicePie) }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 360, heightDp = 440)
+@Composable
+fun AssistantReplyPieChartFourSlices() {
+    AIChatTheme { PiePreview(FourSlicePie) }
+}
+
 @Composable
 private fun ChartPreview(spec: ChartSpec) {
     Surface(color = MaterialTheme.colorScheme.background) {
@@ -133,6 +148,34 @@ private fun ChartPreview(spec: ChartSpec) {
 
 private fun filledModel(spec: ChartSpec): CartesianChartModelProducer =
     CartesianChartModelProducer().also { producer -> runBlocking { producer.setChart(spec) } }
+
+private val ThreeSlicePie = ChartSpec(
+    type = ChartType.PIE,
+    title = "Time per day",
+    labels = listOf("Work", "Sleep", "Free time"),
+    series = listOf(ChartSeries(values = listOf(9f, 8f, 7f))),
+)
+
+private val FourSlicePie = ChartSpec(
+    type = ChartType.PIE,
+    title = "Monthly budget",
+    labels = listOf("Rent", "Food", "Transport", "Savings"),
+    series = listOf(ChartSeries(values = listOf(1200f, 450f, 150f, 300f))),
+)
+
+@Composable
+private fun PiePreview(spec: ChartSpec) {
+    Surface(color = MaterialTheme.colorScheme.background) {
+        DrawPieChart(
+            spec = spec,
+            modelProducer = remember(spec) { filledPieModel(spec) },
+            modifier = Modifier.padding(16.dp),
+        )
+    }
+}
+
+private fun filledPieModel(spec: ChartSpec): PieChartModelProducer =
+    PieChartModelProducer().also { producer -> runBlocking { producer.setPie(spec) } }
 
 private const val QuadraticCalculation = "Solve \$x^2 - 5x + 6 = 0\$ with the quadratic formula:\n\n" +
     "\$\$x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}\$\$\n\n" +
