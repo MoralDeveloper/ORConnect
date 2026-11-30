@@ -215,7 +215,15 @@ private fun Conversation(
                 )
             }
         }
-        items(messages.asReversed()) { message -> MessageBubble(message) }
+        // Keyed by position from the oldest message, which a new message never changes. Keying by the reversed
+        // position would move every bubble to another item when a message is added, so each reply would be rebuilt
+        // and its charts would animate again.
+        items(
+            count = messages.size,
+            key = { position -> messages.size - 1 - position },
+        ) { position ->
+            MessageBubble(messages[messages.size - 1 - position])
+        }
     }
 }
 
