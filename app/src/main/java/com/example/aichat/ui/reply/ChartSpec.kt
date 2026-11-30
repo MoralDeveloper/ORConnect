@@ -30,6 +30,9 @@ internal const val MaxNumericX = 1_000.0
  *
  * A line chart can have a numeric x-axis instead: then [labels] is empty and every series has [ChartSeries.x], one
  * number for each value. An x may repeat, with up to [MaxValuesPerX] values, for a curve that doubles back.
+ *
+ * [width] and [height] are optional fractions, from 0 to 1, of the screen's width and height. The width is also kept
+ * within the reply. A missing or non-positive fraction leaves the default size.
  */
 @Serializable
 internal data class ChartSpec(
@@ -37,6 +40,8 @@ internal data class ChartSpec(
     val title: String? = null,
     val labels: List<String> = emptyList(),
     val series: List<ChartSeries>,
+    val width: Double? = null,
+    val height: Double? = null,
 ) {
     /** True when the x-axis is numeric, given by the [ChartSeries.x] values, rather than by [labels]. */
     fun usesNumericX(): Boolean = series.any { it.x != null }
@@ -111,11 +116,21 @@ private val ChartJson = Json { ignoreUnknownKeys = true }
  * labels, the labels and the values of each series must match in count. A line chart on a numeric x-axis has no labels,
  * every series has an x for each value, and no x repeats more than [MaxValuesPerX] times. A pie chart needs exactly one
  * series of non-negative values with a positive total, and at most [MaxPieSlices] labels. The block is then shown as code.
+ * A width or height that is not a positive number is dropped, and one above 1 is moved down to 1.
  */
 internal fun parseChartSpec(json: String): ChartSpec? {
     val spec = runCatching { ChartJson.decodeFromString<ChartSpec>(json) }.getOrNull() ?: return null
-    return spec.takeIf { it.isValid() }?.withXRoundedToFourDecimals()
+    return spec.takeIf { it.isValid() }?.withXRoundedToFourDecimals()?.withSizeFractionsWithinRange()
 }
+
+/** Keeps a chosen width and height at most 1, and drops one that is not a positive number. */
+private fun ChartSpec.withSizeFractionsWithinRange(): ChartSpec = copy(
+    width = width?.let(::fractionWithinRange),
+    height = height?.let(::fractionWithinRange),
+)
+
+private fun fractionWithinRange(fraction: Double): Double? =
+    if (fraction.isFinite() && fraction > 0.0) fraction.coerceAtMost(1.0) else null
 
 /**
  * Vico refuses x values that need more than four decimal places to be told apart, and throws while drawing. The x values

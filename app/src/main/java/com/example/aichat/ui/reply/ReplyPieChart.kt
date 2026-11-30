@@ -1,10 +1,12 @@
 package com.example.aichat.ui.reply
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -13,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -65,19 +68,23 @@ internal fun DrawPieChart(spec: ChartSpec, modelProducer: PieChartModelProducer,
         val description = stringResource(R.string.chart_description)
         val values = spec.series.single().values
         val total = values.sum()
+        val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+        val screenHeight = LocalConfiguration.current.screenHeightDp.dp
         Column(modifier = modifier.fillMaxWidth().padding(bottom = 16.dp)) {
             spec.title?.let {
                 Text(text = it, style = MaterialTheme.typography.titleSmall)
                 Spacer(Modifier.height(16.dp))
             }
-            PieChartHost(
-                chart = chart,
-                modelProducer = modelProducer,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(240.dp)
-                    .semantics { contentDescription = description },
-            )
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                PieChartHost(
+                    chart = chart,
+                    modelProducer = modelProducer,
+                    modifier = Modifier
+                        .width(spec.widthWithin(maxWidth, screenWidth))
+                        .height(spec.heightWithin(screenHeight, default = DefaultChartHeight))
+                        .semantics { contentDescription = description },
+                )
+            }
             Spacer(Modifier.height(16.dp))
             ChartLegend(
                 spec.labels.mapIndexed { index, label ->

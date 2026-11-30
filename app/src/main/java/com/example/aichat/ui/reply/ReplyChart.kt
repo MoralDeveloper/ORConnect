@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -84,6 +85,8 @@ internal fun DrawChart(spec: ChartSpec, modelProducer: CartesianChartModelProduc
     val xFormatter = remember(spec) { CartesianValueFormatter { _, x, _ -> spec.xLabel(x) } }
     val numericX = spec.usesNumericX()
     val colors = seriesColors()
+    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
     ProvideVicoTheme(
         theme = rememberM3VicoTheme(columnCartesianLayerColors = colors, lineCartesianLayerColors = colors),
     ) {
@@ -109,12 +112,14 @@ internal fun DrawChart(spec: ChartSpec, modelProducer: CartesianChartModelProduc
         Column(modifier = modifier.fillMaxWidth()) {
             spec.title?.let { Text(text = it, style = MaterialTheme.typography.titleSmall) }
             BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val chartWidth = spec.widthWithin(maxWidth, screenWidth)
+                val chartHeight = spec.heightWithin(screenHeight, default = if (numericX) equalScaleHeight(spec, chartWidth) else DefaultChartHeight)
                 CartesianChartHost(
                     chart = chart,
                     modelProducer = modelProducer,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(if (numericX) equalScaleHeight(spec, maxWidth) else 240.dp)
+                        .width(chartWidth)
+                        .height(chartHeight)
                         .semantics { contentDescription = description },
                     zoomState = zoomState,
                 )
@@ -153,6 +158,20 @@ private val XAxisLabelHeight = 28.dp
 private val MinNumericChartHeight = 200.dp
 private val MaxNumericChartHeight = 420.dp
 
+/** The height of a chart whose height the model did not choose. */
+internal val DefaultChartHeight = 240.dp
+
+/**
+ * The width of this chart in a reply [available] wide: the fraction of [screenWidth] that the model chose, at most
+ * [available], or all of [available] when the model chose no width.
+ */
+internal fun ChartSpec.widthWithin(available: Dp, screenWidth: Dp): Dp =
+    width?.let { screenWidth * it.toFloat() }?.coerceAtMost(available) ?: available
+
+/** The height of this chart: the fraction of [screenHeight] that the model chose, or [default] when it chose none. */
+internal fun ChartSpec.heightWithin(screenHeight: Dp, default: Dp): Dp =
+    height?.let { screenHeight * it.toFloat() } ?: default
+
 /**
  * The height of a numeric x-axis chart that is [width] wide, with one unit of y the same length as one unit of x, so a
  * circle is round. It is kept within [MinNumericChartHeight] and [MaxNumericChartHeight], so a very tall or flat
@@ -163,7 +182,7 @@ private fun equalScaleHeight(spec: ChartSpec, width: Dp): Dp {
     val ys = spec.series.flatMap { it.values }.map { it.toDouble() }
     val xSpan = (xs.maxOrNull() ?: 0.0) - (xs.minOrNull() ?: 0.0)
     val ySpan = (ys.maxOrNull() ?: 0.0) - (ys.minOrNull() ?: 0.0)
-    if (xSpan <= 0.0 || ySpan <= 0.0) return 240.dp
+    if (xSpan <= 0.0 || ySpan <= 0.0) return DefaultChartHeight
     val plotWidth = width - YAxisLabelWidth
     return (plotWidth * (ySpan / xSpan).toFloat() + XAxisLabelHeight).coerceIn(MinNumericChartHeight, MaxNumericChartHeight)
 }

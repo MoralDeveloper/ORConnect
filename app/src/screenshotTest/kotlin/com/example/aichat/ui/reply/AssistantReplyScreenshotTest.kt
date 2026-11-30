@@ -122,6 +122,16 @@ fun AssistantReplyTwoLineChart() {
     AIChatTheme { ChartPreview(TwoLines) }
 }
 
+// A chart the model sized: a fraction of the screen, narrower than the reply and taller than its default height.
+private val SizedColumnChart = ColumnChart.copy(width = 0.6, height = 0.5)
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 360, heightDp = 380)
+@Composable
+fun AssistantReplySizedColumnChart() {
+    AIChatTheme { ChartPreview(SizedColumnChart) }
+}
+
 // Both halves of the circle are values at the same x, so the chart draws the upper and the lower curve of one series.
 private val CircleOutline = ChartSpec(
     type = ChartType.LINE,
@@ -199,6 +209,16 @@ private val SixSlicePie = ChartSpec(
     labels = listOf("Rent", "Food", "Transport", "Savings", "Utilities", "Leisure"),
     series = listOf(ChartSeries(values = listOf(1200f, 450f, 150f, 300f, 200f, 250f))),
 )
+
+// A pie chart the model sized: a fraction of the screen, narrower and shorter than its default.
+private val SizedPie = ThreeSlicePie.copy(width = 0.5, height = 0.4)
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 360, heightDp = 420)
+@Composable
+fun AssistantReplySizedPieChart() {
+    AIChatTheme { PiePreview(SizedPie) }
+}
 
 @Composable
 private fun PiePreview(spec: ChartSpec) {

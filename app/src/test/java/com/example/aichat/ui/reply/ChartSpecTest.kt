@@ -284,4 +284,27 @@ class ChartSpecTest {
         )
         model.getXDeltaGcd()
     }
+
+    @Test
+    fun parsesTheWidthAndHeightFractionsTheModelChose() {
+        assertEquals(
+            ChartSpec(ChartType.COLUMN, null, listOf("a"), listOf(ChartSeries(values = listOf(1f))), width = 0.6, height = 0.4),
+            parseChartSpec("""{"type": "column", "width": 0.6, "height": 0.4, "labels": ["a"], "series": [{"values": [1]}]}"""),
+        )
+    }
+
+    @Test
+    fun keepsAWidthAndHeightFractionAtMostTheWholeScreen() {
+        val spec = parseChartSpec("""{"type": "line", "width": 1.5, "height": 2, "labels": ["a"], "series": [{"values": [1]}]}""")
+        assertEquals(1.0, spec?.width)
+        assertEquals(1.0, spec?.height)
+    }
+
+    @Test
+    fun dropsAWidthOrHeightFractionThatIsNotPositiveAndKeepsTheChart() {
+        val spec = parseChartSpec("""{"type": "pie", "width": 0, "height": -0.5, "labels": ["a", "b"], "series": [{"values": [1, 2]}]}""")
+        assertNotNull(spec)
+        assertNull(spec?.width)
+        assertNull(spec?.height)
+    }
 }
