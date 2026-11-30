@@ -1,10 +1,12 @@
 package com.example.aichat.ui.reply
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -70,14 +72,16 @@ internal fun DrawPieChart(spec: ChartSpec, modelProducer: PieChartModelProducer,
                 Text(text = it, style = MaterialTheme.typography.titleSmall)
                 Spacer(Modifier.height(16.dp))
             }
-            PieChartHost(
-                chart = chart,
-                modelProducer = modelProducer,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(240.dp)
-                    .semantics { contentDescription = description },
-            )
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                PieChartHost(
+                    chart = chart,
+                    modelProducer = modelProducer,
+                    modifier = Modifier
+                        .width(spec.widthWithin(maxWidth))
+                        .height(spec.height?.dp ?: DefaultChartHeight)
+                        .semantics { contentDescription = description },
+                )
+            }
             Spacer(Modifier.height(16.dp))
             ChartLegend(
                 spec.labels.mapIndexed { index, label ->
