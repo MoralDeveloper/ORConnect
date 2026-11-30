@@ -204,7 +204,7 @@ class ChartSpecTest {
     }
 
     @Test
-    fun splitsRepeatedXValuesIntoCurvesBySize() {
+    fun splitsRepeatedXValuesIntoCurvesThatFollowTheNearestValue() {
         val spec = checkNotNull(parseChartSpec("""{"type": "line", "series": [{"x": [0, 1, 0, 1], "values": [5, 2, -5, -2]}]}"""))
         assertEquals(
             listOf(LineCurve(0, listOf(0.0, 1.0), listOf(-5f, -2f)), LineCurve(0, listOf(0.0, 1.0), listOf(5f, 2f))),
@@ -213,10 +213,25 @@ class ChartSpecTest {
     }
 
     @Test
-    fun aCurveSkipsAnXThatHasOnlyOneValue() {
+    fun aSingleValueAtAnXJoinsEveryOpenCurve() {
         val spec = checkNotNull(parseChartSpec("""{"type": "line", "series": [{"x": [0, 0, 1], "values": [5, -5, 2]}]}"""))
         assertEquals(
-            listOf(LineCurve(0, listOf(0.0, 1.0), listOf(-5f, 2f)), LineCurve(0, listOf(0.0), listOf(5f))),
+            listOf(LineCurve(0, listOf(0.0, 1.0), listOf(-5f, 2f)), LineCurve(0, listOf(0.0, 1.0), listOf(5f, 2f))),
+            spec.lineCurves(),
+        )
+    }
+
+    @Test
+    fun aCircleWrittenAsItsHalvesClosesWhereOneValueIsAlone() {
+        // x = -1 and x = 1 each have one value, y = 0, so both halves start and end at the same points.
+        val spec = checkNotNull(
+            parseChartSpec("""{"type": "line", "series": [{"x": [-1, 0, 0, 1], "values": [0, -1, 1, 0]}]}"""),
+        )
+        assertEquals(
+            listOf(
+                LineCurve(0, listOf(-1.0, 0.0, 1.0), listOf(0f, -1f, 0f)),
+                LineCurve(0, listOf(-1.0, 0.0, 1.0), listOf(0f, 1f, 0f)),
+            ),
             spec.lineCurves(),
         )
     }

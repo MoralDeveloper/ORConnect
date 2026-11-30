@@ -138,7 +138,7 @@ private val CircleOutline = ChartSpec(
 )
 
 @PreviewTest
-@Preview(showBackground = true, widthDp = 360, heightDp = 300)
+@Preview(showBackground = true, widthDp = 360, heightDp = 420)
 @Composable
 fun AssistantReplyCircleChart() {
     AIChatTheme { ChartPreview(CircleOutline) }

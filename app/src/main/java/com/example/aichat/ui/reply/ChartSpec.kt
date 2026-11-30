@@ -58,9 +58,9 @@ internal enum class ChartType {
 
 /**
  * One curve of a line chart, through some of the points of one series. A series on a numeric x-axis can have several
- * values at the same x. They are split into curves by size: the lowest value at every x belongs to the first curve,
- * the second lowest to the second, and so on. Each curve then has at most one point at each x, so a circle written as
- * its two halves is drawn as its upper and lower curves.
+ * values at the same x. The curves follow the values from one x to the next: at each x, every value continues the open
+ * curve whose last value is nearest, and a value with no open curve left starts a new one from where the nearest curve
+ * was. A single value at an x joins every open curve, so a circle written as its two halves closes at its ends.
  */
 internal data class LineCurve(val seriesIndex: Int, val x: List<Double>, val y: List<Float>)
 
@@ -69,16 +69,37 @@ internal fun ChartSpec.lineCurves(): List<LineCurve> = series.flatMapIndexed { i
     item.curves(seriesIndex = index, labelCount = labels.size)
 }
 
+private typealias CurvePoint = Pair<Double, Float>
+
 private fun ChartSeries.curves(seriesIndex: Int, labelCount: Int): List<LineCurve> {
     val xs = x ?: List(labelCount) { it.toDouble() }
-    val valuesAtX = LinkedHashMap<Double, MutableList<Float>>()
+    val valuesAtX = sortedMapOf<Double, MutableList<Float>>()
     xs.zip(values).forEach { (xValue, yValue) -> valuesAtX.getOrPut(xValue) { mutableListOf() }.add(yValue) }
-    val curveCount = valuesAtX.values.maxOfOrNull { it.size } ?: 0
-    return (0 until curveCount).map { rank ->
-        val points = valuesAtX
-            .mapNotNull { (xValue, yValues) -> yValues.sorted().getOrNull(rank)?.let { xValue to it } }
-            .sortedBy { it.first }
-        LineCurve(seriesIndex, points.map { it.first }, points.map { it.second })
+    val curves = mutableListOf<MutableList<CurvePoint>>()
+    valuesAtX.forEach { (xValue, yValues) ->
+        val sorted = yValues.sorted()
+        when {
+            curves.isEmpty() -> sorted.forEach { curves.add(mutableListOf(xValue to it)) }
+            sorted.size == 1 -> curves.forEach { it.add(xValue to sorted.single()) }
+            else -> continueCurvesAt(curves, xValue, sorted)
+        }
+    }
+    return curves.map { points -> LineCurve(seriesIndex, points.map { it.first }, points.map { it.second }) }
+}
+
+/** Adds the ascending [values] at [xValue] to the [curves], each value to the open curve whose last value is nearest. */
+private fun continueCurvesAt(curves: MutableList<MutableList<CurvePoint>>, xValue: Double, values: List<Float>) {
+    val previous = curves.map { it.last() }
+    val open = curves.indices.toMutableList()
+    values.forEach { value ->
+        val nearest = open.minByOrNull { abs(previous[it].second - value) }
+        if (nearest != null) {
+            open.remove(nearest)
+            curves[nearest].add(xValue to value)
+        } else {
+            val source = previous.indices.minBy { abs(previous[it].second - value) }
+            curves.add(mutableListOf(previous[source], xValue to value))
+        }
     }
 }
 
