@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.aichat.R
 import com.patrykandpatrick.vico.compose.cartesian.CartesianChartHost
+import com.patrykandpatrick.vico.compose.cartesian.Zoom
 import com.patrykandpatrick.vico.compose.cartesian.axis.HorizontalAxis
 import com.patrykandpatrick.vico.compose.cartesian.axis.VerticalAxis
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModelProducer
@@ -36,14 +37,16 @@ import com.patrykandpatrick.vico.compose.cartesian.layer.LineCartesianLayer
 import com.patrykandpatrick.vico.compose.cartesian.layer.rememberColumnCartesianLayer
 import com.patrykandpatrick.vico.compose.cartesian.layer.rememberLineCartesianLayer
 import com.patrykandpatrick.vico.compose.cartesian.rememberCartesianChart
+import com.patrykandpatrick.vico.compose.cartesian.rememberVicoZoomState
 import com.patrykandpatrick.vico.compose.common.Fill
 import com.patrykandpatrick.vico.compose.common.ProvideVicoTheme
 import com.patrykandpatrick.vico.compose.m3.common.rememberM3VicoTheme
+import kotlin.math.round
 
 /**
- * Draws a `chart` block of a reply. A column or line chart shows [ChartSpec.labels] on its x-axis, and each series is
- * drawn as its own set of columns or as its own line, in a color of the Material 3 theme. A legend names the series
- * when there are several. A pie chart is drawn by [ReplyPieChart].
+ * Draws a `chart` block of a reply. A column or line chart shows [ChartSpec.labels] on its x-axis, or numbers when the
+ * chart has a numeric x-axis. Each series is drawn as its own set of columns or as its own lines, in a color of the
+ * Material 3 theme. A legend names the series when there are several. A pie chart is drawn by [ReplyPieChart].
  */
 @Composable
 internal fun ReplyChart(spec: ChartSpec, modifier: Modifier = Modifier) {
@@ -64,7 +67,7 @@ internal suspend fun CartesianChartModelProducer.setChart(spec: ChartSpec) {
     runTransaction {
         when (spec.type) {
             ChartType.COLUMN -> columnModel { spec.series.forEach { series(it.values) } }
-            ChartType.LINE -> lineModel { spec.series.forEach { series(it.values) } }
+            ChartType.LINE -> lineModel { spec.lineCurves().forEach { series(it.x, it.y) } }
             ChartType.PIE -> error("Pie charts are filled by setPie")
         }
     }
@@ -73,23 +76,28 @@ internal suspend fun CartesianChartModelProducer.setChart(spec: ChartSpec) {
 /** Draws [spec] from a [modelProducer] that already holds its values, as filled by [setChart]. */
 @Composable
 internal fun DrawChart(spec: ChartSpec, modelProducer: CartesianChartModelProducer, modifier: Modifier = Modifier) {
-    val labelFormatter = remember(spec.labels) {
-        CartesianValueFormatter { _, x, _ -> spec.labels.getOrElse(x.toInt()) { "" } }
-    }
+    val xFormatter = remember(spec) { CartesianValueFormatter { _, x, _ -> spec.xLabel(x) } }
+    val numericX = spec.usesNumericX()
     val colors = seriesColors()
     ProvideVicoTheme(
         theme = rememberM3VicoTheme(columnCartesianLayerColors = colors, lineCartesianLayerColors = colors),
     ) {
         val layer = when (spec.type) {
             ChartType.COLUMN -> rememberColumnCartesianLayer()
-            ChartType.LINE -> rememberLineCartesianLayer(lineProvider = rememberSmoothLines(colors))
+            ChartType.LINE -> rememberLineCartesianLayer(lineProvider = rememberSmoothLines(spec, colors))
             ChartType.PIE -> error("Pie charts are drawn by DrawPieChart")
         }
         val chart = rememberCartesianChart(
             layer,
             startAxis = VerticalAxis.rememberStart(),
-            bottomAxis = HorizontalAxis.rememberBottom(valueFormatter = labelFormatter),
+            bottomAxis = HorizontalAxis.rememberBottom(valueFormatter = xFormatter),
         )
+        // Vico opens a chart at a fixed zoom, which crops a numeric x-axis, so such a chart starts fitted to its content.
+        // Charts on labels keep Vico's default zoom.
+        val initialZoom = remember(numericX) {
+            if (numericX) Zoom.Content else Zoom.max(Zoom.fixed(), Zoom.Content)
+        }
+        val zoomState = rememberVicoZoomState(initialZoom = initialZoom)
         val description = stringResource(R.string.chart_description)
         Column(modifier = modifier.fillMaxWidth()) {
             spec.title?.let { Text(text = it, style = MaterialTheme.typography.titleSmall) }
@@ -100,6 +108,7 @@ internal fun DrawChart(spec: ChartSpec, modelProducer: CartesianChartModelProduc
                     .fillMaxWidth()
                     .height(240.dp)
                     .semantics { contentDescription = description },
+                zoomState = zoomState,
             )
             if (spec.series.size > 1) {
                 ChartLegend(spec.series.mapIndexed { index, series -> colors[index] to series.name.orEmpty() })
@@ -115,17 +124,28 @@ internal fun DrawChart(spec: ChartSpec, modelProducer: CartesianChartModelProduc
 @Composable
 private fun seriesColors(): List<Color> = MaterialTheme.colorScheme.run { listOf(primary, secondary, tertiary) }
 
-/** A line for each series, curved through its points, so the lines match the legend colors. */
+/** A line for each curve of [spec], curved through its points and colored like its series, so the lines match the legend. */
 @Composable
-private fun rememberSmoothLines(colors: List<Color>): LineCartesianLayer.LineProvider = remember(colors) {
-    LineCartesianLayer.LineProvider.series(
-        colors.map { color ->
-            LineCartesianLayer.Line(
-                fill = LineCartesianLayer.LineFill.single(Fill(color)),
-                interpolator = LineCartesianLayer.Interpolator.catmullRom(),
-            )
-        },
-    )
+private fun rememberSmoothLines(spec: ChartSpec, colors: List<Color>): LineCartesianLayer.LineProvider =
+    remember(spec, colors) {
+        LineCartesianLayer.LineProvider.series(
+            spec.lineCurves().map { curve ->
+                LineCartesianLayer.Line(
+                    fill = LineCartesianLayer.LineFill.single(Fill(colors[curve.seriesIndex])),
+                    interpolator = LineCartesianLayer.Interpolator.catmullRom(),
+                )
+            },
+        )
+    }
+
+/** The label of the x-axis at [x]: the label of that position, or the number itself on a numeric x-axis. */
+private fun ChartSpec.xLabel(x: Double): String =
+    if (usesNumericX()) formatAxisNumber(x) else labels.getOrElse(x.toInt()) { "" }
+
+/** Rounds [value] to two decimals, without a trailing ".0" for whole numbers. */
+private fun formatAxisNumber(value: Double): String {
+    val rounded = round(value * 100) / 100
+    return if (rounded == rounded.toLong().toDouble()) rounded.toLong().toString() else rounded.toString()
 }
 
 /** Names the series or slices of a chart, each entry with the [Color] it is drawn in. */

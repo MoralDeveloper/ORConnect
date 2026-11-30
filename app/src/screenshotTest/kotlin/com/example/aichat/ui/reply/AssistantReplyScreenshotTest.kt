@@ -15,6 +15,7 @@ import com.example.aichat.ui.theme.AIChatTheme
 import com.patrykandpatrick.vico.compose.cartesian.data.CartesianChartModelProducer
 import com.patrykandpatrick.vico.compose.pie.data.PieChartModelProducer
 import kotlinx.coroutines.runBlocking
+import kotlin.math.sqrt
 
 private const val MarkdownAndCode = "# Result\n\nUse **bold**, *italic* and `inline code`.\n\n" +
     "- first item\n- second item\n\n```kotlin\nval total = items.sum()\n```"
@@ -119,6 +120,28 @@ fun AssistantReplyGroupedColumnChart() {
 @Composable
 fun AssistantReplyTwoLineChart() {
     AIChatTheme { ChartPreview(TwoLines) }
+}
+
+// Both halves of the circle are values at the same x, so the chart draws the upper and the lower curve of one series.
+private val CircleOutline = ChartSpec(
+    type = ChartType.LINE,
+    series = listOf(
+        (-8..8).map { it / 4f }.let { xs ->
+            val halfHeights = xs.map { x -> sqrt(4f - x * x) }
+            ChartSeries(
+                name = "Circle",
+                x = xs.flatMap { listOf(it, it) },
+                values = halfHeights.flatMap { listOf(-it, it) },
+            )
+        },
+    ),
+)
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 360, heightDp = 300)
+@Composable
+fun AssistantReplyCircleChart() {
+    AIChatTheme { ChartPreview(CircleOutline) }
 }
 
 @PreviewTest

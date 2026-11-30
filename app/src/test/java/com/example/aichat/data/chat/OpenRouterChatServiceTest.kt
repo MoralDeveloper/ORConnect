@@ -122,6 +122,8 @@ class OpenRouterChatServiceTest {
         assertTrue("describes the chart block", prompt.contains("fenced block whose info string is chart"))
         assertTrue("describes the pie chart type", prompt.contains("\"pie\""))
         assertTrue("limits a pie chart to six slices", prompt.contains("at most 6 labels"))
+        assertTrue("describes a numeric x-axis for a line graph", prompt.contains("numeric x-axis"))
+        assertTrue("allows several values at one x", prompt.contains("up to 3 at one x"))
     }
 
     @Test

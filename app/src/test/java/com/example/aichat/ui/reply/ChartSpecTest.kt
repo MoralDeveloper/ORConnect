@@ -154,4 +154,77 @@ class ChartSpecTest {
     fun rejectsMalformedJson() {
         assertNull(parseChartSpec("""{"type": "column", "labels": ["a"""))
     }
+
+    @Test
+    fun parsesALineChartOnANumericXAxisWithRepeatedXValues() {
+        assertEquals(
+            ChartSpec(
+                ChartType.LINE,
+                null,
+                emptyList(),
+                listOf(ChartSeries(name = "circle", values = listOf(1f, -1f, 0f), x = listOf(0f, 0f, 1f))),
+            ),
+            parseChartSpec("""{"type": "line", "series": [{"name": "circle", "x": [0, 0, 1], "values": [1, -1, 0]}]}"""),
+        )
+    }
+
+    @Test
+    fun rejectsNumericXTogetherWithLabels() {
+        assertNull(parseChartSpec("""{"type": "line", "labels": ["a"], "series": [{"values": [1], "x": [0]}]}"""))
+    }
+
+    @Test
+    fun rejectsNumericXWithADifferentCountFromTheValues() {
+        assertNull(parseChartSpec("""{"type": "line", "series": [{"values": [1, 2], "x": [0]}]}"""))
+    }
+
+    @Test
+    fun rejectsMoreValuesAtOneXThanTheChartAllows() {
+        assertNull(parseChartSpec("""{"type": "line", "series": [{"values": [1, 2, 3, 4], "x": [0, 0, 0, 0]}]}"""))
+    }
+
+    @Test
+    fun rejectsNumericXOnAColumnChart() {
+        assertNull(parseChartSpec("""{"type": "column", "series": [{"values": [1], "x": [0]}]}"""))
+    }
+
+    @Test
+    fun rejectsNumericXOnlyOnSomeSeries() {
+        assertNull(
+            parseChartSpec(
+                """{"type": "line", "series": [{"name": "a", "values": [1], "x": [0]}, {"name": "b", "values": [2]}]}""",
+            ),
+        )
+    }
+
+    @Test
+    fun splitsRepeatedXValuesIntoCurvesBySize() {
+        val spec = checkNotNull(parseChartSpec("""{"type": "line", "series": [{"x": [0, 1, 0, 1], "values": [5, 2, -5, -2]}]}"""))
+        assertEquals(
+            listOf(LineCurve(0, listOf(0f, 1f), listOf(-5f, -2f)), LineCurve(0, listOf(0f, 1f), listOf(5f, 2f))),
+            spec.lineCurves(),
+        )
+    }
+
+    @Test
+    fun aCurveSkipsAnXThatHasOnlyOneValue() {
+        val spec = checkNotNull(parseChartSpec("""{"type": "line", "series": [{"x": [0, 0, 1], "values": [5, -5, 2]}]}"""))
+        assertEquals(
+            listOf(LineCurve(0, listOf(0f, 1f), listOf(-5f, 2f)), LineCurve(0, listOf(0f), listOf(5f))),
+            spec.lineCurves(),
+        )
+    }
+
+    @Test
+    fun aSeriesOnLabelsIsOneCurveThroughItsValuesForEachSeries() {
+        val spec = checkNotNull(
+            parseChartSpec(
+                """{"type": "line", "labels": ["a", "b"], "series": [{"name": "x", "values": [1, 2]}, {"name": "y", "values": [3, 4]}]}""",
+            ),
+        )
+        assertEquals(
+            listOf(LineCurve(0, listOf(0f, 1f), listOf(1f, 2f)), LineCurve(1, listOf(0f, 1f), listOf(3f, 4f))),
+            spec.lineCurves(),
+        )
+    }
 }
