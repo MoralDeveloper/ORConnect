@@ -1,17 +1,27 @@
 package com.example.aichat.data.models
 
 import com.example.aichat.data.settings.SettingsRepository
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.IOException
 
-/** One entry from the OpenRouter catalog. Variants such as `:free` are separate entries with their own [id]. */
+/**
+ * One entry from the OpenRouter catalog. Variants such as `:free` are separate entries with their own [id].
+ * [supportedParameters] lists the request parameters the model accepts, such as `tools`.
+ */
 @Serializable
 data class OpenRouterModel(
     val id: String,
     val name: String = "",
-)
+    @SerialName("supported_parameters") val supportedParameters: List<String> = emptyList(),
+) {
+    /** True when the model accepts the `tools` parameter, which lets it call the functions the app offers. */
+    val supportsTools: Boolean get() = TOOLS_PARAMETER in supportedParameters
+}
+
+private const val TOOLS_PARAMETER = "tools"
 
 @Serializable
 private class ModelsPage(

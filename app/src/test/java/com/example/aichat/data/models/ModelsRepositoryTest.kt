@@ -115,6 +115,26 @@ class ModelsRepositoryTest {
     }
 
     @Test
+    fun aModelSupportsToolsWhenTheCatalogListsTheToolsParameter() {
+        val transport = FakeTransport { url, _ ->
+            if (url.contains("offset=0")) {
+                """{"data":[
+                    {"id":"a/tools","name":"Tools","supported_parameters":["temperature","tools"]},
+                    {"id":"a/plain","name":"Plain","supported_parameters":["temperature"]},
+                    {"id":"a/unlisted","name":"Unlisted"}
+                ]}"""
+            } else {
+                catalogJson()
+            }
+        }
+
+        val models = runBlocking { ModelsRepository(settings, transport).loadModels() }
+
+        assertEquals(listOf(true, false, false), models.map { it.supportsTools })
+        assertEquals(listOf("temperature", "tools"), models.first().supportedParameters)
+    }
+
+    @Test
     fun whenBothEndpointsFailTheLoadThrows() {
         settings.saveOpenRouterKey("sk-or-v1-invalid")
         val transport = FakeTransport { url, _ ->

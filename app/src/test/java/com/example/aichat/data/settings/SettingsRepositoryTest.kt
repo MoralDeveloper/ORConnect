@@ -137,4 +137,27 @@ class SettingsRepositoryTest {
 
         assertEquals(models, SettingsRepository(preferences, testSecretCipher()).loadSelectedModels())
     }
+
+    @Test
+    fun selectedModelsKeepTheirSupportedParameters() {
+        val tools = OpenRouterModel("openai/gpt-4o", "OpenAI: GPT-4o", listOf("temperature", "tools"))
+        repository.saveSelectedModels(listOf(tools))
+
+        val loaded = SettingsRepository(preferences, testSecretCipher()).loadSelectedModels().single()
+
+        assertEquals(tools, loaded)
+        assertEquals(true, loaded.supportsTools)
+    }
+
+    @Test
+    fun aSelectedModelSavedBeforeParametersWereKeptLoadsWithoutTools() {
+        preferences.edit()
+            .putString("selected_models", """[{"id":"openai/gpt-4o","name":"OpenAI: GPT-4o"}]""")
+            .commit()
+
+        val loaded = repository.loadSelectedModels().single()
+
+        assertEquals(emptyList<String>(), loaded.supportedParameters)
+        assertEquals(false, loaded.supportsTools)
+    }
 }
