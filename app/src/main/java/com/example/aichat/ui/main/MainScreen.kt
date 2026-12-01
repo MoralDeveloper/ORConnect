@@ -94,7 +94,7 @@ fun MainScreen(
     chatHistoryRepository: ChatHistoryRepository,
     onOpenSettings: () -> Unit,
     viewModel: MainViewModel = viewModel {
-        MainViewModel(settingsRepository, chatService, chatHistoryRepository)
+        MainViewModel(settingsRepository, chatService, chatHistoryRepository, modelsRepository)
     },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()

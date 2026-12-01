@@ -7,6 +7,8 @@ import com.example.aichat.data.chat.ChatMessage
 import com.example.aichat.data.chat.ChatRole
 import com.example.aichat.data.chat.ChatService
 import com.example.aichat.data.chat.ChatStreamException
+import com.example.aichat.data.models.ModelsRepository
+import com.example.aichat.data.models.ModelsTransport
 import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.data.settings.testSecretCipher
@@ -26,6 +28,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import java.io.File
+import java.io.IOException
 import kotlin.random.Random
 
 @RunWith(RobolectricTestRunner::class)
@@ -49,10 +52,12 @@ class MainViewModelTest {
     private fun newViewModel(
         settingsRepository: SettingsRepository = settings,
         random: Random = Random.Default,
+        modelsTransport: ModelsTransport = CatalogTransport(EmptyCatalog),
     ) = MainViewModel(
         settingsRepository,
         chatService,
         ChatHistoryRepository(chatFile),
+        ModelsRepository(settingsRepository, modelsTransport),
         random,
         Dispatchers.Unconfined,
     )
@@ -140,6 +145,36 @@ class MainViewModelTest {
         val nextLaunch = newViewModel(SettingsRepository(preferences, testSecretCipher()))
 
         assertEquals(listOf(GPT, CLAUDE), nextLaunch.uiState.value.selectedModels)
+    }
+
+    @Test
+    fun aSelectionSavedBeforeTheCatalogListedItsParametersTakesTheCatalogEntry() {
+        settings.saveSelectedModels(listOf(GPT))
+        val transport = CatalogTransport(catalogOf(GPT.copy(supportedParameters = listOf("tools"))))
+
+        val nextLaunch = newViewModel(modelsTransport = transport)
+
+        assertTrue(nextLaunch.uiState.value.selectedModels.single().supportsTools)
+        assertTrue(SettingsRepository(preferences, testSecretCipher()).loadSelectedModels().single().supportsTools)
+    }
+
+    @Test
+    fun aSavedSelectionIsKeptWhenTheCatalogCannotBeRead() {
+        settings.saveSelectedModels(listOf(GPT))
+
+        val offline = newViewModel(modelsTransport = CatalogTransport(null))
+
+        assertEquals(listOf(GPT), offline.uiState.value.selectedModels)
+    }
+
+    @Test
+    fun theCatalogIsNotReadWhenEverySavedSelectionAlreadyListsItsParameters() {
+        settings.saveSelectedModels(listOf(GPT.copy(supportedParameters = listOf("tools"))))
+        val transport = CatalogTransport(EmptyCatalog)
+
+        newViewModel(modelsTransport = transport)
+
+        assertEquals(0, transport.requests)
     }
 
     @Test
@@ -527,9 +562,29 @@ class MainViewModelTest {
         data class Request(val apiKey: String, val model: String, val messages: List<ChatMessage>, val supportsTools: Boolean)
     }
 
+    /** Serves [body] as the catalog, or fails as if offline when it is null, and counts the requests. */
+    private class CatalogTransport(private val body: String?) : ModelsTransport {
+        var requests = 0
+
+        override suspend fun get(url: String, bearerToken: String?): String {
+            requests++
+            return body ?: throw IOException("offline")
+        }
+    }
+
     private companion object {
         val GPT = OpenRouterModel("openai/gpt-4o", "OpenAI: GPT-4o")
         val CLAUDE = OpenRouterModel("anthropic/claude-sonnet-4.5", "Anthropic: Claude Sonnet 4.5")
         val USER_HI = ChatMessage(ChatRole.USER, "Hi")
+        const val EmptyCatalog = """{"data": []}"""
+
+        fun catalogOf(vararg models: OpenRouterModel): String = models.joinToString(
+            prefix = """{"data": [""",
+            postfix = "]}",
+        ) { model ->
+            val parameters = model.supportedParameters.joinToString { "\"$it\"" }
+            """{"id": "${model.id}", "name": "${model.name}", "supported_parameters": [$parameters]}"""
+        }
     }
 }
+

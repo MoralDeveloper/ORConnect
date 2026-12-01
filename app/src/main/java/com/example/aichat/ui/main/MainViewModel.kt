@@ -8,6 +8,7 @@ import com.example.aichat.data.chat.ChatMessage
 import com.example.aichat.data.chat.ChatRole
 import com.example.aichat.data.chat.ChatService
 import com.example.aichat.data.chat.SavedChat
+import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.data.settings.SettingsRepository
 import kotlinx.coroutines.CoroutineDispatcher
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
 import java.io.IOException
 import java.util.UUID
 import kotlin.random.Random
@@ -72,6 +74,7 @@ class MainViewModel(
     private val settingsRepository: SettingsRepository,
     private val chatService: ChatService,
     private val chatHistoryRepository: ChatHistoryRepository,
+    private val modelsRepository: ModelsRepository,
     random: Random = Random.Default,
     // Loads and saves run here. One thread runs them in the order they were started, so a save never overtakes
     // an earlier one.
@@ -90,6 +93,30 @@ class MainViewModel(
             val chats = withContext(storageDispatcher) { chatHistoryRepository.loadChats() }
             _uiState.update { it.copy(chats = chats) }
         }
+        viewModelScope.launch { refreshSelectedModelsWithoutParameters() }
+    }
+
+    /**
+     * Selections saved before the catalog's `supported_parameters` were read have none, so their
+     * [OpenRouterModel.supportsTools] is false. When any selection is like that, the catalog is read and each
+     * selection is replaced by its current entry. A selection missing from the catalog, or a catalog that cannot be
+     * read, is kept as it was saved.
+     */
+    private suspend fun refreshSelectedModelsWithoutParameters() {
+        if (_uiState.value.selectedModels.none { it.supportedParameters.isEmpty() }) return
+        val catalog = try {
+            withContext(storageDispatcher) { modelsRepository.loadModels() }
+        } catch (error: IOException) {
+            return
+        } catch (error: SerializationException) {
+            return
+        }
+        _uiState.update { state ->
+            state.copy(
+                selectedModels = state.selectedModels.map { saved -> catalog.firstOrNull { it.id == saved.id } ?: saved },
+            )
+        }
+        settingsRepository.saveSelectedModels(_uiState.value.selectedModels)
     }
 
     fun onInputChange(text: String) {
