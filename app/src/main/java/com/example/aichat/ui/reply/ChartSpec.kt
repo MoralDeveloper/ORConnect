@@ -142,7 +142,10 @@ private fun ChartSpec.withXRoundedToFourDecimals(): ChartSpec = copy(
     series = series.map { item -> item.copy(x = item.x?.map { roundToFourDecimals(it) }) },
 )
 
-private fun roundToFourDecimals(value: Double): Double = round(value * 10_000) / 10_000
+internal fun roundToFourDecimals(value: Double): Double = round(value * 10_000) / 10_000
+
+/** Writes this chart as the JSON of a `chart` block, the form that [parseChartSpec] reads back. */
+internal fun ChartSpec.toJson(): String = ChartJson.encodeToString(this)
 
 private fun ChartSpec.isValid(): Boolean {
     val valuesAreFinite = series.isNotEmpty() &&

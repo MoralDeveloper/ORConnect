@@ -17,6 +17,7 @@ okhttp = "5.5.1"
 ratex = "0.1.16"
 markdownRenderer = "0.46.0"
 vico = "3.4.0"
+keval = "2.0.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -47,6 +48,7 @@ ratex-android = { group = "io.github.erweixin", name = "ratex-android", version.
 markdown-renderer-m3 = { group = "com.mikepenz", name = "multiplatform-markdown-renderer-m3", version.ref = "markdownRenderer" }
 markdown-renderer-code = { group = "com.mikepenz", name = "multiplatform-markdown-renderer-code", version.ref = "markdownRenderer" }
 vico-compose-m3 = { group = "com.patrykandpatrick.vico", name = "compose-m3", version.ref = "vico" }
+keval = { group = "com.notkamui.libs", name = "keval", version.ref = "keval" }
 screenshot-validation-api = { group = "com.android.tools.screenshot", name = "screenshot-validation-api", version.ref = "screenshotEngine" }
 
 [plugins]

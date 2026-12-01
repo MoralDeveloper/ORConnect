@@ -111,6 +111,7 @@ dependencies {
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.keval)
     implementation(libs.okhttp)
     implementation(libs.ratex.android)
     implementation(libs.markdown.renderer.m3)
