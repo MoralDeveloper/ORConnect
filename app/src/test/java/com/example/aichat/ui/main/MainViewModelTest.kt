@@ -189,6 +189,26 @@ class MainViewModelTest {
     }
 
     @Test
+    fun theRequestAllowsToolsForAModelThatListsThem() {
+        viewModel.onModelToggle(GPT.copy(supportedParameters = listOf("tools")))
+
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+
+        assertTrue(chatService.requests.single().supportsTools)
+    }
+
+    @Test
+    fun theRequestOffersNoToolsToAModelThatDoesNotListThem() {
+        viewModel.onModelToggle(GPT)
+
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+
+        assertFalse(chatService.requests.single().supportsTools)
+    }
+
+    @Test
     fun aFollowUpSendsTheWholeConversationSoFar() {
         viewModel.onModelToggle(GPT)
         chatService.reply = flowOf("Hello")
@@ -494,12 +514,17 @@ class MainViewModelTest {
         var reply: Flow<String> = flowOf("Hello")
         val requests = mutableListOf<Request>()
 
-        override fun streamReply(apiKey: String, model: String, messages: List<ChatMessage>): Flow<String> {
-            requests += Request(apiKey, model, messages)
+        override fun streamReply(
+            apiKey: String,
+            model: String,
+            messages: List<ChatMessage>,
+            supportsTools: Boolean,
+        ): Flow<String> {
+            requests += Request(apiKey, model, messages, supportsTools)
             return reply
         }
 
-        data class Request(val apiKey: String, val model: String, val messages: List<ChatMessage>)
+        data class Request(val apiKey: String, val model: String, val messages: List<ChatMessage>, val supportsTools: Boolean)
     }
 
     private companion object {

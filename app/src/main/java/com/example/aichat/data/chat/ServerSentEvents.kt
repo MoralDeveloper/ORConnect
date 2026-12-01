@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 
 /** What one `data:` payload of an OpenRouter chat stream means. */
 internal sealed interface StreamEvent {
@@ -16,6 +17,12 @@ internal sealed interface StreamEvent {
 
     /** A chunk without text, such as the final chunk that only carries usage. */
     data object Empty : StreamEvent
+
+    /**
+     * Fragments of tool calls, which the model streams over several chunks. [text] is the text sent in the same chunk,
+     * if any, which comes before the calls in the reply.
+     */
+    data class ToolCalls(val calls: List<ToolCallDelta>, val text: String?) : StreamEvent
 
     /** The stream is complete. */
     data object Done : StreamEvent
@@ -29,6 +36,12 @@ private const val DataField = "data:"
 
 internal const val MalformedStreamMessage = "Malformed response"
 internal const val UnknownErrorMessage = "Unknown error"
+
+/**
+ * One fragment of a tool call. A call is streamed over several chunks, and [index] says which call the fragment extends.
+ * [id] and [name] come with the first fragment of a call, and [arguments] is a piece of its JSON arguments.
+ */
+internal data class ToolCallDelta(val index: Int, val id: String?, val name: String?, val arguments: String?)
 
 /**
  * Returns the payload of a `data:` line, with one optional space after the colon removed. Returns null for every
@@ -52,8 +65,25 @@ internal fun parseStreamEvent(payload: String): StreamEvent {
     val choice = (chunk["choices"] as? JsonArray)?.firstOrNull() as? JsonObject
     val delta = choice?.get("delta") as? JsonObject
     val text = (delta?.get("content") as? JsonPrimitive)?.takeIf { it.isString }?.content
+    val toolCalls = toolCallDeltasOf(delta?.get("tool_calls"))
+    if (toolCalls.isNotEmpty()) return StreamEvent.ToolCalls(toolCalls, text)
     return if (text == null) StreamEvent.Empty else StreamEvent.Text(text)
 }
+
+/** Reads the fragments in a `tool_calls` array. A fragment without an `index` takes its position in the array. */
+private fun toolCallDeltasOf(element: JsonElement?): List<ToolCallDelta> =
+    (element as? JsonArray).orEmpty().mapIndexedNotNull { position, item ->
+        val call = item as? JsonObject ?: return@mapIndexedNotNull null
+        val function = call["function"] as? JsonObject
+        ToolCallDelta(
+            index = (call["index"] as? JsonPrimitive)?.intOrNull ?: position,
+            id = stringOf(call["id"]),
+            name = stringOf(function?.get("name")),
+            arguments = stringOf(function?.get("arguments")),
+        )
+    }
+
+private fun stringOf(element: JsonElement?): String? = (element as? JsonPrimitive)?.takeIf { it.isString }?.content
 
 /** The message from an OpenRouter error body, such as `{"error": {"message": "..."}}`, or null if there is none. */
 internal fun errorMessageInJson(body: String): String? {

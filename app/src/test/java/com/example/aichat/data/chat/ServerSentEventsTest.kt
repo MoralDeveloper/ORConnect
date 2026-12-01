@@ -82,6 +82,52 @@ class ServerSentEventsTest {
     }
 
     @Test
+    fun aToolCallFragmentGivesItsIndexIdNameAndArguments() {
+        val payload = """{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"plot_functions","arguments":"{\"x_m"}}]}}]}"""
+
+        assertEquals(
+            StreamEvent.ToolCalls(
+                listOf(ToolCallDelta(index = 0, id = "call_1", name = "plot_functions", arguments = "{\"x_m")),
+                text = null,
+            ),
+            parseStreamEvent(payload),
+        )
+    }
+
+    @Test
+    fun aLaterToolCallFragmentHasOnlyArguments() {
+        val payload = """{"choices":[{"delta":{"tool_calls":[{"index":1,"function":{"arguments":"in\":-2"}}]}}]}"""
+
+        assertEquals(
+            StreamEvent.ToolCalls(listOf(ToolCallDelta(index = 1, id = null, name = null, arguments = "in\":-2")), text = null),
+            parseStreamEvent(payload),
+        )
+    }
+
+    @Test
+    fun aToolCallFragmentWithoutAnIndexTakesItsPositionInTheArray() {
+        val payload = """{"choices":[{"delta":{"tool_calls":[{"function":{"arguments":"{}"}},{"index":5,"function":{"arguments":"{}"}}]}}]}"""
+
+        val event = parseStreamEvent(payload) as StreamEvent.ToolCalls
+
+        assertEquals(listOf(0, 5), event.calls.map { it.index })
+    }
+
+    @Test
+    fun textInTheSameChunkAsAToolCallIsKept() {
+        val payload = """{"choices":[{"delta":{"content":"Here:","tool_calls":[{"index":0,"function":{"arguments":"{}"}}]}}]}"""
+
+        val event = parseStreamEvent(payload) as StreamEvent.ToolCalls
+
+        assertEquals("Here:", event.text)
+    }
+
+    @Test
+    fun anEmptyToolCallsArrayIsNotAToolCall() {
+        assertEquals(StreamEvent.Empty, parseStreamEvent("""{"choices":[{"delta":{"tool_calls":[]}}]}"""))
+    }
+
+    @Test
     fun errorMessageInAnErrorBodyIsRead() {
         assertEquals("No auth credentials", errorMessageInJson("""{"error":{"code":401,"message":"No auth credentials"}}"""))
         assertNull(errorMessageInJson("Service Unavailable"))

@@ -1,8 +1,11 @@
 package com.example.aichat.data.chat
 
+import com.example.aichat.ui.reply.ChartSpec
+import com.example.aichat.ui.reply.toJson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.job
@@ -22,23 +25,42 @@ enum class ChatRole {
     @SerialName("system") SYSTEM,
     @SerialName("user") USER,
     @SerialName("assistant") ASSISTANT,
+    @SerialName("tool") TOOL,
 }
 
-/** One message of a conversation, as sent to and received from the chat API. */
+/**
+ * One message of a conversation, as sent to and received from the chat API. An assistant message that called tools
+ * carries their [toolCalls]; a tool message carries the [toolCallId] of the call it answers. Both are null otherwise.
+ */
 @Serializable
 data class ChatMessage(
     val role: ChatRole,
     val content: String,
+    @SerialName("tool_calls") val toolCalls: List<ToolCall>? = null,
+    @SerialName("tool_call_id") val toolCallId: String? = null,
 )
+
+/** A call the model made to a tool, such as plot_functions, with its arguments as JSON text. */
+@Serializable
+data class ToolCall(val id: String, val type: String, val function: ToolFunction)
+
+@Serializable
+data class ToolFunction(val name: String, val arguments: String)
 
 /** Sends a conversation to a model and streams back the reply. */
 interface ChatService {
     /**
      * Streams the reply to [messages] from [model] as text fragments. Fragments already emitted are kept when the
-     * stream later fails. Throws [ChatStreamException] when the request is rejected or OpenRouter reports an error,
-     * and [ChatInterruptedException] when the connection ends before the stream is complete.
+     * stream later fails. When [supportsTools] is true, the model may call the app's tools, and each graph it draws is
+     * emitted as a fenced `chart` block in the text. Throws [ChatStreamException] when the request is rejected or
+     * OpenRouter reports an error, and [ChatInterruptedException] when the connection ends before the stream is complete.
      */
-    fun streamReply(apiKey: String, model: String, messages: List<ChatMessage>): Flow<String>
+    fun streamReply(
+        apiKey: String,
+        model: String,
+        messages: List<ChatMessage>,
+        supportsTools: Boolean = false,
+    ): Flow<String>
 }
 
 /** The request was rejected, or the stream reported an error. [message] comes from OpenRouter when it gave one. */
@@ -50,16 +72,55 @@ class ChatInterruptedException : IOException("The stream ended before it was com
 /**
  * [ChatService] over OkHttp. The request is streamed: the body is read line by line as it arrives, so each text
  * fragment is emitted as soon as its line is complete. Cancelling the collector cancels the HTTP call.
+ *
+ * With tools, a round whose reply calls tools runs those calls, sends their results back, and streams the model's
+ * next round. Each round's tool calls are collected by index as their fragments arrive, and are read once the round ends.
  */
 class OpenRouterChatService(
     private val client: OkHttpClient,
     private val endpoint: String = DefaultEndpoint,
 ) : ChatService {
 
-    override fun streamReply(apiKey: String, model: String, messages: List<ChatMessage>): Flow<String> = flow {
+    override fun streamReply(
+        apiKey: String,
+        model: String,
+        messages: List<ChatMessage>,
+        supportsTools: Boolean,
+    ): Flow<String> = flow {
         // The system prompt is sent with the request only. It is not part of the conversation shown to the user.
-        val conversation = listOf(ChatMessage(ChatRole.SYSTEM, SystemPrompt)) + messages
-        val body = Json.encodeToString(ChatRequest.serializer(), ChatRequest(model, conversation, stream = true))
+        val system = if (supportsTools) SystemPrompt + "\n" + ToolSystemPrompt else SystemPrompt
+        val conversation = (listOf(ChatMessage(ChatRole.SYSTEM, system)) + messages).toMutableList()
+        var toolRounds = 0
+        while (true) {
+            // Tools are offered until the round limit. After it, the model has to answer in text.
+            val offerTools = supportsTools && toolRounds < MaxToolRounds
+            val round = streamRound(apiKey, model, conversation, if (offerTools) listOf(PlotFunctionsTool) else null)
+            if (!offerTools || round.toolCalls.isEmpty()) return@flow
+
+            toolRounds++
+            conversation += ChatMessage(ChatRole.ASSISTANT, round.text, toolCalls = round.toolCalls)
+            round.toolCalls.forEach { call ->
+                val result = runToolCall(call)
+                result.chart?.let { emit(it.toChartBlock()) }
+                conversation += ChatMessage(ChatRole.TOOL, result.content, toolCallId = call.id)
+            }
+        }
+    }.flowOn(Dispatchers.IO)
+
+    /**
+     * Streams one request and emits its text as it arrives. Returns the text of the whole round and the calls it made.
+     * Throws [ChatInterruptedException] when the stream ends before `[DONE]`, so a call cut off in its arguments is never run.
+     */
+    private suspend fun FlowCollector<String>.streamRound(
+        apiKey: String,
+        model: String,
+        conversation: List<ChatMessage>,
+        tools: List<ToolDefinition>?,
+    ): StreamedRound {
+        val body = Json.encodeToString(
+            ChatRequest.serializer(),
+            ChatRequest(model, conversation, stream = true, tools = tools),
+        )
         val request = Request.Builder()
             .url(endpoint)
             .header("Authorization", "Bearer $apiKey")
@@ -69,6 +130,8 @@ class OpenRouterChatService(
         // Reading the body blocks, so it cannot notice cancellation on its own. The call is cancelled instead.
         currentCoroutineContext().job.invokeOnCompletion { cause -> if (cause != null) call.cancel() }
 
+        val text = StringBuilder()
+        val pendingCalls = sortedMapOf<Int, PendingToolCall>()
         call.execute().use { response ->
             if (!response.isSuccessful) throw ChatStreamException(rejectionMessage(response))
             val source = response.body.source()
@@ -81,14 +144,27 @@ class OpenRouterChatService(
                 }
                 val payload = dataPayloadOf(line) ?: continue
                 when (val event = parseStreamEvent(payload)) {
-                    is StreamEvent.Text -> emit(event.text)
+                    is StreamEvent.Text -> {
+                        text.append(event.text)
+                        emit(event.text)
+                    }
                     StreamEvent.Empty -> Unit
+                    is StreamEvent.ToolCalls -> {
+                        event.text?.let {
+                            text.append(it)
+                            emit(it)
+                        }
+                        event.calls.forEach { delta ->
+                            pendingCalls.getOrPut(delta.index) { PendingToolCall(delta.index) }.add(delta)
+                        }
+                    }
                     StreamEvent.Done -> return@use
                     is StreamEvent.Failed -> throw ChatStreamException(event.message)
                 }
             }
         }
-    }.flowOn(Dispatchers.IO)
+        return StreamedRound(text.toString(), pendingCalls.values.map { it.toToolCall() })
+    }
 
     /** A rejected request answers with one JSON object. Its error message is used, or the status code if it has none. */
     private fun rejectionMessage(response: Response): String =
@@ -99,6 +175,7 @@ class OpenRouterChatService(
         val model: String,
         val messages: List<ChatMessage>,
         val stream: Boolean,
+        val tools: List<ToolDefinition>? = null,
     )
 
     private companion object {
@@ -106,6 +183,34 @@ class OpenRouterChatService(
         val JsonMediaType = "application/json".toMediaType()
     }
 }
+
+/** The text and the tool calls of one streamed request. */
+private class StreamedRound(val text: String, val toolCalls: List<ToolCall>)
+
+/** A tool call while its fragments are still arriving. Its arguments are the fragments joined in order. */
+private class PendingToolCall(private val index: Int) {
+    private var id = ""
+    private var name = ""
+    private val arguments = StringBuilder()
+
+    fun add(delta: ToolCallDelta) {
+        if (id.isEmpty()) id = delta.id.orEmpty()
+        if (name.isEmpty()) name = delta.name.orEmpty()
+        arguments.append(delta.arguments.orEmpty())
+    }
+
+    fun toToolCall(): ToolCall = ToolCall(
+        id = id.ifEmpty { "call_$index" },
+        type = "function",
+        function = ToolFunction(name, arguments.toString()),
+    )
+}
+
+/**
+ * The chart as a fenced `chart` block, set apart by blank lines from the text around it. The JSON is written on one line,
+ * so no line of it can close the fence.
+ */
+private fun ChartSpec.toChartBlock(): String = "\n\n```chart\n${toJson()}\n```\n\n"
 
 /**
  * The system prompt sent first in every request. It tells the model how to format replies for this app: Markdown,
