@@ -1,6 +1,7 @@
 package com.example.aichat.ui.main
 
 import androidx.collection.intListOf
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +27,7 @@ import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorPosition
@@ -374,7 +376,7 @@ private fun MainHeader(
         IconButton(
             onClick = onMenuClick,
             modifier = Modifier.size(HeaderButtonSize),
-            colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+            colors = headerButtonColors(),
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_menu),
@@ -394,7 +396,7 @@ private fun MainHeader(
             onClick = onNewChatClick,
             enabled = newChatEnabled,
             modifier = Modifier.size(HeaderButtonSize),
-            colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+            colors = headerButtonColors(),
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_edit_square),
@@ -405,7 +407,7 @@ private fun MainHeader(
         IconButton(
             onClick = onOpenSettings,
             modifier = Modifier.size(HeaderButtonSize),
-            colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+            colors = headerButtonColors(),
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_settings),
@@ -414,6 +416,17 @@ private fun MainHeader(
         }
     }
 }
+
+/**
+ * Colors for the header's icon buttons: a solid background so the conversation does not show through them, and
+ * the text color for the icon.
+ */
+@Composable
+private fun headerButtonColors(): IconButtonColors = IconButtonDefaults.iconButtonColors(
+    containerColor = MaterialTheme.colorScheme.background,
+    contentColor = MaterialTheme.colorScheme.onSurface,
+    disabledContainerColor = MaterialTheme.colorScheme.background,
+)
 
 /**
  * Model button in the header. It shows the selected model's name, or a count when several are selected. Its
@@ -481,6 +494,7 @@ private fun ModelMenuButton(label: String, onClick: () -> Unit) {
         modifier = Modifier
             .heightIn(min = HeaderButtonSize)
             .clip(MaterialTheme.shapes.extraLarge)
+            .background(MaterialTheme.colorScheme.background)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
