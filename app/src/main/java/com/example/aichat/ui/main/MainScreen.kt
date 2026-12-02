@@ -80,11 +80,8 @@ private val HeaderActionGap = 10.dp
 // Lowest point the header may take, so its buttons keep a readable touch target.
 private val HeaderMinHeight = 56.dp
 
-// Opacity of the header and input bar backgrounds once they are fully faded in.
-private const val BarBackgroundAlpha = 0.95f
-
-// Distance over which the header and input bar fade in from transparent to [BarBackgroundAlpha].
-private val BarFadeDistance = 30.dp
+// Opacity of the header and input bar backgrounds at their outer edge.
+private const val BarBackgroundAlpha = 1f
 
 // Space between the header and the input bar's gesture-bar inset.
 private val InputBarBottomSpacing = 12.dp
@@ -334,18 +331,17 @@ private fun MainIntro(subtitleSeed: Int, modifier: Modifier = Modifier) {
 }
 
 /**
- * Paints a bar's background in [color] at [BarBackgroundAlpha]. The paint fades in from transparent over
- * [BarFadeDistance] at the edge where the conversation scrolls under the bar, so messages fade out instead of
- * cutting off. [fadeAtBottom] picks that edge: the header's bottom edge, or the input bar's top edge.
+ * Paints a bar's background in [color]. The paint fades across the whole bar, from transparent at the edge where
+ * the conversation scrolls under the bar to [BarBackgroundAlpha] at its outer edge. [fadeAtBottom] picks that
+ * edge: the header's bottom edge, or the input bar's top edge.
  */
 private fun Modifier.barBackground(color: Color, fadeAtBottom: Boolean): Modifier = drawBehind {
     val solid = color.copy(alpha = BarBackgroundAlpha)
     val clear = color.copy(alpha = 0f)
-    val fade = BarFadeDistance.toPx()
     val brush = if (fadeAtBottom) {
-        Brush.verticalGradient(listOf(solid, clear), startY = size.height - fade, endY = size.height)
+        Brush.verticalGradient(listOf(solid, clear), startY = 0f, endY = size.height)
     } else {
-        Brush.verticalGradient(listOf(clear, solid), startY = 0f, endY = fade)
+        Brush.verticalGradient(listOf(clear, solid), startY = 0f, endY = size.height)
     }
     drawRect(brush)
 }
