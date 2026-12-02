@@ -79,7 +79,7 @@ private val HeaderActionGap = 10.dp
 private val HeaderMinHeight = 56.dp
 
 // Opacity of the header and input bar backgrounds once they are fully faded in.
-private const val BarBackgroundAlpha = 0.85f
+private const val BarBackgroundAlpha = 0.95f
 
 // Distance over which the header and input bar fade in from transparent to [BarBackgroundAlpha].
 private val BarFadeDistance = 30.dp
