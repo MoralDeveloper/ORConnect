@@ -1,6 +1,7 @@
 package com.example.aichat.ui.main
 
 import androidx.collection.intListOf
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -74,6 +75,9 @@ private val HeaderActionGap = 10.dp
 
 // Lowest point the header may take, so its buttons keep a readable touch target.
 private val HeaderMinHeight = 56.dp
+
+// Opacity of the header and input bar backgrounds. Half opacity lets the conversation show through them.
+private const val BarBackgroundAlpha = 0.5f
 
 // Space between the header and the input bar's gesture-bar inset.
 private val InputBarBottomSpacing = 12.dp
@@ -157,6 +161,7 @@ fun MainContent(
     val density = LocalDensity.current
     var headerHeight by remember { mutableStateOf(0.dp) }
     var inputBarHeight by remember { mutableStateOf(0.dp) }
+    val barBackground = MaterialTheme.colorScheme.surface.copy(alpha = BarBackgroundAlpha)
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         AdaptiveContent(
             modifier = Modifier.safeDrawingPadding(),
@@ -182,6 +187,7 @@ fun MainContent(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
+                    .background(barBackground)
                     .onSizeChanged { headerHeight = with(density) { it.height.toDp() } },
             ) {
                 MainHeader(
@@ -203,6 +209,7 @@ fun MainContent(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
+                    .background(barBackground)
                     .onSizeChanged { inputBarHeight = with(density) { it.height.toDp() } },
             ) {
                 InputBar(
