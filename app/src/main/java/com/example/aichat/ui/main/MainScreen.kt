@@ -268,16 +268,27 @@ private fun Conversation(
     val followConnection = remember(listState, followThreshold) {
         object : NestedScrollConnection {
             // Only the user's own scrolling decides whether the list follows, so the programmatic scroll to the end
-            // does not turn following off.
+            // does not turn following off. Scrolling toward older messages stops following at once, even inside the
+            // threshold. Scrolling toward the bottom follows again once the list is near it.
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && available.y > 0f) followNewest = false
+                return Offset.Zero
+            }
+
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.UserInput) {
+                if (source == NestedScrollSource.UserInput && consumed.y + available.y < 0f) {
                     followNewest = listState.isNearBottom(followThreshold)
                 }
                 return Offset.Zero
             }
 
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (available.y > 0f) followNewest = false
+                return Velocity.Zero
+            }
+
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                followNewest = listState.isNearBottom(followThreshold)
+                if (consumed.y + available.y < 0f) followNewest = listState.isNearBottom(followThreshold)
                 return Velocity.Zero
             }
         }
@@ -286,7 +297,7 @@ private fun Conversation(
     LaunchedEffect(messages, replyError, bottomInset) {
         // The bottom padding is measured after the first frame, so the end moves when it changes. Re-scrolling on
         // that change keeps the newest message clear of the input bar.
-        if (followNewest && lastIndex >= 0) listState.scrollToEnd(lastIndex)
+        if (lastIndex >= 0) listState.scrollToEnd(lastIndex, shouldFollow = { followNewest })
     }
     LazyColumn(
         modifier = modifier.fillMaxWidth().nestedScroll(followConnection),
@@ -316,11 +327,13 @@ private fun Conversation(
 
 /**
  * Scrolls until the end of the last item is in view. The last item can be taller than the viewport, so this keeps
- * scrolling past its top edge until the list cannot move further.
+ * scrolling past its top edge until the list cannot move further. It stops as soon as [shouldFollow] turns false,
+ * so a user who scrolls away is not pulled back.
  */
-private suspend fun LazyListState.scrollToEnd(lastIndex: Int) {
+private suspend fun LazyListState.scrollToEnd(lastIndex: Int, shouldFollow: () -> Boolean) {
+    if (!shouldFollow()) return
     scrollToItem(lastIndex)
-    while (canScrollForward) scrollBy(ScrollToEndStep)
+    while (shouldFollow() && canScrollForward) scrollBy(ScrollToEndStep)
 }
 
 /** True when the last item ends within [thresholdPx] of the bottom of the list, not counting the bottom padding. */
