@@ -76,8 +76,8 @@ private val HeaderActionGap = 10.dp
 // Lowest point the header may take, so its buttons keep a readable touch target.
 private val HeaderMinHeight = 56.dp
 
-// Opacity of the header and input bar backgrounds. Half opacity lets the conversation show through them.
-private const val BarBackgroundAlpha = 0.5f
+// Opacity of the header and input bar backgrounds. Three-quarter opacity lets the conversation show faintly through them.
+private const val BarBackgroundAlpha = 0.75f
 
 // Space between the header and the input bar's gesture-bar inset.
 private val InputBarBottomSpacing = 12.dp
@@ -161,7 +161,7 @@ fun MainContent(
     val density = LocalDensity.current
     var headerHeight by remember { mutableStateOf(0.dp) }
     var inputBarHeight by remember { mutableStateOf(0.dp) }
-    val barBackground = MaterialTheme.colorScheme.surface.copy(alpha = BarBackgroundAlpha)
+    val barBackground = MaterialTheme.colorScheme.background.copy(alpha = BarBackgroundAlpha)
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         AdaptiveContent(
             modifier = Modifier.safeDrawingPadding(),
