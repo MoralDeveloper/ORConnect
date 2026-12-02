@@ -1,6 +1,7 @@
 package com.example.aichat.ui.main
 
 import androidx.collection.intListOf
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -85,6 +86,9 @@ private const val BarBackgroundAlpha = 1f
 
 // Number of color stops that approximate the bar fade curve.
 private const val BarFadeSteps = 20
+
+// Fade curve for the header and input bar, from transparent at the content edge to opaque at the outer edge.
+private val BarFadeEasing = CubicBezierEasing(0.4f, 0f, 0.4f, 1f)
 
 // Space between the header and the input bar's gesture-bar inset.
 private val InputBarBottomSpacing = 12.dp
@@ -335,23 +339,16 @@ private fun MainIntro(subtitleSeed: Int, modifier: Modifier = Modifier) {
 
 /**
  * Paints a bar's background in [color]. Its opacity rises from transparent at the edge where the conversation
- * scrolls under the bar to [BarBackgroundAlpha] at its outer edge, following an ease-out quint curve so it rises
- * quickly near the content edge. [fadeAtBottom] picks that edge: the header's bottom edge, or the input bar's top
- * edge.
+ * scrolls under the bar to [BarBackgroundAlpha] at its outer edge, following [BarFadeEasing]. [fadeAtBottom] picks
+ * that edge: the header's bottom edge, or the input bar's top edge.
  */
 private fun Modifier.barBackground(color: Color, fadeAtBottom: Boolean): Modifier = drawBehind {
     val stops = (0..BarFadeSteps).map { step ->
         val progress = step.toFloat() / BarFadeSteps // 0 at the content edge, 1 at the outer edge
         val position = if (fadeAtBottom) 1f - progress else progress
-        position to color.copy(alpha = BarBackgroundAlpha * easeOutQuint(progress))
+        position to color.copy(alpha = BarBackgroundAlpha * BarFadeEasing.transform(progress))
     }.sortedBy { it.first }
     drawRect(Brush.verticalGradient(*stops.toTypedArray(), startY = 0f, endY = size.height))
-}
-
-/** Ease-out quint: starts fast and slows toward the end. Maps 0..1 to 0..1. */
-private fun easeOutQuint(t: Float): Float {
-    val remaining = 1f - t
-    return 1f - remaining * remaining * remaining * remaining * remaining
 }
 
 /**
