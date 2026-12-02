@@ -34,9 +34,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -44,6 +49,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -131,9 +137,10 @@ fun MainScreen(
 }
 
 /**
- * Stateless main screen. The header sits at the top, the conversation takes the space in between, and the input
- * bar sits at the bottom. Until the first message is sent, the intro shows in that space instead. The middle
- * takes weight so the input bar keeps its height on every window size.
+ * Stateless main screen. The conversation fills the screen, and the header and input bar are drawn over it, so
+ * messages scroll behind them. Until the first message is sent, the intro shows in the same space instead. The
+ * list and the intro are padded by the measured heights of the header and input bar, so their content starts and
+ * stops clear of those bars.
  */
 @Composable
 fun MainContent(
@@ -147,64 +154,88 @@ fun MainContent(
     onNewChat: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
+    val density = LocalDensity.current
+    var headerHeight by remember { mutableStateOf(0.dp) }
+    var inputBarHeight by remember { mutableStateOf(0.dp) }
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         AdaptiveContent(
             modifier = Modifier.safeDrawingPadding(),
             horizontalPadding = 18.dp,
         ) {
-            MainHeader(
-                selectedModels = uiState.selectedModels,
-                modelMenuOpen = uiState.modelMenuOpen,
-                newChatEnabled = !uiState.replying,
-                onMenuClick = { onChatsOpenChange(true) },
-                onModelMenuOpenChange = onModelMenuOpenChange,
-                onModelToggle = onModelToggle,
-                onAddModelClick = {
-                    onModelMenuOpenChange(false)
-                    onAddModelsOpenChange(true)
-                },
-                onNewChatClick = onNewChat,
-                onOpenSettings = onOpenSettings,
-            )
             if (uiState.messages.isEmpty() && uiState.replyError == null) {
                 MainIntro(
                     subtitleSeed = uiState.subtitleSeed,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = headerHeight, bottom = inputBarHeight),
                 )
             } else {
                 Conversation(
                     messages = uiState.messages,
                     replyError = uiState.replyError,
-                    modifier = Modifier.weight(1f),
+                    topInset = headerHeight + MessageSpacing,
+                    bottomInset = inputBarHeight + MessageSpacing,
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
-            InputBar(
-                text = uiState.inputText,
-                onTextChange = onInputChange,
-                onSend = onSend,
-                sendEnabled = !uiState.replying,
+            Box(
                 modifier = Modifier
-                    .padding(start = InputBarSideInset, end = InputBarSideInset, bottom = InputBarBottomSpacing),
-            )
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .onSizeChanged { headerHeight = with(density) { it.height.toDp() } },
+            ) {
+                MainHeader(
+                    selectedModels = uiState.selectedModels,
+                    modelMenuOpen = uiState.modelMenuOpen,
+                    newChatEnabled = !uiState.replying,
+                    onMenuClick = { onChatsOpenChange(true) },
+                    onModelMenuOpenChange = onModelMenuOpenChange,
+                    onModelToggle = onModelToggle,
+                    onAddModelClick = {
+                        onModelMenuOpenChange(false)
+                        onAddModelsOpenChange(true)
+                    },
+                    onNewChatClick = onNewChat,
+                    onOpenSettings = onOpenSettings,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .onSizeChanged { inputBarHeight = with(density) { it.height.toDp() } },
+            ) {
+                InputBar(
+                    text = uiState.inputText,
+                    onTextChange = onInputChange,
+                    onSend = onSend,
+                    sendEnabled = !uiState.replying,
+                    modifier = Modifier
+                        .padding(start = InputBarSideInset, end = InputBarSideInset, bottom = InputBarBottomSpacing),
+                )
+            }
         }
     }
 }
 
 /**
  * The conversation, newest message at the bottom. The list is laid out in reverse, so the bottom stays in view
- * while a reply streams in. A send problem shows below the last message.
+ * while a reply streams in. A send problem shows below the last message. [topInset] and [bottomInset] keep the
+ * messages clear of the header and the input bar.
  */
 @Composable
 private fun Conversation(
     messages: List<ChatMessage>,
     replyError: ReplyError?,
+    topInset: Dp,
+    bottomInset: Dp,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
         reverseLayout = true,
         verticalArrangement = Arrangement.spacedBy(MessageSpacing),
-        contentPadding = PaddingValues(vertical = MessageSpacing),
+        contentPadding = PaddingValues(top = topInset, bottom = bottomInset),
     ) {
         if (replyError != null) {
             item {
@@ -309,7 +340,7 @@ private fun MainHeader(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = HeaderMinHeight)
-            .padding(top = 8.dp),
+            .padding(top = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(

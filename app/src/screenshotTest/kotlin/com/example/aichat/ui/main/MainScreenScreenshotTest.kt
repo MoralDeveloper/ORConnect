@@ -17,6 +17,9 @@ private val SampleConversation = listOf(
     ChatMessage(ChatRole.USER, "Show a short example."),
 )
 
+// Long enough that messages run behind the header and the input bar at both ends of the list.
+private val LongConversation = List(6) { SampleConversation }.flatten()
+
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
@@ -184,6 +187,50 @@ fun MainScreenReplyFailedPortrait() {
             uiState = MainUiState(
                 messages = SampleConversation.take(1),
                 replyError = ReplyError.Failed("Rate limit exceeded"),
+                selectedModels = AddModelsSamples.models.take(1),
+            ),
+            onInputChange = {},
+            onSend = {},
+            onAddModelsOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelToggle = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
+            onOpenSettings = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun MainScreenLongConversationPortrait() {
+    AIChatTheme {
+        MainContent(
+            uiState = MainUiState(
+                messages = LongConversation,
+                selectedModels = AddModelsSamples.models.take(1),
+            ),
+            onInputChange = {},
+            onSend = {},
+            onAddModelsOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelToggle = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
+            onOpenSettings = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun MainScreenLongConversationLandscape() {
+    AIChatTheme {
+        MainContent(
+            uiState = MainUiState(
+                messages = LongConversation,
                 selectedModels = AddModelsSamples.models.take(1),
             ),
             onInputChange = {},
