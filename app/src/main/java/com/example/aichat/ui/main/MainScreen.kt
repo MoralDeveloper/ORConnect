@@ -4,6 +4,7 @@ import androidx.collection.intListOf
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +21,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CheckableDropdownMenuItem
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
@@ -36,7 +39,9 @@ import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -44,8 +49,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -56,6 +65,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -185,13 +195,16 @@ fun MainContent(
                         .padding(top = headerHeight, bottom = inputBarHeight),
                 )
             } else {
-                Conversation(
-                    messages = uiState.messages,
-                    replyError = uiState.replyError,
-                    topInset = headerHeight + MessageSpacing,
-                    bottomInset = inputBarHeight + MessageSpacing,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                // A new chat gets a new list, so it opens at its newest message with following turned on.
+                key(uiState.currentChatId) {
+                    Conversation(
+                        messages = uiState.messages,
+                        replyError = uiState.replyError,
+                        topInset = headerHeight + MessageSpacing,
+                        bottomInset = inputBarHeight + MessageSpacing,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
             Box(
                 modifier = Modifier
@@ -236,9 +249,10 @@ fun MainContent(
 }
 
 /**
- * The conversation, newest message at the bottom. The list is laid out in reverse, so the bottom stays in view
- * while a reply streams in. A send problem shows below the last message. [topInset] and [bottomInset] keep the
- * messages clear of the header and the input bar.
+ * The conversation, oldest message at the top and newest at the bottom. While a reply streams in, the list follows
+ * the newest text as long as the user is within [FollowBottomThreshold] of the bottom, so a user who scrolled up
+ * keeps their place. A send problem shows below the last message. [topInset] and [bottomInset] keep the messages
+ * clear of the header and the input bar.
  */
 @Composable
 private fun Conversation(
@@ -248,14 +262,48 @@ private fun Conversation(
     bottomInset: Dp,
     modifier: Modifier = Modifier,
 ) {
+    val listState = rememberLazyListState()
+    var followNewest by remember { mutableStateOf(true) }
+    val followThreshold = with(LocalDensity.current) { FollowBottomThreshold.roundToPx() }
+    val followConnection = remember(listState, followThreshold) {
+        object : NestedScrollConnection {
+            // Only the user's own scrolling decides whether the list follows, so the programmatic scroll to the end
+            // does not turn following off.
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput) {
+                    followNewest = listState.isNearBottom(followThreshold)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                followNewest = listState.isNearBottom(followThreshold)
+                return Velocity.Zero
+            }
+        }
+    }
+    val lastIndex = messages.size + (if (replyError != null) 1 else 0) - 1
+    LaunchedEffect(messages, replyError, bottomInset) {
+        // The bottom padding is measured after the first frame, so the end moves when it changes. Re-scrolling on
+        // that change keeps the newest message clear of the input bar.
+        if (followNewest && lastIndex >= 0) listState.scrollToEnd(lastIndex)
+    }
     LazyColumn(
-        modifier = modifier.fillMaxWidth(),
-        reverseLayout = true,
+        modifier = modifier.fillMaxWidth().nestedScroll(followConnection),
+        state = listState,
         verticalArrangement = Arrangement.spacedBy(MessageSpacing),
         contentPadding = PaddingValues(top = topInset, bottom = bottomInset),
     ) {
+        // Keyed by position from the oldest message, which a new message never changes, so each reply keeps its
+        // bubble and its charts do not animate again.
+        items(
+            count = messages.size,
+            key = { position -> position },
+        ) { position ->
+            MessageBubble(messages[position])
+        }
         if (replyError != null) {
-            item {
+            item(key = "reply-error") {
                 Text(
                     text = replyError.message(),
                     style = MaterialTheme.typography.bodyMedium,
@@ -263,17 +311,32 @@ private fun Conversation(
                 )
             }
         }
-        // Keyed by position from the oldest message, which a new message never changes. Keying by the reversed
-        // position would move every bubble to another item when a message is added, so each reply would be rebuilt
-        // and its charts would animate again.
-        items(
-            count = messages.size,
-            key = { position -> messages.size - 1 - position },
-        ) { position ->
-            MessageBubble(messages[messages.size - 1 - position])
-        }
     }
 }
+
+/**
+ * Scrolls until the end of the last item is in view. The last item can be taller than the viewport, so this keeps
+ * scrolling past its top edge until the list cannot move further.
+ */
+private suspend fun LazyListState.scrollToEnd(lastIndex: Int) {
+    scrollToItem(lastIndex)
+    while (canScrollForward) scrollBy(ScrollToEndStep)
+}
+
+/** True when the last item ends within [thresholdPx] of the bottom of the list, not counting the bottom padding. */
+private fun LazyListState.isNearBottom(thresholdPx: Int): Boolean {
+    val info = layoutInfo
+    val last = info.visibleItemsInfo.lastOrNull() ?: return true
+    if (last.index != info.totalItemsCount - 1) return false
+    val gapToBottom = info.viewportEndOffset - info.afterContentPadding - (last.offset + last.size)
+    return gapToBottom <= thresholdPx
+}
+
+// Larger than any screen, so one step reaches the end; the list stops at its end.
+private const val ScrollToEndStep = 10_000f
+
+// How far from the bottom the user can be and still have the list follow a streaming reply.
+private val FollowBottomThreshold = 48.dp
 
 /** A user message in a rounded bubble on the right. The assistant's reply is on the left and is drawn as [AssistantReply]. */
 @Composable
