@@ -1,7 +1,6 @@
 package com.example.aichat.ui.main
 
 import androidx.collection.intListOf
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,6 +40,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -76,8 +78,11 @@ private val HeaderActionGap = 10.dp
 // Lowest point the header may take, so its buttons keep a readable touch target.
 private val HeaderMinHeight = 56.dp
 
-// Opacity of the header and input bar backgrounds. Three-quarter opacity lets the conversation show faintly through them.
+// Opacity of the header and input bar backgrounds once they are fully faded in.
 private const val BarBackgroundAlpha = 0.75f
+
+// Distance over which the header and input bar fade in from transparent to [BarBackgroundAlpha].
+private val BarFadeDistance = 30.dp
 
 // Space between the header and the input bar's gesture-bar inset.
 private val InputBarBottomSpacing = 12.dp
@@ -161,7 +166,6 @@ fun MainContent(
     val density = LocalDensity.current
     var headerHeight by remember { mutableStateOf(0.dp) }
     var inputBarHeight by remember { mutableStateOf(0.dp) }
-    val barBackground = MaterialTheme.colorScheme.background.copy(alpha = BarBackgroundAlpha)
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         AdaptiveContent(
             modifier = Modifier.safeDrawingPadding(),
@@ -187,7 +191,7 @@ fun MainContent(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .background(barBackground)
+                    .barBackground(MaterialTheme.colorScheme.background, fadeAtBottom = true)
                     .onSizeChanged { headerHeight = with(density) { it.height.toDp() } },
             ) {
                 MainHeader(
@@ -209,7 +213,7 @@ fun MainContent(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .background(barBackground)
+                    .barBackground(MaterialTheme.colorScheme.background, fadeAtBottom = false)
                     .onSizeChanged { inputBarHeight = with(density) { it.height.toDp() } },
             ) {
                 InputBar(
@@ -325,6 +329,23 @@ private fun MainIntro(subtitleSeed: Int, modifier: Modifier = Modifier) {
             textAlign = TextAlign.Center,
         )
     }
+}
+
+/**
+ * Paints a bar's background in [color] at [BarBackgroundAlpha]. The paint fades in from transparent over
+ * [BarFadeDistance] at the edge where the conversation scrolls under the bar, so messages fade out instead of
+ * cutting off. [fadeAtBottom] picks that edge: the header's bottom edge, or the input bar's top edge.
+ */
+private fun Modifier.barBackground(color: Color, fadeAtBottom: Boolean): Modifier = drawBehind {
+    val solid = color.copy(alpha = BarBackgroundAlpha)
+    val clear = color.copy(alpha = 0f)
+    val fade = BarFadeDistance.toPx()
+    val brush = if (fadeAtBottom) {
+        Brush.verticalGradient(listOf(solid, clear), startY = size.height - fade, endY = size.height)
+    } else {
+        Brush.verticalGradient(listOf(clear, solid), startY = 0f, endY = fade)
+    }
+    drawRect(brush)
 }
 
 /**
