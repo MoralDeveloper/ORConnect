@@ -78,6 +78,13 @@ class SettingsRepository(
         saveList(KeySelectedModels, models, OpenRouterModel.serializer())
     }
 
+    /** Returns the model chosen for audio input, or null when none is chosen. */
+    fun loadAudioModel(): OpenRouterModel? = loadList(KeyAudioModel, OpenRouterModel.serializer()).firstOrNull()
+
+    fun saveAudioModel(model: OpenRouterModel) {
+        saveList(KeyAudioModel, listOf(model), OpenRouterModel.serializer())
+    }
+
     /** Returns the list stored under [key], or an empty list when nothing is stored or it cannot be read. */
     private fun <T> loadList(key: String, itemSerializer: KSerializer<T>): List<T> {
         val stored = preferences.getString(key, null) ?: return emptyList()
@@ -99,5 +106,6 @@ class SettingsRepository(
         private const val KeyFavoriteModelIds = "favorite_model_ids"
         private const val KeyRecentModelIds = "recent_model_ids"
         private const val KeySelectedModels = "selected_models"
+        private const val KeyAudioModel = "audio_model"
     }
 }

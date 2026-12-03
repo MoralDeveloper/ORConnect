@@ -135,6 +135,26 @@ class ModelsRepositoryTest {
     }
 
     @Test
+    fun aModelAcceptsAudioInputWhenTheCatalogListsAudioAsAnInputType() {
+        val transport = FakeTransport { url, _ ->
+            if (url.contains("offset=0")) {
+                """{"data":[
+                    {"id":"a/audio","name":"Audio","architecture":{
+                        "modality":"text+audio->text","input_modalities":["text","audio"],"tokenizer":"Other"}},
+                    {"id":"a/text","name":"Text","architecture":{"input_modalities":["text","image"]}},
+                    {"id":"a/unlisted","name":"Unlisted"}
+                ]}"""
+            } else {
+                catalogJson()
+            }
+        }
+
+        val models = runBlocking { ModelsRepository(settings, transport).loadModels() }
+
+        assertEquals(listOf(true, false, false), models.map { it.supportsAudioInput })
+    }
+
+    @Test
     fun whenBothEndpointsFailTheLoadThrows() {
         settings.saveOpenRouterKey("sk-or-v1-invalid")
         val transport = FakeTransport { url, _ ->

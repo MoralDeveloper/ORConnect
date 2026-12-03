@@ -1,6 +1,7 @@
 package com.example.aichat.data.settings
 
 import android.content.Context
+import com.example.aichat.data.models.ModelArchitecture
 import com.example.aichat.data.models.OpenRouterModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -159,5 +160,22 @@ class SettingsRepositoryTest {
 
         assertEquals(emptyList<String>(), loaded.supportedParameters)
         assertEquals(false, loaded.supportsTools)
+    }
+
+    @Test
+    fun noAudioModelIsChosenUntilSaved() {
+        assertNull(repository.loadAudioModel())
+    }
+
+    @Test
+    fun theAudioModelIsKeptWithItsNameAndInputTypesAcrossRepositories() {
+        val model = OpenRouterModel(
+            id = "openai/gpt-4o-audio-preview",
+            name = "OpenAI: GPT-4o Audio",
+            architecture = ModelArchitecture(listOf("text", "audio")),
+        )
+        repository.saveAudioModel(model)
+
+        assertEquals(model, SettingsRepository(preferences, testSecretCipher()).loadAudioModel())
     }
 }

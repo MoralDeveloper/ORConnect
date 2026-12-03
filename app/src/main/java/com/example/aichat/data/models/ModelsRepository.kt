@@ -9,19 +9,31 @@ import java.io.IOException
 
 /**
  * One entry from the OpenRouter catalog. Variants such as `:free` are separate entries with their own [id].
- * [supportedParameters] lists the request parameters the model accepts, such as `tools`.
+ * [supportedParameters] lists the request parameters the model accepts, such as `tools`. [architecture] lists the
+ * input types the model reads.
  */
 @Serializable
 data class OpenRouterModel(
     val id: String,
     val name: String = "",
     @SerialName("supported_parameters") val supportedParameters: List<String> = emptyList(),
+    val architecture: ModelArchitecture = ModelArchitecture(),
 ) {
     /** True when the model accepts the `tools` parameter, which lets it call the functions the app offers. */
     val supportsTools: Boolean get() = TOOLS_PARAMETER in supportedParameters
+
+    /** True when the model accepts audio as input. */
+    val supportsAudioInput: Boolean get() = AudioModality in architecture.inputModalities
 }
 
+/** The input types a model reads, such as `text`, `image`, `audio`, or `file`. */
+@Serializable
+data class ModelArchitecture(
+    @SerialName("input_modalities") val inputModalities: List<String> = emptyList(),
+)
+
 private const val TOOLS_PARAMETER = "tools"
+private const val AudioModality = "audio"
 
 @Serializable
 private class ModelsPage(
