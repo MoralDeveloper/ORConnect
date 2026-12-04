@@ -159,17 +159,23 @@ class MainViewModel(
         }
         viewModelScope.launch {
             saveChat(chatId, history)
-            streamReply(apiKey, model.id, model.supportsTools, history)
+            streamReply(apiKey, model.id, model.supportsTools, state.webSearchEnabled, history)
             saveChat(chatId, _uiState.value.messages)
         }
     }
 
     /** Streams the reply into the last message. A failure keeps the text received before it. */
-    private suspend fun streamReply(apiKey: String, modelId: String, supportsTools: Boolean, history: List<ChatMessage>) {
+    private suspend fun streamReply(
+        apiKey: String,
+        modelId: String,
+        supportsTools: Boolean,
+        webSearch: Boolean,
+        history: List<ChatMessage>,
+    ) {
         val reply = StringBuilder()
         var problem: ReplyError? = null
         try {
-            chatService.streamReply(apiKey, modelId, history, supportsTools).collect { fragment ->
+            chatService.streamReply(apiKey, modelId, history, supportsTools, webSearch).collect { fragment ->
                 reply.append(fragment)
                 _uiState.update { state ->
                     val messages = state.messages.dropLast(1) + ChatMessage(ChatRole.ASSISTANT, reply.toString())

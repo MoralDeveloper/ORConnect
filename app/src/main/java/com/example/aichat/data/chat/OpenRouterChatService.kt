@@ -12,6 +12,11 @@ import kotlinx.coroutines.job
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -52,14 +57,16 @@ interface ChatService {
     /**
      * Streams the reply to [messages] from [model] as text fragments. Fragments already emitted are kept when the
      * stream later fails. When [supportsTools] is true, the model may call the app's tools, and each graph it draws is
-     * emitted as a fenced `chart` block in the text. Throws [ChatStreamException] when the request is rejected or
-     * OpenRouter reports an error, and [ChatInterruptedException] when the connection ends before the stream is complete.
+     * emitted as a fenced `chart` block in the text. When [webSearch] is true, OpenRouter's web search is offered to
+     * the model. Throws [ChatStreamException] when the request is rejected or OpenRouter reports an error, and
+     * [ChatInterruptedException] when the connection ends before the stream is complete.
      */
     fun streamReply(
         apiKey: String,
         model: String,
         messages: List<ChatMessage>,
         supportsTools: Boolean = false,
+        webSearch: Boolean = false,
     ): Flow<String>
 }
 
@@ -86,6 +93,7 @@ class OpenRouterChatService(
         model: String,
         messages: List<ChatMessage>,
         supportsTools: Boolean,
+        webSearch: Boolean,
     ): Flow<String> = flow {
         // The system prompt is sent with the request only. It is not part of the conversation shown to the user.
         val system = if (supportsTools) SystemPrompt + "\n" + ToolSystemPrompt else SystemPrompt
@@ -94,7 +102,7 @@ class OpenRouterChatService(
         while (true) {
             // Tools are offered until the round limit. After it, the model has to answer in text.
             val offerTools = supportsTools && toolRounds < MaxToolRounds
-            val round = streamRound(apiKey, model, conversation, if (offerTools) listOf(PlotFunctionsTool) else null)
+            val round = streamRound(apiKey, model, conversation, requestTools(offerTools, webSearch))
             if (!offerTools || round.toolCalls.isEmpty()) return@flow
 
             toolRounds++
@@ -115,7 +123,7 @@ class OpenRouterChatService(
         apiKey: String,
         model: String,
         conversation: List<ChatMessage>,
-        tools: List<ToolDefinition>?,
+        tools: List<JsonElement>?,
     ): StreamedRound {
         val body = Json.encodeToString(
             ChatRequest.serializer(),
@@ -170,12 +178,18 @@ class OpenRouterChatService(
     private fun rejectionMessage(response: Response): String =
         errorMessageInJson(response.body.string()) ?: "HTTP ${response.code}"
 
+    /** The `tools` of one round: the plot tool while it is offered, and the web search tool when it is enabled. */
+    private fun requestTools(offerPlot: Boolean, webSearch: Boolean): List<JsonElement>? = buildList {
+        if (offerPlot) add(Json.encodeToJsonElement(ToolDefinition.serializer(), PlotFunctionsTool))
+        if (webSearch) add(WebSearchTool)
+    }.ifEmpty { null }
+
     @Serializable
     private class ChatRequest(
         val model: String,
         val messages: List<ChatMessage>,
         val stream: Boolean,
-        val tools: List<ToolDefinition>? = null,
+        val tools: List<JsonElement>? = null,
     )
 
     private companion object {
@@ -186,6 +200,18 @@ class OpenRouterChatService(
 
 /** The text and the tool calls of one streamed request. */
 private class StreamedRound(val text: String, val toolCalls: List<ToolCall>)
+
+/**
+ * OpenRouter's web search server tool. OpenRouter runs the search itself and the model answers from its results, so the
+ * app runs no call for it and the tool is never returned as a tool call.
+ */
+private val WebSearchTool: JsonObject = buildJsonObject {
+    put("type", "openrouter:web_search")
+    putJsonObject("parameters") {
+        put("engine", "exa")
+        put("max_results", 5)
+    }
+}
 
 /** A tool call while its fragments are still arriving. Its arguments are the fragments joined in order. */
 private class PendingToolCall(private val index: Int) {

@@ -244,6 +244,20 @@ class MainViewModelTest {
     }
 
     @Test
+    fun theRequestAsksForWebSearchOnlyWhenItIsEnabled() {
+        viewModel.onModelToggle(GPT)
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        assertFalse(chatService.requests.single().webSearch)
+
+        viewModel.onWebSearchChange(true)
+        viewModel.onInputChange("Again")
+        viewModel.onSend()
+
+        assertTrue(chatService.requests.last().webSearch)
+    }
+
+    @Test
     fun aFollowUpSendsTheWholeConversationSoFar() {
         viewModel.onModelToggle(GPT)
         chatService.reply = flowOf("Hello")
@@ -576,12 +590,19 @@ class MainViewModelTest {
             model: String,
             messages: List<ChatMessage>,
             supportsTools: Boolean,
+            webSearch: Boolean,
         ): Flow<String> {
-            requests += Request(apiKey, model, messages, supportsTools)
+            requests += Request(apiKey, model, messages, supportsTools, webSearch)
             return reply
         }
 
-        data class Request(val apiKey: String, val model: String, val messages: List<ChatMessage>, val supportsTools: Boolean)
+        data class Request(
+            val apiKey: String,
+            val model: String,
+            val messages: List<ChatMessage>,
+            val supportsTools: Boolean,
+            val webSearch: Boolean,
+        )
     }
 
     /** Serves [body] as the catalog, or fails as if offline when it is null, and counts the requests. */

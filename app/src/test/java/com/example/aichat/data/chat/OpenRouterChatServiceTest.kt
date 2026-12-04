@@ -256,6 +256,49 @@ class OpenRouterChatServiceTest {
     }
 
     @Test
+    fun withWebSearchTheOpenRouterSearchToolIsOfferedWithExaAndFiveResults() {
+        enqueueStream(event(chunk("Found it.")), event("[DONE]"))
+
+        val output = streamAll(webSearch = true).joinToString("")
+
+        assertEquals("Found it.", output)
+        val tools = bodyOf(server.takeRequest())["tools"]!!.jsonArray
+        assertEquals(
+            listOf(Json.parseToJsonElement("""{"type":"openrouter:web_search","parameters":{"engine":"exa","max_results":5}}""")),
+            tools.toList(),
+        )
+    }
+
+    @Test
+    fun theWebSearchToolIsOfferedAlongsideThePlotToolWhenBothAreOn() {
+        enqueueStream(event(chunk("Hi.")), event("[DONE]"))
+
+        streamAll(supportsTools = true, webSearch = true)
+
+        val tools = bodyOf(server.takeRequest())["tools"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(
+            listOf("function", "openrouter:web_search"),
+            tools.map { it["type"]?.jsonPrimitive?.contentOrNull },
+        )
+        assertEquals("plot_functions", tools[0]["function"]!!.jsonObject["name"]?.jsonPrimitive?.contentOrNull)
+    }
+
+    @Test
+    fun theWebSearchToolIsOfferedOnEveryRoundOfAToolReply() {
+        val arguments = """{"functions":[{"expression":"x"}],"x_min":0,"x_max":1}"""
+        enqueueStream(toolCallChunk(arguments, id = "call_1", name = "plot_functions"), event("[DONE]"))
+        enqueueStream(event(chunk("Done.")), event("[DONE]"))
+
+        streamAll(supportsTools = true, webSearch = true)
+
+        repeat(2) {
+            val tools = bodyOf(server.takeRequest())["tools"]!!.jsonArray.map { it.jsonObject }
+            assertEquals(2, tools.size)
+            assertEquals("openrouter:web_search", tools[1]["type"]?.jsonPrimitive?.contentOrNull)
+        }
+    }
+
+    @Test
     fun toolsAreNoLongerOfferedAfterTheRoundLimit() {
         val arguments = """{"functions":[{"expression":"x"}],"x_min":0,"x_max":1}"""
         repeat(MaxToolRounds) {
@@ -316,19 +359,20 @@ class OpenRouterChatServiceTest {
         server.enqueue(response.build())
     }
 
-    private fun streamAll(supportsTools: Boolean = false): List<String> {
+    private fun streamAll(supportsTools: Boolean = false, webSearch: Boolean = false): List<String> {
         val received = mutableListOf<String>()
-        streamInto(received, supportsTools)
+        streamInto(received, supportsTools, webSearch)
         return received
     }
 
-    private fun streamInto(received: MutableList<String>, supportsTools: Boolean = false) {
+    private fun streamInto(received: MutableList<String>, supportsTools: Boolean = false, webSearch: Boolean = false) {
         runBlocking {
             service.streamReply(
                 apiKey = "sk-test",
                 model = "openai/gpt-4o",
                 messages = listOf(ChatMessage(ChatRole.USER, "Hi")),
                 supportsTools = supportsTools,
+                webSearch = webSearch,
             ).collect { received += it }
         }
     }
