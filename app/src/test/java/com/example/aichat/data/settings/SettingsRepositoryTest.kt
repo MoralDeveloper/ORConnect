@@ -7,6 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -177,5 +178,19 @@ class SettingsRepositoryTest {
         repository.saveAudioModel(model)
 
         assertEquals(model, SettingsRepository(preferences, testSecretCipher()).loadAudioModel())
+    }
+
+    @Test
+    fun webSearchIsOffUntilSaved() {
+        assertFalse(repository.loadWebSearchEnabled())
+    }
+
+    @Test
+    fun theWebSearchChoiceIsKeptAcrossRepositories() {
+        repository.saveWebSearchEnabled(true)
+        assertTrue(SettingsRepository(preferences, testSecretCipher()).loadWebSearchEnabled())
+
+        repository.saveWebSearchEnabled(false)
+        assertFalse(SettingsRepository(preferences, testSecretCipher()).loadWebSearchEnabled())
     }
 }

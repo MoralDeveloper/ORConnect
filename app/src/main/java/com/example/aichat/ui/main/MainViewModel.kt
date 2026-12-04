@@ -53,7 +53,7 @@ data class MainUiState(
     val chatsOpen: Boolean = false,
     /** Whether the chat settings side sheet is open, opened from the "Chat settings" item in the input bar menu. */
     val chatSettingsOpen: Boolean = false,
-    /** Whether web search is on. It is kept in memory only, so it resets when the app restarts. */
+    /** Whether web search is on. It is saved, so it stays on or off after the app restarts. */
     val webSearchEnabled: Boolean = false,
     /** Saved chats, most recently updated first. */
     val chats: List<SavedChat> = emptyList(),
@@ -88,6 +88,7 @@ class MainViewModel(
         MainUiState(
             subtitleSeed = random.nextInt(),
             selectedModels = settingsRepository.loadSelectedModels(),
+            webSearchEnabled = settingsRepository.loadWebSearchEnabled(),
         ),
     )
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
@@ -225,6 +226,7 @@ class MainViewModel(
     }
 
     fun onWebSearchChange(enabled: Boolean) {
+        settingsRepository.saveWebSearchEnabled(enabled)
         _uiState.update { it.copy(webSearchEnabled = enabled) }
     }
 

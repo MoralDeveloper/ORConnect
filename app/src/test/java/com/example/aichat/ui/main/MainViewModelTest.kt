@@ -405,6 +405,15 @@ class MainViewModelTest {
     }
 
     @Test
+    fun webSearchChoiceIsSavedForTheNextLaunch() {
+        viewModel.onWebSearchChange(true)
+
+        val nextLaunch = newViewModel(SettingsRepository(preferences, testSecretCipher()))
+
+        assertTrue(nextLaunch.uiState.value.webSearchEnabled)
+    }
+
+    @Test
     fun sendingSavesTheChatAndListsItWithItsTitle() {
         viewModel.onModelToggle(GPT)
         chatService.reply = flowOf("Hello")

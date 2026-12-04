@@ -85,6 +85,13 @@ class SettingsRepository(
         saveList(KeyAudioModel, listOf(model), OpenRouterModel.serializer())
     }
 
+    /** Returns whether web search is on. It is off until the user turns it on. */
+    fun loadWebSearchEnabled(): Boolean = preferences.getBoolean(KeyWebSearchEnabled, false)
+
+    fun saveWebSearchEnabled(enabled: Boolean) {
+        preferences.edit { putBoolean(KeyWebSearchEnabled, enabled) }
+    }
+
     /** Returns the list stored under [key], or an empty list when nothing is stored or it cannot be read. */
     private fun <T> loadList(key: String, itemSerializer: KSerializer<T>): List<T> {
         val stored = preferences.getString(key, null) ?: return emptyList()
@@ -107,5 +114,6 @@ class SettingsRepository(
         private const val KeyRecentModelIds = "recent_model_ids"
         private const val KeySelectedModels = "selected_models"
         private const val KeyAudioModel = "audio_model"
+        private const val KeyWebSearchEnabled = "web_search_enabled"
     }
 }
