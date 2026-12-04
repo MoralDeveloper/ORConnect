@@ -42,6 +42,7 @@
     <string name="gallery">Gallery</string>
     <string name="files">Files</string>
     <string name="chat_settings">Chat settings</string>
+    <string name="web_search">Web Search</string>
     <string name="voice_input">Voice input</string>
     <string name="voice_mode">Voice mode</string>
     <string name="input_placeholder">Ask anything</string>

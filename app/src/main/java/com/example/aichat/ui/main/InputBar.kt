@@ -105,7 +105,7 @@ private val InputBarImeSettleTolerance = 24.dp
  * once the keyboard is gone. A bar with text stays wide. Tapping the bar while the keyboard hides reopens it.
  *
  * [onSend] runs when the send button is tapped. [sendEnabled] turns the send button off, for example while a
- * reply is still streaming in.
+ * reply is still streaming in. [onChatSettingsClick] runs when "Chat settings" is picked from the plus menu.
  */
 @Composable
 fun InputBar(
@@ -114,6 +114,7 @@ fun InputBar(
     modifier: Modifier = Modifier,
     onSend: () -> Unit = {},
     sendEnabled: Boolean = true,
+    onChatSettingsClick: () -> Unit = {},
     imeInsets: WindowInsets = WindowInsets.ime,
 ) {
 
@@ -201,6 +202,7 @@ fun InputBar(
         expansion = expansion,
         menuExpanded = menuExpanded,
         onMenuExpandedChange = { menuExpanded = it },
+        onChatSettingsClick = onChatSettingsClick,
         modifier = modifier,
         fieldModifier = Modifier
             .focusRequester(focusRequester)
@@ -225,8 +227,9 @@ fun InputBar(
 /**
  * The input bar's layout at a given [expansion] and menu state. It holds no state, so previews and screenshot
  * tests can pin the width and the menu. [fieldModifier] is applied to the text field, [onMenuExpandedChange]
- * is called by the plus button, and [onBarClick] runs when the bar is tapped. [showSend] swaps the primary
- * button from voice mode to send, which calls [onSend] when [sendEnabled] is true.
+ * is called by the plus button, and [onBarClick] runs when the bar is tapped. [onChatSettingsClick] runs when
+ * "Chat settings" is picked from the plus menu. [showSend] swaps the primary button from voice mode to send,
+ * which calls [onSend] when [sendEnabled] is true.
  */
 @Composable
 internal fun InputBarContent(
@@ -238,6 +241,7 @@ internal fun InputBarContent(
     modifier: Modifier = Modifier,
     fieldModifier: Modifier = Modifier,
     onBarClick: () -> Unit = {},
+    onChatSettingsClick: () -> Unit = {},
     showSend: Boolean = false,
     sendEnabled: Boolean = true,
     onSend: () -> Unit = {},
@@ -276,7 +280,10 @@ internal fun InputBarContent(
             InputBarMenuItem(
                 label = R.string.chat_settings,
                 icon = R.drawable.ic_settings,
-                onClick = { onMenuExpandedChange(false) },
+                onClick = {
+                    onMenuExpandedChange(false)
+                    onChatSettingsClick()
+                },
             )
         }
         HorizontalFloatingToolbar(

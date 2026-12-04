@@ -137,6 +137,7 @@ fun MainScreen(
         onModelMenuOpenChange = viewModel::onModelMenuOpenChange,
         onModelToggle = viewModel::onModelToggle,
         onChatsOpenChange = viewModel::onChatsOpenChange,
+        onChatSettingsOpenChange = viewModel::onChatSettingsOpenChange,
         onNewChat = viewModel::onNewChat,
         onOpenSettings = onOpenSettings,
     )
@@ -147,6 +148,13 @@ fun MainScreen(
             selectedModelIds = uiState.selectedModels.map { it.id },
             onModelSelect = viewModel::onModelToggle,
             onDismissRequest = { viewModel.onAddModelsOpenChange(false) },
+        )
+    }
+    if (uiState.chatSettingsOpen) {
+        ChatSettingsSheet(
+            webSearchEnabled = uiState.webSearchEnabled,
+            onWebSearchChange = viewModel::onWebSearchChange,
+            onDismissRequest = { viewModel.onChatSettingsOpenChange(false) },
         )
     }
     if (uiState.chatsOpen) {
@@ -178,6 +186,7 @@ fun MainContent(
     onChatsOpenChange: (Boolean) -> Unit,
     onNewChat: () -> Unit,
     onOpenSettings: () -> Unit,
+    onChatSettingsOpenChange: (Boolean) -> Unit = {},
 ) {
     val density = LocalDensity.current
     var headerHeight by remember { mutableStateOf(0.dp) }
@@ -240,6 +249,7 @@ fun MainContent(
                     onTextChange = onInputChange,
                     onSend = onSend,
                     sendEnabled = !uiState.replying,
+                    onChatSettingsClick = { onChatSettingsOpenChange(true) },
                     modifier = Modifier
                         .padding(start = InputBarSideInset, end = InputBarSideInset, bottom = InputBarBottomSpacing),
                 )

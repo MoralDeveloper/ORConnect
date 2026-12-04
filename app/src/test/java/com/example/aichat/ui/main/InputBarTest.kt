@@ -299,6 +299,19 @@ class InputBarTest {
     }
 
     @Test
+    fun choosingChatSettingsFromThePlusMenuRequestsTheChatSettings() {
+        var requests = 0
+        showInputBar(onChatSettingsClick = { requests++ })
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText(context.getString(R.string.chat_settings)).performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(1, requests)
+    }
+
+    @Test
     fun openingTheMenuDoesNotMoveTheBarContents() {
         showInputBar()
         val before = barElementBounds()
@@ -385,7 +398,11 @@ class InputBarTest {
         composeTestRule.onNodeWithTag(InputBarTestTag).fetchSemanticsNode().boundsInRoot.width
 
     /** Places the bar at the bottom of a full-size screen, as the main screen does, so the menu has room above it. */
-    private fun showInputBar(onSend: () -> Unit = {}, sendEnabled: Boolean = true) {
+    private fun showInputBar(
+        onSend: () -> Unit = {},
+        sendEnabled: Boolean = true,
+        onChatSettingsClick: () -> Unit = {},
+    ) {
         composeTestRule.setContent {
             AIChatTheme {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
@@ -395,6 +412,7 @@ class InputBarTest {
                             onTextChange = { input.value = it },
                             onSend = onSend,
                             sendEnabled = sendEnabled,
+                            onChatSettingsClick = onChatSettingsClick,
                             imeInsets = FakeImeInsets(imeBottom),
                         )
                     }

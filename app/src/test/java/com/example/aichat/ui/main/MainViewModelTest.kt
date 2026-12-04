@@ -369,6 +369,28 @@ class MainViewModelTest {
     }
 
     @Test
+    fun theChatSettingsSheetIsClosedInitiallyAndOpensAndCloses() {
+        assertFalse(viewModel.uiState.value.chatSettingsOpen)
+
+        viewModel.onChatSettingsOpenChange(true)
+        assertTrue(viewModel.uiState.value.chatSettingsOpen)
+
+        viewModel.onChatSettingsOpenChange(false)
+        assertFalse(viewModel.uiState.value.chatSettingsOpen)
+    }
+
+    @Test
+    fun webSearchIsOffInitiallyAndCanBeTurnedOnAndOff() {
+        assertFalse(viewModel.uiState.value.webSearchEnabled)
+
+        viewModel.onWebSearchChange(true)
+        assertTrue(viewModel.uiState.value.webSearchEnabled)
+
+        viewModel.onWebSearchChange(false)
+        assertFalse(viewModel.uiState.value.webSearchEnabled)
+    }
+
+    @Test
     fun sendingSavesTheChatAndListsItWithItsTitle() {
         viewModel.onModelToggle(GPT)
         chatService.reply = flowOf("Hello")

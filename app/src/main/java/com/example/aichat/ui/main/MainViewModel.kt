@@ -51,6 +51,10 @@ data class MainUiState(
     val addModelsOpen: Boolean = false,
     /** Whether the chat history side sheet is open, opened from the menu button. */
     val chatsOpen: Boolean = false,
+    /** Whether the chat settings side sheet is open, opened from the "Chat settings" item in the input bar menu. */
+    val chatSettingsOpen: Boolean = false,
+    /** Whether web search is on. It is kept in memory only, so it resets when the app restarts. */
+    val webSearchEnabled: Boolean = false,
     /** Saved chats, most recently updated first. */
     val chats: List<SavedChat> = emptyList(),
     /** The saved chat the conversation belongs to. It is null until the first message of a new chat is sent. */
@@ -208,6 +212,14 @@ class MainViewModel(
 
     fun onChatsOpenChange(open: Boolean) {
         _uiState.update { it.copy(chatsOpen = open) }
+    }
+
+    fun onChatSettingsOpenChange(open: Boolean) {
+        _uiState.update { it.copy(chatSettingsOpen = open) }
+    }
+
+    fun onWebSearchChange(enabled: Boolean) {
+        _uiState.update { it.copy(webSearchEnabled = enabled) }
     }
 
     /**
