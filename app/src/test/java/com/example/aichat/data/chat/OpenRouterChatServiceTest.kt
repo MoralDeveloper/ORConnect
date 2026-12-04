@@ -324,6 +324,44 @@ class OpenRouterChatServiceTest {
         assertEquals(1, server.requestCount)
     }
 
+    @Test
+    fun citedSourcesAreShownAsASearchBlockBeforeTheReplyText() {
+        enqueueStream(
+            citationChunk("https://a.example/", "https://b.example/"),
+            citationChunk("https://a.example/"),
+            event(chunk("Here are the news.")),
+            event("[DONE]"),
+        )
+
+        val output = streamAll(webSearch = true).joinToString("")
+
+        assertEquals("\n\n```web-search\n{\"query\":\"Hi\",\"results\":2}\n```\n\nHere are the news.", output)
+    }
+
+    @Test
+    fun aSearchWithoutTextIsShownAtTheEndOfTheRound() {
+        enqueueStream(citationChunk("https://a.example/"), event("[DONE]"))
+
+        val output = streamAll(webSearch = true).joinToString("")
+
+        assertEquals("\n\n```web-search\n{\"query\":\"Hi\",\"results\":1}\n```\n\n", output)
+    }
+
+    @Test
+    fun aReplyWithoutCitationsHasNoSearchBlock() {
+        enqueueStream(event(chunk("Plain.")), event("[DONE]"))
+
+        assertEquals("Plain.", streamAll(webSearch = true).joinToString(""))
+    }
+
+    /** A chunk that cites the given URLs, as OpenRouter's web search sends them before the reply text. */
+    private fun citationChunk(vararg urls: String): String {
+        val annotations = urls.joinToString(",") {
+            """{"type":"url_citation","url_citation":{"url":"$it"}}"""
+        }
+        return event("""{"choices":[{"delta":{"content":"","role":"assistant","annotations":[$annotations]}}]}""")
+    }
+
     /** One complete event: a `data:` line followed by the blank line that ends it. */
     private fun event(payload: String) = "data: $payload\n\n"
 

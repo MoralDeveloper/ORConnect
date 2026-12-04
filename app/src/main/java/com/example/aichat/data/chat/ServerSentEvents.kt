@@ -24,6 +24,12 @@ internal sealed interface StreamEvent {
      */
     data class ToolCalls(val calls: List<ToolCallDelta>, val text: String?) : StreamEvent
 
+    /**
+     * Web sources the model cites, sent as annotations with their URLs. [text] is the text sent in the same chunk, if
+     * any, and is null when it is empty.
+     */
+    data class Sources(val urls: List<String>, val text: String?) : StreamEvent
+
     /** The stream is complete. */
     data object Done : StreamEvent
 
@@ -67,8 +73,17 @@ internal fun parseStreamEvent(payload: String): StreamEvent {
     val text = (delta?.get("content") as? JsonPrimitive)?.takeIf { it.isString }?.content
     val toolCalls = toolCallDeltasOf(delta?.get("tool_calls"))
     if (toolCalls.isNotEmpty()) return StreamEvent.ToolCalls(toolCalls, text)
+    val sources = sourceUrlsOf(delta?.get("annotations"))
+    if (sources.isNotEmpty()) return StreamEvent.Sources(sources, text?.takeIf { it.isNotEmpty() })
     return if (text == null) StreamEvent.Empty else StreamEvent.Text(text)
 }
+
+/** Reads the URLs of the `url_citation` annotations in a delta. Other kinds of annotation are ignored. */
+private fun sourceUrlsOf(element: JsonElement?): List<String> =
+    (element as? JsonArray).orEmpty().mapNotNull { item ->
+        val citation = (item as? JsonObject)?.get("url_citation") as? JsonObject
+        stringOf(citation?.get("url"))
+    }
 
 /** Reads the fragments in a `tool_calls` array. A fragment without an `index` takes its position in the array. */
 private fun toolCallDeltasOf(element: JsonElement?): List<ToolCallDelta> =

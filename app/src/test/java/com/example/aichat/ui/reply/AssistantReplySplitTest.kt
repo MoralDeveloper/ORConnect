@@ -116,4 +116,24 @@ class AssistantReplySplitTest {
             splitReply("```chart\n{\"type\": \"line\""),
         )
     }
+
+    @Test
+    fun aValidWebSearchBlockIsItsOwnBlockAndIsNotJoinedToTheText() {
+        val status = WebSearchStatus("latest Android news", 5)
+        val fence = "```web-search\n{\"query\":\"latest Android news\",\"results\":5}\n```"
+        assertEquals(
+            listOf(
+                ReplyBlock("Searching:", hasMath = false),
+                ReplyBlock(fence, hasMath = false, search = status),
+                ReplyBlock("Done.", hasMath = false),
+            ),
+            groupReply(splitReply("Searching:\n$fence\nDone.")),
+        )
+    }
+
+    @Test
+    fun anInvalidWebSearchBlockStaysACodeBlock() {
+        val fence = "```web-search\n{\"query\":\"news\",\"results\":0}\n```"
+        assertEquals(listOf(ReplyBlock(fence, hasMath = false)), splitReply(fence))
+    }
 }

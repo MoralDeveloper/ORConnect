@@ -43,6 +43,11 @@
     <string name="files">Files</string>
     <string name="chat_settings">Chat settings</string>
     <string name="web_search">Web Search</string>
+    <string name="web_search_searched_for">Searched for</string>
+    <plurals name="web_search_results">
+        <item quantity="one">%d result</item>
+        <item quantity="other">%d results</item>
+    </plurals>
     <string name="voice_input">Voice input</string>
     <string name="voice_mode">Voice mode</string>
     <string name="input_placeholder">Ask anything</string>

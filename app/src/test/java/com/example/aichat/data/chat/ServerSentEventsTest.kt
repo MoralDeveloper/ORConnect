@@ -133,4 +133,31 @@ class ServerSentEventsTest {
         assertNull(errorMessageInJson("Service Unavailable"))
         assertNull(errorMessageInJson("""{"choices":[]}"""))
     }
+
+    @Test
+    fun citationAnnotationsGiveTheirUrlsWithoutText() {
+        val payload = """{"choices":[{"delta":{"content":"","role":"assistant","annotations":[""" +
+            """{"type":"url_citation","url_citation":{"url":"https://a.example/news","title":"A"}},""" +
+            """{"type":"url_citation","url_citation":{"url":"https://b.example/","title":"B"}}]}}]}"""
+
+        assertEquals(
+            StreamEvent.Sources(listOf("https://a.example/news", "https://b.example/"), text = null),
+            parseStreamEvent(payload),
+        )
+    }
+
+    @Test
+    fun citationAnnotationsKeepTheTextInTheSameChunk() {
+        val payload = """{"choices":[{"delta":{"content":"Hi","annotations":""" +
+            """[{"type":"url_citation","url_citation":{"url":"https://a.example/"}}]}}]}"""
+
+        assertEquals(StreamEvent.Sources(listOf("https://a.example/"), text = "Hi"), parseStreamEvent(payload))
+    }
+
+    @Test
+    fun otherAnnotationsAreNotSources() {
+        val payload = """{"choices":[{"delta":{"content":"Hi","annotations":[{"type":"file"}]}}]}"""
+
+        assertEquals(StreamEvent.Text("Hi"), parseStreamEvent(payload))
+    }
 }

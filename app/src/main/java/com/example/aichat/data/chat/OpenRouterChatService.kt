@@ -1,6 +1,7 @@
 package com.example.aichat.data.chat
 
 import com.example.aichat.ui.reply.ChartSpec
+import com.example.aichat.ui.reply.WebSearchStatus
 import com.example.aichat.ui.reply.toJson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -140,6 +141,20 @@ class OpenRouterChatService(
 
         val text = StringBuilder()
         val pendingCalls = sortedMapOf<Int, PendingToolCall>()
+        // The sources cited in this round. Their status block is emitted once, before the first text that follows them.
+        val sources = LinkedHashSet<String>()
+        var sourcesShown = false
+        val query = conversation.lastOrNull { it.role == ChatRole.USER }?.content.orEmpty()
+        suspend fun emitSourcesOnce() {
+            if (sourcesShown || sources.isEmpty()) return
+            sourcesShown = true
+            emit(WebSearchStatus(query = query.replace(Whitespace, " ").trim(), results = sources.size).toBlock())
+        }
+        suspend fun emitReplyText(fragment: String) {
+            emitSourcesOnce()
+            text.append(fragment)
+            emit(fragment)
+        }
         call.execute().use { response ->
             if (!response.isSuccessful) throw ChatStreamException(rejectionMessage(response))
             val source = response.body.source()
@@ -152,25 +167,24 @@ class OpenRouterChatService(
                 }
                 val payload = dataPayloadOf(line) ?: continue
                 when (val event = parseStreamEvent(payload)) {
-                    is StreamEvent.Text -> {
-                        text.append(event.text)
-                        emit(event.text)
-                    }
+                    is StreamEvent.Text -> emitReplyText(event.text)
                     StreamEvent.Empty -> Unit
                     is StreamEvent.ToolCalls -> {
-                        event.text?.let {
-                            text.append(it)
-                            emit(it)
-                        }
+                        event.text?.let { emitReplyText(it) }
                         event.calls.forEach { delta ->
                             pendingCalls.getOrPut(delta.index) { PendingToolCall(delta.index) }.add(delta)
                         }
+                    }
+                    is StreamEvent.Sources -> {
+                        sources += event.urls
+                        event.text?.let { emitReplyText(it) }
                     }
                     StreamEvent.Done -> return@use
                     is StreamEvent.Failed -> throw ChatStreamException(event.message)
                 }
             }
         }
+        emitSourcesOnce()
         return StreamedRound(text.toString(), pendingCalls.values.map { it.toToolCall() })
     }
 
@@ -237,6 +251,11 @@ private class PendingToolCall(private val index: Int) {
  * so no line of it can close the fence.
  */
 private fun ChartSpec.toChartBlock(): String = "\n\n```chart\n${toJson()}\n```\n\n"
+
+/** The search status as a fenced `web-search` block, set apart by blank lines. Its JSON is written on one line, as for charts. */
+private fun WebSearchStatus.toBlock(): String = "\n\n```web-search\n${toJson()}\n```\n\n"
+
+private val Whitespace = Regex("\\s+")
 
 /**
  * The system prompt sent first in every request. It tells the model how to format replies for this app: Markdown,
