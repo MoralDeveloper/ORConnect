@@ -54,6 +54,22 @@ class ChatSettingsSheetTest {
     }
 
     @Test
+    fun theArrowAfterTheWebSearchSwitchOpensItsSettingsWithoutChangingTheSwitch() {
+        val requests = mutableListOf<Boolean>()
+        var settingsOpened = 0
+        setSheet(
+            webSearchEnabled = false,
+            onWebSearchChange = { requests += it },
+            onWebSearchSettingsClick = { settingsOpened++ },
+        )
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.web_search_settings)).performClick()
+
+        assertEquals(1, settingsOpened)
+        assertEquals(emptyList<Boolean>(), requests)
+    }
+
+    @Test
     fun theCloseButtonDismissesTheSheet() {
         var dismissals = 0
         setSheet(onDismissRequest = { dismissals++ })
@@ -67,6 +83,7 @@ class ChatSettingsSheetTest {
     private fun setSheet(
         webSearchEnabled: Boolean = false,
         onWebSearchChange: (Boolean) -> Unit = {},
+        onWebSearchSettingsClick: () -> Unit = {},
         onDismissRequest: () -> Unit = {},
     ) {
         composeTestRule.setContent {
@@ -74,6 +91,7 @@ class ChatSettingsSheetTest {
                 ChatSettingsSheet(
                     webSearchEnabled = webSearchEnabled,
                     onWebSearchChange = onWebSearchChange,
+                    onWebSearchSettingsClick = onWebSearchSettingsClick,
                     onDismissRequest = onDismissRequest,
                 )
             }

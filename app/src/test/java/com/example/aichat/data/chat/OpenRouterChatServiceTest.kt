@@ -7,6 +7,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonPrimitive
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -20,6 +21,9 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.example.aichat.data.settings.DefaultWebSearchEngine
+import com.example.aichat.data.settings.DefaultWebSearchMaxResults
+import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.ui.reply.parseChartSpec
 import java.util.concurrent.TimeUnit
 
@@ -270,6 +274,30 @@ class OpenRouterChatServiceTest {
     }
 
     @Test
+    fun theWebSearchToolUsesTheChosenEngineAndMaxResults() {
+        enqueueStream(event(chunk("Found it.")), event("[DONE]"))
+
+        streamAll(webSearch = true, engine = WebSearchEngine.Parallel, maxResults = 12)
+
+        val tools = bodyOf(server.takeRequest())["tools"]!!.jsonArray
+        assertEquals(
+            listOf(Json.parseToJsonElement("""{"type":"openrouter:web_search","parameters":{"engine":"parallel","max_results":12}}""")),
+            tools.toList(),
+        )
+    }
+
+    @Test
+    fun perplexityIsAskedForAtMostTwentyResults() {
+        enqueueStream(event(chunk("Found it.")), event("[DONE]"))
+
+        streamAll(webSearch = true, engine = WebSearchEngine.Perplexity, maxResults = 25)
+
+        val parameters = bodyOf(server.takeRequest())["tools"]!!.jsonArray.single().jsonObject["parameters"]!!.jsonObject
+        assertEquals("perplexity", parameters["engine"]?.jsonPrimitive?.contentOrNull)
+        assertEquals(20, parameters["max_results"]?.jsonPrimitive?.int)
+    }
+
+    @Test
     fun theWebSearchToolIsOfferedAlongsideThePlotToolWhenBothAreOn() {
         enqueueStream(event(chunk("Hi.")), event("[DONE]"))
 
@@ -397,13 +425,24 @@ class OpenRouterChatServiceTest {
         server.enqueue(response.build())
     }
 
-    private fun streamAll(supportsTools: Boolean = false, webSearch: Boolean = false): List<String> {
+    private fun streamAll(
+        supportsTools: Boolean = false,
+        webSearch: Boolean = false,
+        engine: WebSearchEngine = DefaultWebSearchEngine,
+        maxResults: Int = DefaultWebSearchMaxResults,
+    ): List<String> {
         val received = mutableListOf<String>()
-        streamInto(received, supportsTools, webSearch)
+        streamInto(received, supportsTools, webSearch, engine, maxResults)
         return received
     }
 
-    private fun streamInto(received: MutableList<String>, supportsTools: Boolean = false, webSearch: Boolean = false) {
+    private fun streamInto(
+        received: MutableList<String>,
+        supportsTools: Boolean = false,
+        webSearch: Boolean = false,
+        engine: WebSearchEngine = DefaultWebSearchEngine,
+        maxResults: Int = DefaultWebSearchMaxResults,
+    ) {
         runBlocking {
             service.streamReply(
                 apiKey = "sk-test",
@@ -411,6 +450,8 @@ class OpenRouterChatServiceTest {
                 messages = listOf(ChatMessage(ChatRole.USER, "Hi")),
                 supportsTools = supportsTools,
                 webSearch = webSearch,
+                webSearchEngine = engine,
+                webSearchMaxResults = maxResults,
             ).collect { received += it }
         }
     }

@@ -10,7 +10,12 @@ import com.example.aichat.data.chat.ChatService
 import com.example.aichat.data.chat.SavedChat
 import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.models.OpenRouterModel
+import com.example.aichat.data.settings.DefaultWebSearchEngine
+import com.example.aichat.data.settings.DefaultWebSearchMaxResults
+import com.example.aichat.data.settings.MaxWebSearchResults
+import com.example.aichat.data.settings.MinWebSearchResults
 import com.example.aichat.data.settings.SettingsRepository
+import com.example.aichat.data.settings.WebSearchEngine
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,6 +60,12 @@ data class MainUiState(
     val chatSettingsOpen: Boolean = false,
     /** Whether web search is on. It is saved, so it stays on or off after the app restarts. */
     val webSearchEnabled: Boolean = false,
+    /** The engine web search runs with. It is saved, like whether web search is on. */
+    val webSearchEngine: WebSearchEngine = DefaultWebSearchEngine,
+    /** How many results each web search asks for. It is saved, like the engine. */
+    val webSearchMaxResults: Int = DefaultWebSearchMaxResults,
+    /** Whether the web search settings dialog is open. The arrow on the Web Search row opens it. */
+    val webSearchSettingsOpen: Boolean = false,
     /** Saved chats, most recently updated first. */
     val chats: List<SavedChat> = emptyList(),
     /** The saved chat the conversation belongs to. It is null until the first message of a new chat is sent. */
@@ -89,6 +100,8 @@ class MainViewModel(
             subtitleSeed = random.nextInt(),
             selectedModels = settingsRepository.loadSelectedModels(),
             webSearchEnabled = settingsRepository.loadWebSearchEnabled(),
+            webSearchEngine = settingsRepository.loadWebSearchEngine(),
+            webSearchMaxResults = settingsRepository.loadWebSearchMaxResults(),
         ),
     )
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
@@ -160,7 +173,7 @@ class MainViewModel(
         }
         viewModelScope.launch {
             saveChat(chatId, history)
-            streamReply(apiKey, model.id, model.supportsTools, state.webSearchEnabled, history)
+            streamReply(apiKey, model.id, model.supportsTools, state, history)
             saveChat(chatId, _uiState.value.messages)
         }
     }
@@ -170,13 +183,21 @@ class MainViewModel(
         apiKey: String,
         modelId: String,
         supportsTools: Boolean,
-        webSearch: Boolean,
+        settings: MainUiState,
         history: List<ChatMessage>,
     ) {
         val reply = StringBuilder()
         var problem: ReplyError? = null
         try {
-            chatService.streamReply(apiKey, modelId, history, supportsTools, webSearch).collect { fragment ->
+            chatService.streamReply(
+                apiKey = apiKey,
+                model = modelId,
+                messages = history,
+                supportsTools = supportsTools,
+                webSearch = settings.webSearchEnabled,
+                webSearchEngine = settings.webSearchEngine,
+                webSearchMaxResults = settings.webSearchMaxResults,
+            ).collect { fragment ->
                 reply.append(fragment)
                 _uiState.update { state ->
                     val messages = state.messages.dropLast(1) + ChatMessage(ChatRole.ASSISTANT, reply.toString())
@@ -228,6 +249,25 @@ class MainViewModel(
     fun onWebSearchChange(enabled: Boolean) {
         settingsRepository.saveWebSearchEnabled(enabled)
         _uiState.update { it.copy(webSearchEnabled = enabled) }
+    }
+
+    fun onWebSearchSettingsOpenChange(open: Boolean) {
+        _uiState.update { it.copy(webSearchSettingsOpen = open) }
+    }
+
+    fun onWebSearchEngineChange(engine: WebSearchEngine) {
+        settingsRepository.saveWebSearchEngine(engine)
+        _uiState.update { it.copy(webSearchEngine = engine) }
+    }
+
+    /**
+     * Saves [count] as the number of results per search. A count outside the allowed range is ignored, so the
+     * saved value always stays valid.
+     */
+    fun onWebSearchMaxResultsChange(count: Int) {
+        if (count !in MinWebSearchResults..MaxWebSearchResults) return
+        settingsRepository.saveWebSearchMaxResults(count)
+        _uiState.update { it.copy(webSearchMaxResults = count) }
     }
 
     /**

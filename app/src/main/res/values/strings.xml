@@ -43,6 +43,16 @@
     <string name="files">Files</string>
     <string name="chat_settings">Chat settings</string>
     <string name="web_search">Web Search</string>
+    <string name="web_search_settings">Web search settings</string>
+    <string name="web_search_engine">Search engine</string>
+    <string name="web_search_engine_auto">Auto</string>
+    <string name="web_search_engine_native">Native</string>
+    <string name="web_search_engine_exa">Exa</string>
+    <string name="web_search_engine_firecrawl">Firecrawl</string>
+    <string name="web_search_engine_parallel">Parallel</string>
+    <string name="web_search_engine_perplexity">Perplexity</string>
+    <string name="web_search_max_results">Max results</string>
+    <string name="web_search_max_results_range">Enter a number from 1 to %1$d</string>
     <string name="web_search_searched_for">Searched for</string>
     <plurals name="web_search_results">
         <item quantity="one">%d result</item>

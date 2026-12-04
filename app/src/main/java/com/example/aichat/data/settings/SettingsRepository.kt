@@ -92,6 +92,31 @@ class SettingsRepository(
         preferences.edit { putBoolean(KeyWebSearchEnabled, enabled) }
     }
 
+    /** Returns the engine web search uses, or [DefaultWebSearchEngine] when none is saved or the saved name is unknown. */
+    fun loadWebSearchEngine(): WebSearchEngine {
+        val name = preferences.getString(KeyWebSearchEngine, null)
+        return WebSearchEngine.entries.firstOrNull { it.name == name } ?: DefaultWebSearchEngine
+    }
+
+    fun saveWebSearchEngine(engine: WebSearchEngine) {
+        preferences.edit { putString(KeyWebSearchEngine, engine.name) }
+    }
+
+    /**
+     * Returns how many results each search asks for. A saved value outside [MinWebSearchResults] to
+     * [MaxWebSearchResults] is replaced by [DefaultWebSearchMaxResults].
+     */
+    fun loadWebSearchMaxResults(): Int {
+        val saved = preferences.getInt(KeyWebSearchMaxResults, DefaultWebSearchMaxResults)
+        return if (saved in MinWebSearchResults..MaxWebSearchResults) saved else DefaultWebSearchMaxResults
+    }
+
+    /** Saves [count] results per search. Throws [IllegalArgumentException] when it is outside the allowed range. */
+    fun saveWebSearchMaxResults(count: Int) {
+        require(count in MinWebSearchResults..MaxWebSearchResults) { "Web search results must be $MinWebSearchResults to $MaxWebSearchResults" }
+        preferences.edit { putInt(KeyWebSearchMaxResults, count) }
+    }
+
     /** Returns the list stored under [key], or an empty list when nothing is stored or it cannot be read. */
     private fun <T> loadList(key: String, itemSerializer: KSerializer<T>): List<T> {
         val stored = preferences.getString(key, null) ?: return emptyList()
@@ -115,5 +140,7 @@ class SettingsRepository(
         private const val KeySelectedModels = "selected_models"
         private const val KeyAudioModel = "audio_model"
         private const val KeyWebSearchEnabled = "web_search_enabled"
+        private const val KeyWebSearchEngine = "web_search_engine"
+        private const val KeyWebSearchMaxResults = "web_search_max_results"
     }
 }

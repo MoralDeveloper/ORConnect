@@ -1,5 +1,9 @@
 package com.example.aichat.data.chat
 
+import com.example.aichat.data.settings.DefaultWebSearchEngine
+import com.example.aichat.data.settings.DefaultWebSearchMaxResults
+import com.example.aichat.data.settings.MinWebSearchResults
+import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.ui.reply.ChartSpec
 import com.example.aichat.ui.reply.WebSearchStatus
 import com.example.aichat.ui.reply.toJson
@@ -68,6 +72,8 @@ interface ChatService {
         messages: List<ChatMessage>,
         supportsTools: Boolean = false,
         webSearch: Boolean = false,
+        webSearchEngine: WebSearchEngine = DefaultWebSearchEngine,
+        webSearchMaxResults: Int = DefaultWebSearchMaxResults,
     ): Flow<String>
 }
 
@@ -95,15 +101,18 @@ class OpenRouterChatService(
         messages: List<ChatMessage>,
         supportsTools: Boolean,
         webSearch: Boolean,
+        webSearchEngine: WebSearchEngine,
+        webSearchMaxResults: Int,
     ): Flow<String> = flow {
         // The system prompt is sent with the request only. It is not part of the conversation shown to the user.
         val system = if (supportsTools) SystemPrompt + "\n" + ToolSystemPrompt else SystemPrompt
         val conversation = (listOf(ChatMessage(ChatRole.SYSTEM, system)) + messages).toMutableList()
+        val searchTool = if (webSearch) webSearchTool(webSearchEngine, webSearchMaxResults) else null
         var toolRounds = 0
         while (true) {
             // Tools are offered until the round limit. After it, the model has to answer in text.
             val offerTools = supportsTools && toolRounds < MaxToolRounds
-            val round = streamRound(apiKey, model, conversation, requestTools(offerTools, webSearch))
+            val round = streamRound(apiKey, model, conversation, requestTools(offerTools, searchTool))
             if (!offerTools || round.toolCalls.isEmpty()) return@flow
 
             toolRounds++
@@ -193,9 +202,9 @@ class OpenRouterChatService(
         errorMessageInJson(response.body.string()) ?: "HTTP ${response.code}"
 
     /** The `tools` of one round: the plot tool while it is offered, and the web search tool when it is enabled. */
-    private fun requestTools(offerPlot: Boolean, webSearch: Boolean): List<JsonElement>? = buildList {
+    private fun requestTools(offerPlot: Boolean, webSearchTool: JsonObject?): List<JsonElement>? = buildList {
         if (offerPlot) add(Json.encodeToJsonElement(ToolDefinition.serializer(), PlotFunctionsTool))
-        if (webSearch) add(WebSearchTool)
+        if (webSearchTool != null) add(webSearchTool)
     }.ifEmpty { null }
 
     @Serializable
@@ -216,14 +225,15 @@ class OpenRouterChatService(
 private class StreamedRound(val text: String, val toolCalls: List<ToolCall>)
 
 /**
- * OpenRouter's web search server tool. OpenRouter runs the search itself and the model answers from its results, so the
- * app runs no call for it and the tool is never returned as a tool call.
+ * OpenRouter's web search server tool, run with the chosen [engine] and at most [maxResults] results per search. The
+ * count is limited to what the engine allows. OpenRouter runs the search itself and the model answers from its results,
+ * so the app runs no call for it and the tool is never returned as a tool call.
  */
-private val WebSearchTool: JsonObject = buildJsonObject {
+private fun webSearchTool(engine: WebSearchEngine, maxResults: Int): JsonObject = buildJsonObject {
     put("type", "openrouter:web_search")
     putJsonObject("parameters") {
-        put("engine", "exa")
-        put("max_results", 5)
+        put("engine", engine.apiValue)
+        put("max_results", maxResults.coerceIn(MinWebSearchResults, engine.maxResults))
     }
 }
 

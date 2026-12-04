@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -42,6 +43,7 @@ private val ChatSettingsRowTrailingGap = 8.dp
 fun ChatSettingsSheet(
     webSearchEnabled: Boolean,
     onWebSearchChange: (Boolean) -> Unit,
+    onWebSearchSettingsClick: () -> Unit,
     onDismissRequest: () -> Unit,
 ) {
     ModalSideSheet(
@@ -51,30 +53,35 @@ fun ChatSettingsSheet(
         ChatSettingsContent(
             webSearchEnabled = webSearchEnabled,
             onWebSearchChange = onWebSearchChange,
+            onWebSearchSettingsClick = onWebSearchSettingsClick,
         )
     }
 }
 
 /**
  * The rows of the chat settings sheet. It holds no state, so previews and screenshot tests can show each state.
- * Each row changes its value when tapped anywhere along it.
+ * The Web Search switch changes its value when tapped anywhere along it. The arrow after it opens the web search
+ * settings instead.
  */
 @Composable
 internal fun ChatSettingsContent(
     webSearchEnabled: Boolean,
     onWebSearchChange: (Boolean) -> Unit,
+    onWebSearchSettingsClick: () -> Unit,
 ) {
     SwitchRow(
         headline = R.string.web_search,
         icon = R.drawable.ic_language,
         checked = webSearchEnabled,
         onCheckedChange = onWebSearchChange,
+        onSettingsClick = onWebSearchSettingsClick,
     )
 }
 
 /**
- * An icon and a label on the left, and a switch on the right. The whole row is the tap target, and the switch
- * only shows the value, so one tap handler changes it.
+ * An icon and a label on the left, and a switch on the right. The switch area is the tap target that changes the
+ * value, and the switch only shows it. When [onSettingsClick] is set, an arrow follows the switch and opens the
+ * settings for the row, and tapping it does not change the value.
  */
 @Composable
 private fun SwitchRow(
@@ -82,28 +89,45 @@ private fun SwitchRow(
     @DrawableRes icon: Int,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    onSettingsClick: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = ChatSettingsRowMinHeight)
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
+            .heightIn(min = ChatSettingsRowMinHeight),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            painter = painterResource(icon),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurface,
-        )
-        Spacer(Modifier.width(ChatSettingsRowIconGap))
-        Text(
-            text = stringResource(headline),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(Modifier.width(ChatSettingsRowTrailingGap))
-        Switch(checked = checked, onCheckedChange = null)
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = ChatSettingsRowMinHeight)
+                .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painter = painterResource(icon),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.width(ChatSettingsRowIconGap))
+            Text(
+                text = stringResource(headline),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(ChatSettingsRowTrailingGap))
+            Switch(checked = checked, onCheckedChange = null)
+        }
+        if (onSettingsClick != null) {
+            IconButton(onClick = onSettingsClick) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_chevron_right),
+                    contentDescription = stringResource(R.string.web_search_settings),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 
@@ -113,7 +137,11 @@ private fun ChatSettingsSheetPreview() {
     AIChatTheme {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
             ModalSideSheetContent(headline = stringResource(R.string.chat_settings), onCloseClick = {}) {
-                ChatSettingsContent(webSearchEnabled = false, onWebSearchChange = {})
+                ChatSettingsContent(
+                    webSearchEnabled = false,
+                    onWebSearchChange = {},
+                    onWebSearchSettingsClick = {},
+                )
             }
         }
     }

@@ -154,7 +154,17 @@ fun MainScreen(
         ChatSettingsSheet(
             webSearchEnabled = uiState.webSearchEnabled,
             onWebSearchChange = viewModel::onWebSearchChange,
+            onWebSearchSettingsClick = { viewModel.onWebSearchSettingsOpenChange(true) },
             onDismissRequest = { viewModel.onChatSettingsOpenChange(false) },
+        )
+    }
+    if (uiState.webSearchSettingsOpen) {
+        WebSearchSettingsDialog(
+            engine = uiState.webSearchEngine,
+            maxResults = uiState.webSearchMaxResults,
+            onEngineSelect = viewModel::onWebSearchEngineChange,
+            onMaxResultsChange = viewModel::onWebSearchMaxResultsChange,
+            onDismissRequest = { viewModel.onWebSearchSettingsOpenChange(false) },
         )
     }
     if (uiState.chatsOpen) {

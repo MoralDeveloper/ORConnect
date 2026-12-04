@@ -42,7 +42,11 @@ fun ChatSettingsWebSearchOnLandscape() {
 private fun ChatSettingsOnScreen(webSearchEnabled: Boolean) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
         ModalSideSheetContent(headline = "Chat settings", onCloseClick = {}) {
-            ChatSettingsContent(webSearchEnabled = webSearchEnabled, onWebSearchChange = {})
+            ChatSettingsContent(
+                webSearchEnabled = webSearchEnabled,
+                onWebSearchChange = {},
+                onWebSearchSettingsClick = {},
+            )
         }
     }
 }

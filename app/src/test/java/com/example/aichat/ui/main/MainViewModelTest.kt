@@ -10,7 +10,9 @@ import com.example.aichat.data.chat.ChatStreamException
 import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.models.ModelsTransport
 import com.example.aichat.data.models.OpenRouterModel
+import com.example.aichat.data.settings.MaxWebSearchResults
 import com.example.aichat.data.settings.SettingsRepository
+import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.data.settings.testSecretCipher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -414,6 +416,56 @@ class MainViewModelTest {
     }
 
     @Test
+    fun theWebSearchEngineAndMaxResultsStartAtExaAndFiveAndAreSavedForTheNextLaunch() {
+        assertEquals(WebSearchEngine.Exa, viewModel.uiState.value.webSearchEngine)
+        assertEquals(5, viewModel.uiState.value.webSearchMaxResults)
+
+        viewModel.onWebSearchEngineChange(WebSearchEngine.Firecrawl)
+        viewModel.onWebSearchMaxResultsChange(9)
+
+        val nextLaunch = newViewModel(SettingsRepository(preferences, testSecretCipher()))
+        assertEquals(WebSearchEngine.Firecrawl, nextLaunch.uiState.value.webSearchEngine)
+        assertEquals(9, nextLaunch.uiState.value.webSearchMaxResults)
+    }
+
+    @Test
+    fun aMaxResultsOutsideTheAllowedRangeIsIgnored() {
+        viewModel.onWebSearchMaxResultsChange(8)
+
+        viewModel.onWebSearchMaxResultsChange(0)
+        viewModel.onWebSearchMaxResultsChange(MaxWebSearchResults + 1)
+
+        assertEquals(8, viewModel.uiState.value.webSearchMaxResults)
+        assertEquals(8, settings.loadWebSearchMaxResults())
+    }
+
+    @Test
+    fun theSendUsesTheChosenEngineAndMaxResults() {
+        viewModel.onModelToggle(GPT)
+        viewModel.onWebSearchChange(true)
+        viewModel.onWebSearchEngineChange(WebSearchEngine.Parallel)
+        viewModel.onWebSearchMaxResultsChange(12)
+        viewModel.onInputChange("Hi")
+
+        viewModel.onSend()
+
+        val request = chatService.requests.single()
+        assertEquals(WebSearchEngine.Parallel, request.webSearchEngine)
+        assertEquals(12, request.webSearchMaxResults)
+    }
+
+    @Test
+    fun theWebSearchSettingsDialogOpensAndCloses() {
+        assertFalse(viewModel.uiState.value.webSearchSettingsOpen)
+
+        viewModel.onWebSearchSettingsOpenChange(true)
+        assertTrue(viewModel.uiState.value.webSearchSettingsOpen)
+
+        viewModel.onWebSearchSettingsOpenChange(false)
+        assertFalse(viewModel.uiState.value.webSearchSettingsOpen)
+    }
+
+    @Test
     fun sendingSavesTheChatAndListsItWithItsTitle() {
         viewModel.onModelToggle(GPT)
         chatService.reply = flowOf("Hello")
@@ -600,8 +652,10 @@ class MainViewModelTest {
             messages: List<ChatMessage>,
             supportsTools: Boolean,
             webSearch: Boolean,
+            webSearchEngine: WebSearchEngine,
+            webSearchMaxResults: Int,
         ): Flow<String> {
-            requests += Request(apiKey, model, messages, supportsTools, webSearch)
+            requests += Request(apiKey, model, messages, supportsTools, webSearch, webSearchEngine, webSearchMaxResults)
             return reply
         }
 
@@ -611,6 +665,8 @@ class MainViewModelTest {
             val messages: List<ChatMessage>,
             val supportsTools: Boolean,
             val webSearch: Boolean,
+            val webSearchEngine: WebSearchEngine,
+            val webSearchMaxResults: Int,
         )
     }
 

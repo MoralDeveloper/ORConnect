@@ -1,12 +1,14 @@
 package com.example.aichat.data.settings
 
 import android.content.Context
+import androidx.core.content.edit
 import com.example.aichat.data.models.ModelArchitecture
 import com.example.aichat.data.models.OpenRouterModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -192,5 +194,46 @@ class SettingsRepositoryTest {
 
         repository.saveWebSearchEnabled(false)
         assertFalse(SettingsRepository(preferences, testSecretCipher()).loadWebSearchEnabled())
+    }
+
+    @Test
+    fun webSearchUsesExaAndFiveResultsUntilSaved() {
+        assertEquals(WebSearchEngine.Exa, repository.loadWebSearchEngine())
+        assertEquals(5, repository.loadWebSearchMaxResults())
+    }
+
+    @Test
+    fun theWebSearchEngineAndMaxResultsAreKeptAcrossRepositories() {
+        repository.saveWebSearchEngine(WebSearchEngine.Perplexity)
+        repository.saveWebSearchMaxResults(12)
+
+        val next = SettingsRepository(preferences, testSecretCipher())
+        assertEquals(WebSearchEngine.Perplexity, next.loadWebSearchEngine())
+        assertEquals(12, next.loadWebSearchMaxResults())
+    }
+
+    @Test
+    fun anUnknownSavedEngineFallsBackToTheDefault() {
+        preferences.edit { putString("web_search_engine", "Google") }
+
+        assertEquals(DefaultWebSearchEngine, repository.loadWebSearchEngine())
+    }
+
+    @Test
+    fun aSavedMaxResultsOutsideTheAllowedRangeFallsBackToTheDefault() {
+        preferences.edit { putInt("web_search_max_results", 0) }
+        assertEquals(5, repository.loadWebSearchMaxResults())
+
+        preferences.edit { putInt("web_search_max_results", MaxWebSearchResults + 1) }
+        assertEquals(5, repository.loadWebSearchMaxResults())
+    }
+
+    @Test
+    fun aMaxResultsOutsideTheAllowedRangeIsNotSaved() {
+        repository.saveWebSearchMaxResults(7)
+
+        assertThrows(IllegalArgumentException::class.java) { repository.saveWebSearchMaxResults(0) }
+        assertThrows(IllegalArgumentException::class.java) { repository.saveWebSearchMaxResults(MaxWebSearchResults + 1) }
+        assertEquals(7, repository.loadWebSearchMaxResults())
     }
 }
