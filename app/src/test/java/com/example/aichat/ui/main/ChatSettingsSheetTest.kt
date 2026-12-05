@@ -1,7 +1,6 @@
 package com.example.aichat.ui.main
 
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -43,14 +42,29 @@ class ChatSettingsSheetTest {
     }
 
     @Test
-    fun tappingTheWebSearchRowRequestsTheOppositeValue() {
+    fun tappingTheWebSearchSwitchRequestsTheOppositeValue() {
         val requests = mutableListOf<Boolean>()
         setSheet(webSearchEnabled = false, onWebSearchChange = { requests += it })
 
-        composeTestRule.onNodeWithText(context.getString(R.string.web_search)).performClick()
+        composeTestRule.onNode(isToggleable()).performClick()
 
         assertEquals(listOf(true), requests)
-        composeTestRule.onNode(isToggleable()).assertIsOff()
+    }
+
+    @Test
+    fun tappingTheWebSearchLabelOpensItsSettingsWithoutChangingTheSwitch() {
+        val requests = mutableListOf<Boolean>()
+        var settingsOpened = 0
+        setSheet(
+            webSearchEnabled = false,
+            onWebSearchChange = { requests += it },
+            onWebSearchSettingsClick = { settingsOpened++ },
+        )
+
+        composeTestRule.onNodeWithText(context.getString(R.string.web_search)).performClick()
+
+        assertEquals(1, settingsOpened)
+        assertEquals(emptyList<Boolean>(), requests)
     }
 
     @Test

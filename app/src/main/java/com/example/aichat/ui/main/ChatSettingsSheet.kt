@@ -2,6 +2,7 @@ package com.example.aichat.ui.main
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -20,7 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.aichat.R
@@ -60,8 +61,8 @@ fun ChatSettingsSheet(
 
 /**
  * The rows of the chat settings sheet. It holds no state, so previews and screenshot tests can show each state.
- * The Web Search switch changes its value when tapped anywhere along it. The arrow after it opens the web search
- * settings instead.
+ * Tapping the Web Search label opens its settings. The switch changes the value, and the arrow also opens the
+ * settings.
  */
 @Composable
 internal fun ChatSettingsContent(
@@ -79,9 +80,8 @@ internal fun ChatSettingsContent(
 }
 
 /**
- * An icon and a label on the left, and a switch on the right. The switch area is the tap target that changes the
- * value, and the switch only shows it. When [onSettingsClick] is set, an arrow follows the switch and opens the
- * settings for the row, and tapping it does not change the value.
+ * An icon and a label on the left, a switch, and an arrow on the right. Tapping the icon and label or the arrow
+ * opens the settings for the row. Only the switch changes the value.
  */
 @Composable
 private fun SwitchRow(
@@ -89,8 +89,9 @@ private fun SwitchRow(
     @DrawableRes icon: Int,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    onSettingsClick: (() -> Unit)? = null,
+    onSettingsClick: () -> Unit,
 ) {
+    val label = stringResource(headline)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -101,7 +102,7 @@ private fun SwitchRow(
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = ChatSettingsRowMinHeight)
-                .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange),
+                .clickable(onClick = onSettingsClick),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
@@ -111,22 +112,25 @@ private fun SwitchRow(
             )
             Spacer(Modifier.width(ChatSettingsRowIconGap))
             Text(
-                text = stringResource(headline),
+                text = label,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
-            Spacer(Modifier.width(ChatSettingsRowTrailingGap))
-            Switch(checked = checked, onCheckedChange = null)
         }
-        if (onSettingsClick != null) {
-            IconButton(onClick = onSettingsClick) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_chevron_right),
-                    contentDescription = stringResource(R.string.web_search_settings),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        Spacer(Modifier.width(ChatSettingsRowTrailingGap))
+        // The label is the switch's name for screen readers, because the row's label is not part of the switch.
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.semantics { contentDescription = label },
+        )
+        IconButton(onClick = onSettingsClick) {
+            Icon(
+                painter = painterResource(R.drawable.ic_chevron_right),
+                contentDescription = stringResource(R.string.web_search_settings),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
