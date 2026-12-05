@@ -66,6 +66,11 @@ data class MainUiState(
     val webSearchMaxResults: Int = DefaultWebSearchMaxResults,
     /** Whether the web search settings dialog is open. The arrow on the Web Search row opens it. */
     val webSearchSettingsOpen: Boolean = false,
+    /**
+     * Ids of the models whose provider endpoints run web search natively. The dialog checks the first selected model
+     * when it opens, and the Native engine is offered only for such a model.
+     */
+    val nativeWebSearchModelIds: Set<String> = emptySet(),
     /** Saved chats, most recently updated first. */
     val chats: List<SavedChat> = emptyList(),
     /** The saved chat the conversation belongs to. It is null until the first message of a new chat is sent. */
@@ -80,7 +85,11 @@ data class MainUiState(
     val replying: Boolean = false,
     /** The problem with the last send, or null when it worked or none was made yet. */
     val replyError: ReplyError? = null,
-)
+) {
+    /** True when the first selected model, which answers chat messages, runs web search natively. */
+    val nativeWebSearchAvailable: Boolean
+        get() = selectedModels.firstOrNull()?.let { it.id in nativeWebSearchModelIds } == true
+}
 
 /** Longest chat title in characters, before it is cut short with an ellipsis. */
 private const val MaxTitleLength = 60
@@ -253,6 +262,28 @@ class MainViewModel(
 
     fun onWebSearchSettingsOpenChange(open: Boolean) {
         _uiState.update { it.copy(webSearchSettingsOpen = open) }
+        if (open) checkNativeWebSearch()
+    }
+
+    /**
+     * Asks OpenRouter whether the first selected model, which answers chat messages, runs web search natively. A
+     * failed or unreadable answer counts as no, so the Native engine is not offered.
+     */
+    private fun checkNativeWebSearch() {
+        val modelId = _uiState.value.selectedModels.firstOrNull()?.id ?: return
+        viewModelScope.launch {
+            val supported = try {
+                modelsRepository.supportsNativeWebSearch(modelId)
+            } catch (error: IOException) {
+                false
+            } catch (error: SerializationException) {
+                false
+            }
+            _uiState.update { state ->
+                val ids = if (supported) state.nativeWebSearchModelIds + modelId else state.nativeWebSearchModelIds - modelId
+                state.copy(nativeWebSearchModelIds = ids)
+            }
+        }
     }
 
     fun onWebSearchEngineChange(engine: WebSearchEngine) {

@@ -466,6 +466,50 @@ class MainViewModelTest {
     }
 
     @Test
+    fun openingTheDialogFindsNativeSearchForTheFirstSelectedModelOnly() {
+        val transport = EndpointsTransport(EndpointsWithNativeSearch)
+        viewModel = newViewModel(modelsTransport = transport)
+        viewModel.onModelToggle(GPT)
+        viewModel.onModelToggle(CLAUDE)
+
+        viewModel.onWebSearchSettingsOpenChange(true)
+
+        assertEquals(listOf("https://openrouter.ai/api/v1/models/openai/gpt-4o/endpoints"), transport.endpointRequests)
+        assertTrue(viewModel.uiState.value.nativeWebSearchAvailable)
+    }
+
+    @Test
+    fun nativeSearchIsNotAvailableWhenNoEndpointOfTheModelRunsIt() {
+        viewModel = newViewModel(modelsTransport = EndpointsTransport(EndpointsWithoutNativeSearch))
+        viewModel.onModelToggle(GPT)
+
+        viewModel.onWebSearchSettingsOpenChange(true)
+
+        assertFalse(viewModel.uiState.value.nativeWebSearchAvailable)
+    }
+
+    @Test
+    fun aFailedNativeSearchCheckCountsAsNotAvailable() {
+        viewModel = newViewModel(modelsTransport = EndpointsTransport(null))
+        viewModel.onModelToggle(GPT)
+
+        viewModel.onWebSearchSettingsOpenChange(true)
+
+        assertFalse(viewModel.uiState.value.nativeWebSearchAvailable)
+    }
+
+    @Test
+    fun openingTheDialogWithNoModelSelectedSendsNoRequest() {
+        val transport = EndpointsTransport(EndpointsWithNativeSearch)
+        viewModel = newViewModel(modelsTransport = transport)
+
+        viewModel.onWebSearchSettingsOpenChange(true)
+
+        assertEquals(emptyList<String>(), transport.endpointRequests)
+        assertFalse(viewModel.uiState.value.nativeWebSearchAvailable)
+    }
+
+    @Test
     fun sendingSavesTheChatAndListsItWithItsTitle() {
         viewModel.onModelToggle(GPT)
         chatService.reply = flowOf("Hello")
@@ -680,11 +724,26 @@ class MainViewModelTest {
         }
     }
 
+    /** Answers the endpoints URLs with [endpointsBody] and every other URL with an empty catalog. */
+    private class EndpointsTransport(private val endpointsBody: String?) : ModelsTransport {
+        val endpointRequests = mutableListOf<String>()
+
+        override suspend fun get(url: String, bearerToken: String?): String {
+            if (!url.endsWith("/endpoints")) return EmptyCatalog
+            endpointRequests += url
+            return endpointsBody ?: throw IOException("offline")
+        }
+    }
+
     private companion object {
         val GPT = OpenRouterModel("openai/gpt-4o", "OpenAI: GPT-4o")
         val CLAUDE = OpenRouterModel("anthropic/claude-sonnet-4.5", "Anthropic: Claude Sonnet 4.5")
         val USER_HI = ChatMessage(ChatRole.USER, "Hi")
         const val EmptyCatalog = """{"data": []}"""
+        const val EndpointsWithNativeSearch =
+            """{"data": {"endpoints": [{"native_tools": {"openrouter:web_search": {"type": "web_search"}}}]}}"""
+        const val EndpointsWithoutNativeSearch =
+            """{"data": {"endpoints": [{"native_tools": {"openrouter:apply_patch": {"type": "apply_patch"}}}]}}"""
 
         fun catalogOf(vararg models: OpenRouterModel): String = models.joinToString(
             prefix = """{"data": [""",

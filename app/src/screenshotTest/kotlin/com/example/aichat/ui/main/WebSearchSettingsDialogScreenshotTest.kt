@@ -28,7 +28,26 @@ fun WebSearchSettingsDefaultPortrait() {
 @Composable
 fun WebSearchSettingsEngineMenuOpenPortrait() {
     AIChatTheme {
-        WebSearchSettingsOnScreen(engine = WebSearchEngine.Parallel, maxResults = 12, engineMenuOpen = true)
+        WebSearchSettingsOnScreen(
+            engine = WebSearchEngine.Parallel,
+            maxResults = 12,
+            engineMenuOpen = true,
+            nativeSearchAvailable = true,
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun WebSearchSettingsEngineMenuWithoutNativePortrait() {
+    AIChatTheme {
+        WebSearchSettingsOnScreen(
+            engine = WebSearchEngine.Exa,
+            maxResults = 5,
+            engineMenuOpen = true,
+            nativeSearchAvailable = false,
+        )
     }
 }
 
@@ -52,7 +71,12 @@ fun WebSearchSettingsDefaultLandscape() {
 
 // Shows the dialog body on a dialog-coloured surface, centred, as the dialog does on screen.
 @Composable
-private fun WebSearchSettingsOnScreen(engine: WebSearchEngine, maxResults: Int, engineMenuOpen: Boolean) {
+private fun WebSearchSettingsOnScreen(
+    engine: WebSearchEngine,
+    maxResults: Int,
+    engineMenuOpen: Boolean,
+    nativeSearchAvailable: Boolean = false,
+) {
     Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Surface(
             shape = AlertDialogDefaults.shape,
@@ -62,6 +86,7 @@ private fun WebSearchSettingsOnScreen(engine: WebSearchEngine, maxResults: Int, 
                 WebSearchSettingsContent(
                     engine = engine,
                     maxResults = maxResults,
+                    nativeSearchAvailable = nativeSearchAvailable,
                     engineMenuOpen = engineMenuOpen,
                     onEngineMenuOpenChange = {},
                     onEngineSelect = {},

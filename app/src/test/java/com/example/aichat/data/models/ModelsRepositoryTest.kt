@@ -165,6 +165,61 @@ class ModelsRepositoryTest {
         assertThrows(IOException::class.java) { runBlocking { repository.loadModels() } }
     }
 
+    @Test
+    fun theEndpointsOfTheModelAreReadWithoutAKey() {
+        settings.saveOpenRouterKey("sk-or-v1-valid")
+        val transport = FakeTransport { _, _ -> endpointsJson("""{"name":"A"}""") }
+
+        runBlocking { ModelsRepository(settings, transport).supportsNativeWebSearch("openai/gpt-5.2") }
+
+        assertEquals("$BASE_URL/models/openai/gpt-5.2/endpoints", transport.requests.single().url)
+        assertEquals(null, transport.requests.single().bearerToken)
+    }
+
+    @Test
+    fun aModelRunsSearchNativelyWhenAnyEndpointListsTheWebSearchTool() {
+        val transport = FakeTransport { _, _ ->
+            endpointsJson(
+                """{"name":"Azure","native_tools":{"openrouter:apply_patch":{"type":"apply_patch"}}}""",
+                """{"name":"OpenAI","native_tools":{"openrouter:web_search":{"type":"web_search"}}}""",
+            )
+        }
+
+        assertEquals(true, runBlocking { ModelsRepository(settings, transport).supportsNativeWebSearch("a/b") })
+    }
+
+    @Test
+    fun aModelDoesNotRunSearchNativelyWhenNoEndpointListsTheWebSearchTool() {
+        val transport = FakeTransport { _, _ ->
+            endpointsJson(
+                """{"name":"A","native_tools":{"openrouter:apply_patch":{"type":"apply_patch"}}}""",
+                """{"name":"B","native_tools":null}""",
+                """{"name":"C"}""",
+            )
+        }
+
+        assertEquals(false, runBlocking { ModelsRepository(settings, transport).supportsNativeWebSearch("a/b") })
+    }
+
+    @Test
+    fun aModelWithNoEndpointsDoesNotRunSearchNatively() {
+        val transport = FakeTransport { _, _ -> endpointsJson() }
+
+        assertEquals(false, runBlocking { ModelsRepository(settings, transport).supportsNativeWebSearch("a/b") })
+    }
+
+    @Test
+    fun aFailedEndpointsReadThrows() {
+        val transport = FakeTransport { _, _ -> throw HttpStatusException(404) }
+
+        assertThrows(IOException::class.java) {
+            runBlocking { ModelsRepository(settings, transport).supportsNativeWebSearch("a/b") }
+        }
+    }
+
+    private fun endpointsJson(vararg endpoints: String): String =
+        endpoints.joinToString(prefix = "{\"data\":{\"id\":\"a/b\",\"endpoints\":[", postfix = "]}}", separator = ",")
+
     private fun offsetOf(url: String): Int = url.substringAfter("offset=").toInt()
 
     private class FakeTransport(
@@ -183,6 +238,7 @@ class ModelsRepositoryTest {
     private companion object {
         const val PUBLIC_URL = "https://openrouter.ai/api/v1/models"
         const val USER_URL = "https://openrouter.ai/api/v1/models/user"
+        const val BASE_URL = "https://openrouter.ai/api/v1"
 
         /** Returns [ids] for the first page and an empty page after it, as a server does past the end. */
         fun firstPage(url: String, vararg ids: String): String =

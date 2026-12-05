@@ -31,8 +31,8 @@ class WebSearchSettingsDialogTest {
     private val context = RuntimeEnvironment.getApplication()
 
     @Test
-    fun theEngineButtonOpensAVerticalMenuOfEveryEngine() {
-        setDialog(engine = WebSearchEngine.Exa)
+    fun theEngineButtonOpensAVerticalMenuOfEveryEngineWhenTheModelRunsSearchNatively() {
+        setDialog(engine = WebSearchEngine.Exa, nativeSearchAvailable = true)
 
         composeTestRule.onNodeWithText(engineLabel(WebSearchEngine.Exa)).performClick()
 
@@ -41,6 +41,18 @@ class WebSearchSettingsDialogTest {
             composeTestRule.onNodeWithText(engineLabel(engine)).assertIsDisplayed()
         }
         composeTestRule.onAllNodesWithText(engineLabel(WebSearchEngine.Exa)).assertCountEquals(2)
+    }
+
+    @Test
+    fun theNativeEngineIsNotOfferedWhenTheModelDoesNotRunSearchNatively() {
+        setDialog(engine = WebSearchEngine.Exa, nativeSearchAvailable = false)
+
+        composeTestRule.onNodeWithText(engineLabel(WebSearchEngine.Exa)).performClick()
+
+        composeTestRule.onAllNodesWithText(engineLabel(WebSearchEngine.Native)).assertCountEquals(0)
+        WebSearchEngine.entries.filter { it != WebSearchEngine.Native && it != WebSearchEngine.Exa }.forEach { engine ->
+            composeTestRule.onNodeWithText(engineLabel(engine)).assertIsDisplayed()
+        }
     }
 
     @Test
@@ -114,6 +126,7 @@ class WebSearchSettingsDialogTest {
     private fun setDialog(
         engine: WebSearchEngine = WebSearchEngine.Exa,
         maxResults: Int = 5,
+        nativeSearchAvailable: Boolean = true,
         onEngineSelect: (WebSearchEngine) -> Unit = {},
         onMaxResultsChange: (Int) -> Unit = {},
     ) {
@@ -122,6 +135,7 @@ class WebSearchSettingsDialogTest {
                 WebSearchSettingsDialog(
                     engine = engine,
                     maxResults = maxResults,
+                    nativeSearchAvailable = nativeSearchAvailable,
                     onEngineSelect = onEngineSelect,
                     onMaxResultsChange = onMaxResultsChange,
                     onDismissRequest = {},

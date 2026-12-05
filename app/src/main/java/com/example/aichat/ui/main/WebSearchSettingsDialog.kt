@@ -13,10 +13,13 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.CheckableDropdownMenuItem
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -53,12 +56,14 @@ private const val MaxResultsDigits = 2
 
 /**
  * The dialog opened by the arrow on the Web Search row. It holds the engine web search runs with and how many results
- * each search asks for. Each change is saved as it is made, so closing the dialog keeps it.
+ * each search asks for. Each change is saved as it is made, so closing the dialog keeps it. [nativeSearchAvailable]
+ * says whether the model runs web search natively, which decides if the Native engine is offered.
  */
 @Composable
 fun WebSearchSettingsDialog(
     engine: WebSearchEngine,
     maxResults: Int,
+    nativeSearchAvailable: Boolean,
     onEngineSelect: (WebSearchEngine) -> Unit,
     onMaxResultsChange: (Int) -> Unit,
     onDismissRequest: () -> Unit,
@@ -71,6 +76,7 @@ fun WebSearchSettingsDialog(
             WebSearchSettingsContent(
                 engine = engine,
                 maxResults = maxResults,
+                nativeSearchAvailable = nativeSearchAvailable,
                 engineMenuOpen = engineMenuOpen,
                 onEngineMenuOpenChange = { engineMenuOpen = it },
                 onEngineSelect = onEngineSelect,
@@ -94,6 +100,7 @@ fun WebSearchSettingsDialog(
 internal fun WebSearchSettingsContent(
     engine: WebSearchEngine,
     maxResults: Int,
+    nativeSearchAvailable: Boolean,
     engineMenuOpen: Boolean,
     onEngineMenuOpenChange: (Boolean) -> Unit,
     onEngineSelect: (WebSearchEngine) -> Unit,
@@ -109,6 +116,7 @@ internal fun WebSearchSettingsContent(
             Spacer(Modifier.height(WebSearchDialogLabelGap))
             EngineButton(
                 engine = engine,
+                nativeSearchAvailable = nativeSearchAvailable,
                 menuOpen = engineMenuOpen,
                 onMenuOpenChange = onEngineMenuOpenChange,
                 onEngineSelect = onEngineSelect,
@@ -122,16 +130,19 @@ internal fun WebSearchSettingsContent(
 }
 
 /**
- * Shows the current engine on a button. Tapping it opens a vertical menu of every engine, with a check on the
- * current one. Picking an engine closes the menu and passes the choice to [onEngineSelect].
+ * Shows the current engine on a button. Tapping it opens a Material 3 Expressive menu of the engines offered, with a
+ * check on the current one. Picking an engine closes the menu and passes the choice to [onEngineSelect].
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun EngineButton(
     engine: WebSearchEngine,
+    nativeSearchAvailable: Boolean,
     menuOpen: Boolean,
     onMenuOpenChange: (Boolean) -> Unit,
     onEngineSelect: (WebSearchEngine) -> Unit,
 ) {
+    val engines = availableEngines(nativeSearchAvailable)
     Box(modifier = Modifier.fillMaxWidth()) {
         OutlinedButton(
             onClick = { onMenuOpenChange(true) },
@@ -147,30 +158,30 @@ private fun EngineButton(
                 contentDescription = null,
             )
         }
-        DropdownMenu(
+        DropdownMenuPopup(
             expanded = menuOpen,
             onDismissRequest = { onMenuOpenChange(false) },
         ) {
-            WebSearchEngine.entries.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(option.labelRes())) },
-                    onClick = {
-                        onMenuOpenChange(false)
-                        onEngineSelect(option)
-                    },
-                    trailingIcon = {
-                        if (option == engine) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_check),
-                                contentDescription = null,
-                            )
-                        }
-                    },
-                )
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+                engines.forEachIndexed { index, option ->
+                    CheckableDropdownMenuItem(
+                        text = { Text(stringResource(option.labelRes())) },
+                        checked = option == engine,
+                        onCheckedChange = {
+                            onMenuOpenChange(false)
+                            onEngineSelect(option)
+                        },
+                        shapes = MenuDefaults.itemShape(index, engines.size),
+                    )
+                }
             }
         }
     }
 }
+
+/** The engines the menu offers. Native search is offered only when the model runs web search itself. */
+private fun availableEngines(nativeSearchAvailable: Boolean): List<WebSearchEngine> =
+    WebSearchEngine.entries.filter { it != WebSearchEngine.Native || nativeSearchAvailable }
 
 /**
  * A text field that accepts only digits, up to [MaxResultsDigits] of them. Each count that is in range is passed to
@@ -243,6 +254,7 @@ private fun WebSearchSettingsContentPreview() {
             WebSearchSettingsContent(
                 engine = DefaultWebSearchEngine,
                 maxResults = DefaultWebSearchMaxResults,
+                nativeSearchAvailable = false,
                 engineMenuOpen = false,
                 onEngineMenuOpenChange = {},
                 onEngineSelect = {},

@@ -5,6 +5,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import java.io.IOException
 
 /**
@@ -35,9 +36,27 @@ data class ModelArchitecture(
 private const val TOOLS_PARAMETER = "tools"
 private const val AudioModality = "audio"
 
+/** The `native_tools` key that marks an endpoint which runs web search itself. */
+private const val NativeWebSearchTool = "openrouter:web_search"
+
 @Serializable
 private class ModelsPage(
     val data: List<OpenRouterModel> = emptyList(),
+)
+
+@Serializable
+private class EndpointsPage(
+    val data: EndpointsData,
+)
+
+@Serializable
+private class EndpointsData(
+    val endpoints: List<Endpoint> = emptyList(),
+)
+
+@Serializable
+private class Endpoint(
+    @SerialName("native_tools") val nativeTools: Map<String, JsonElement>? = null,
 )
 
 /**
@@ -57,6 +76,18 @@ class ModelsRepository(
             fetchOrNull(UserModelsPath, apiKey)?.let { return it }
         }
         return fetchAll(PublicModelsPath, bearerToken = null)
+    }
+
+    /**
+     * True when at least one provider endpoint of [modelId] runs web search itself. Endpoints without that tool make
+     * `native` fall back to Exa. The endpoints list is public, so no key is sent. Throws [IOException] when the list
+     * cannot be read, and [SerializationException] when its response is not the expected shape.
+     */
+    suspend fun supportsNativeWebSearch(modelId: String): Boolean {
+        val body = transport.get("$BaseUrl/models/$modelId/endpoints", bearerToken = null)
+        return json.decodeFromString<EndpointsPage>(body).data.endpoints.any { endpoint ->
+            NativeWebSearchTool in (endpoint.nativeTools ?: emptyMap())
+        }
     }
 
     /** Like [fetchAll], but returns null when the endpoint fails, so the caller can fall back. */
