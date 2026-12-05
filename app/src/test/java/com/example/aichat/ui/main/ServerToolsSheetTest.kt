@@ -19,7 +19,7 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h891dp")
-class ChatSettingsSheetTest {
+class ServerToolsSheetTest {
 
     @get:Rule
     val composeTestRule = createComposeRule()
@@ -27,7 +27,7 @@ class ChatSettingsSheetTest {
     private val context = RuntimeEnvironment.getApplication()
 
     @Test
-    fun theSheetShowsTheChatSettingsTitleAndTheWebSearchRow() {
+    fun theSheetShowsTheServerToolsTitleAndTheWebSearchRow() {
         setSheet()
 
         composeTestRule.onNodeWithText(context.getString(R.string.chat_settings)).assertIsDisplayed()
@@ -102,7 +102,7 @@ class ChatSettingsSheetTest {
     ) {
         composeTestRule.setContent {
             AIChatTheme {
-                ChatSettingsSheet(
+                ServerToolsSheet(
                     webSearchEnabled = webSearchEnabled,
                     onWebSearchChange = onWebSearchChange,
                     onWebSearchSettingsClick = onWebSearchSettingsClick,

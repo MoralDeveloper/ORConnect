@@ -151,7 +151,7 @@ fun MainScreen(
         )
     }
     if (uiState.chatSettingsOpen) {
-        ChatSettingsSheet(
+        ServerToolsSheet(
             webSearchEnabled = uiState.webSearchEnabled,
             onWebSearchChange = viewModel::onWebSearchChange,
             onWebSearchSettingsClick = { viewModel.onWebSearchSettingsOpenChange(true) },

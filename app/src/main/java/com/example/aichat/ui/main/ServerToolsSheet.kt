@@ -30,18 +30,18 @@ import com.example.aichat.ui.components.ModalSideSheetContent
 import com.example.aichat.ui.theme.AIChatTheme
 
 // Smallest height of a switch row. It is also the minimum touch target.
-private val ChatSettingsRowMinHeight = 56.dp
+private val ServerToolsRowMinHeight = 56.dp
 
 // Space between a row's icon and its label, and between its label and its switch.
-private val ChatSettingsRowIconGap = 16.dp
-private val ChatSettingsRowTrailingGap = 8.dp
+private val ServerToolsRowIconGap = 16.dp
+private val ServerToolsRowTrailingGap = 8.dp
 
 /**
- * The chat settings side sheet, opened from the "Chat settings" item in the input bar's plus menu. It slides in
+ * The server tools side sheet, opened from the "Server Tools" item in the input bar's plus menu. It slides in
  * from the end edge of the window, like the add models sheet.
  */
 @Composable
-fun ChatSettingsSheet(
+fun ServerToolsSheet(
     webSearchEnabled: Boolean,
     onWebSearchChange: (Boolean) -> Unit,
     onWebSearchSettingsClick: () -> Unit,
@@ -51,7 +51,7 @@ fun ChatSettingsSheet(
         headline = stringResource(R.string.chat_settings),
         onDismissRequest = onDismissRequest,
     ) {
-        ChatSettingsContent(
+        ServerToolsContent(
             webSearchEnabled = webSearchEnabled,
             onWebSearchChange = onWebSearchChange,
             onWebSearchSettingsClick = onWebSearchSettingsClick,
@@ -60,12 +60,12 @@ fun ChatSettingsSheet(
 }
 
 /**
- * The rows of the chat settings sheet. It holds no state, so previews and screenshot tests can show each state.
+ * The rows of the server tools sheet. It holds no state, so previews and screenshot tests can show each state.
  * Tapping the Web Search label opens its settings. The switch changes the value, and the arrow also opens the
  * settings.
  */
 @Composable
-internal fun ChatSettingsContent(
+internal fun ServerToolsContent(
     webSearchEnabled: Boolean,
     onWebSearchChange: (Boolean) -> Unit,
     onWebSearchSettingsClick: () -> Unit,
@@ -95,13 +95,13 @@ private fun SwitchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = ChatSettingsRowMinHeight),
+            .heightIn(min = ServerToolsRowMinHeight),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
             modifier = Modifier
                 .weight(1f)
-                .heightIn(min = ChatSettingsRowMinHeight)
+                .heightIn(min = ServerToolsRowMinHeight)
                 .clickable(onClick = onSettingsClick),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -110,7 +110,7 @@ private fun SwitchRow(
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurface,
             )
-            Spacer(Modifier.width(ChatSettingsRowIconGap))
+            Spacer(Modifier.width(ServerToolsRowIconGap))
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodyLarge,
@@ -118,7 +118,7 @@ private fun SwitchRow(
                 modifier = Modifier.weight(1f),
             )
         }
-        Spacer(Modifier.width(ChatSettingsRowTrailingGap))
+        Spacer(Modifier.width(ServerToolsRowTrailingGap))
         // The label is the switch's name for screen readers, because the row's label is not part of the switch.
         Switch(
             checked = checked,
@@ -137,11 +137,11 @@ private fun SwitchRow(
 
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
-private fun ChatSettingsSheetPreview() {
+private fun ServerToolsSheetPreview() {
     AIChatTheme {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
             ModalSideSheetContent(headline = stringResource(R.string.chat_settings), onCloseClick = {}) {
-                ChatSettingsContent(
+                ServerToolsContent(
                     webSearchEnabled = false,
                     onWebSearchChange = {},
                     onWebSearchSettingsClick = {},

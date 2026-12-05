@@ -394,7 +394,7 @@ class MainViewModelTest {
     }
 
     @Test
-    fun theChatSettingsSheetIsClosedInitiallyAndOpensAndCloses() {
+    fun theServerToolsSheetIsClosedInitiallyAndOpensAndCloses() {
         assertFalse(viewModel.uiState.value.chatSettingsOpen)
 
         viewModel.onChatSettingsOpenChange(true)

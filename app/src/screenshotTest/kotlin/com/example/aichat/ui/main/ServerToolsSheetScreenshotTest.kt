@@ -13,36 +13,36 @@ import com.example.aichat.ui.theme.AIChatTheme
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
-fun ChatSettingsWebSearchOffPortrait() {
+fun ServerToolsWebSearchOffPortrait() {
     AIChatTheme {
-        ChatSettingsOnScreen(webSearchEnabled = false)
+        ServerToolsOnScreen(webSearchEnabled = false)
     }
 }
 
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
-fun ChatSettingsWebSearchOnPortrait() {
+fun ServerToolsWebSearchOnPortrait() {
     AIChatTheme {
-        ChatSettingsOnScreen(webSearchEnabled = true)
+        ServerToolsOnScreen(webSearchEnabled = true)
     }
 }
 
 @PreviewTest
 @Preview(showBackground = true, widthDp = 891, heightDp = 411)
 @Composable
-fun ChatSettingsWebSearchOnLandscape() {
+fun ServerToolsWebSearchOnLandscape() {
     AIChatTheme {
-        ChatSettingsOnScreen(webSearchEnabled = true)
+        ServerToolsOnScreen(webSearchEnabled = true)
     }
 }
 
 // Places the sheet panel at the end edge, as the dialog does on screen.
 @Composable
-private fun ChatSettingsOnScreen(webSearchEnabled: Boolean) {
+private fun ServerToolsOnScreen(webSearchEnabled: Boolean) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
-        ModalSideSheetContent(headline = "Chat settings", onCloseClick = {}) {
-            ChatSettingsContent(
+        ModalSideSheetContent(headline = "Server Tools", onCloseClick = {}) {
+            ServerToolsContent(
                 webSearchEnabled = webSearchEnabled,
                 onWebSearchChange = {},
                 onWebSearchSettingsClick = {},
