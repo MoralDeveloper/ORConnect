@@ -80,8 +80,8 @@ internal fun ServerToolsContent(
 }
 
 /**
- * An icon and a label on the left, a switch, and an arrow on the right. Tapping the icon and label or the arrow
- * opens the settings for the row. Only the switch changes the value.
+ * A clickable row with an icon and a label on the left, and a switch and an arrow on the right. Tapping the row
+ * outside the switch opens the settings for the row. Only the switch changes the value.
  */
 @Composable
 private fun SwitchRow(
@@ -95,29 +95,22 @@ private fun SwitchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = ServerToolsRowMinHeight),
+            .heightIn(min = ServerToolsRowMinHeight)
+            .clickable(onClick = onSettingsClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .heightIn(min = ServerToolsRowMinHeight)
-                .clickable(onClick = onSettingsClick),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                painter = painterResource(icon),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(Modifier.width(ServerToolsRowIconGap))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-        }
+        Icon(
+            painter = painterResource(icon),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.width(ServerToolsRowIconGap))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
         Spacer(Modifier.width(ServerToolsRowTrailingGap))
         // The label is the switch's name for screen readers, because the row's label is not part of the switch.
         Switch(
