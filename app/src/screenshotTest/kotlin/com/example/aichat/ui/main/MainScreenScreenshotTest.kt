@@ -31,7 +31,7 @@ fun MainScreenIdlePortrait() {
             onSend = {},
             onAddModelsOpenChange = {},
             onModelMenuOpenChange = {},
-            onModelToggle = {},
+            onModelRemove = {},
             onChatsOpenChange = {},
             onNewChat = {},
             onOpenSettings = {},
@@ -50,7 +50,7 @@ fun MainScreenTypedPortrait() {
             onSend = {},
             onAddModelsOpenChange = {},
             onModelMenuOpenChange = {},
-            onModelToggle = {},
+            onModelRemove = {},
             onChatsOpenChange = {},
             onNewChat = {},
             onOpenSettings = {},
@@ -64,31 +64,12 @@ fun MainScreenTypedPortrait() {
 fun MainScreenOneModelSelectedPortrait() {
     AIChatTheme {
         MainContent(
-            uiState = MainUiState(selectedModels = AddModelsSamples.models.take(1)),
+            uiState = MainUiState(selectedModel = AddModelsSamples.models.first()),
             onInputChange = {},
             onSend = {},
             onAddModelsOpenChange = {},
             onModelMenuOpenChange = {},
-            onModelToggle = {},
-            onChatsOpenChange = {},
-            onNewChat = {},
-            onOpenSettings = {},
-        )
-    }
-}
-
-@PreviewTest
-@Preview(showBackground = true, widthDp = 891, heightDp = 411)
-@Composable
-fun MainScreenSeveralModelsSelectedLandscape() {
-    AIChatTheme {
-        MainContent(
-            uiState = MainUiState(selectedModels = AddModelsSamples.models.take(2)),
-            onInputChange = {},
-            onSend = {},
-            onAddModelsOpenChange = {},
-            onModelMenuOpenChange = {},
-            onModelToggle = {},
+            onModelRemove = {},
             onChatsOpenChange = {},
             onNewChat = {},
             onOpenSettings = {},
@@ -107,7 +88,7 @@ fun MainScreenIdleLandscape() {
             onSend = {},
             onAddModelsOpenChange = {},
             onModelMenuOpenChange = {},
-            onModelToggle = {},
+            onModelRemove = {},
             onChatsOpenChange = {},
             onNewChat = {},
             onOpenSettings = {},
@@ -126,7 +107,7 @@ fun MainScreenTypedLandscape() {
             onSend = {},
             onAddModelsOpenChange = {},
             onModelMenuOpenChange = {},
-            onModelToggle = {},
+            onModelRemove = {},
             onChatsOpenChange = {},
             onNewChat = {},
             onOpenSettings = {},
@@ -142,13 +123,13 @@ fun MainScreenConversationPortrait() {
         MainContent(
             uiState = MainUiState(
                 messages = SampleConversation,
-                selectedModels = AddModelsSamples.models.take(1),
+                selectedModel = AddModelsSamples.models.first(),
             ),
             onInputChange = {},
             onSend = {},
             onAddModelsOpenChange = {},
             onModelMenuOpenChange = {},
-            onModelToggle = {},
+            onModelRemove = {},
             onChatsOpenChange = {},
             onNewChat = {},
             onOpenSettings = {},
@@ -164,13 +145,13 @@ fun MainScreenConversationLandscape() {
         MainContent(
             uiState = MainUiState(
                 messages = SampleConversation,
-                selectedModels = AddModelsSamples.models.take(1),
+                selectedModel = AddModelsSamples.models.first(),
             ),
             onInputChange = {},
             onSend = {},
             onAddModelsOpenChange = {},
             onModelMenuOpenChange = {},
-            onModelToggle = {},
+            onModelRemove = {},
             onChatsOpenChange = {},
             onNewChat = {},
             onOpenSettings = {},
@@ -187,13 +168,13 @@ fun MainScreenReplyFailedPortrait() {
             uiState = MainUiState(
                 messages = SampleConversation.take(1),
                 replyError = ReplyError.Failed("Rate limit exceeded"),
-                selectedModels = AddModelsSamples.models.take(1),
+                selectedModel = AddModelsSamples.models.first(),
             ),
             onInputChange = {},
             onSend = {},
             onAddModelsOpenChange = {},
             onModelMenuOpenChange = {},
-            onModelToggle = {},
+            onModelRemove = {},
             onChatsOpenChange = {},
             onNewChat = {},
             onOpenSettings = {},
@@ -209,13 +190,13 @@ fun MainScreenLongConversationPortrait() {
         MainContent(
             uiState = MainUiState(
                 messages = LongConversation,
-                selectedModels = AddModelsSamples.models.take(1),
+                selectedModel = AddModelsSamples.models.first(),
             ),
             onInputChange = {},
             onSend = {},
             onAddModelsOpenChange = {},
             onModelMenuOpenChange = {},
-            onModelToggle = {},
+            onModelRemove = {},
             onChatsOpenChange = {},
             onNewChat = {},
             onOpenSettings = {},
@@ -231,13 +212,13 @@ fun MainScreenLongConversationLandscape() {
         MainContent(
             uiState = MainUiState(
                 messages = LongConversation,
-                selectedModels = AddModelsSamples.models.take(1),
+                selectedModel = AddModelsSamples.models.first(),
             ),
             onInputChange = {},
             onSend = {},
             onAddModelsOpenChange = {},
             onModelMenuOpenChange = {},
-            onModelToggle = {},
+            onModelRemove = {},
             onChatsOpenChange = {},
             onNewChat = {},
             onOpenSettings = {},

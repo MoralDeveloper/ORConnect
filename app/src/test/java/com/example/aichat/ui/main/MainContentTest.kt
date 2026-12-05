@@ -37,7 +37,6 @@ class MainContentTest {
 
     private val context = RuntimeEnvironment.getApplication()
     private val gpt = OpenRouterModel("openai/gpt-4o", "OpenAI: GPT-4o")
-    private val claude = OpenRouterModel("anthropic/claude-sonnet-4.5", "Anthropic: Claude Sonnet 4.5")
 
     @Test
     fun openingTheMenuDoesNotMoveTheTitleOrSubtitle() {
@@ -63,16 +62,9 @@ class MainContentTest {
 
     @Test
     fun theModelButtonShowsTheNameOfTheSelectedModel() {
-        setMain(MainUiState(selectedModels = listOf(gpt)))
+        setMain(MainUiState(selectedModel = gpt))
 
         composeTestRule.onNodeWithText("GPT-4o").assertIsDisplayed()
-    }
-
-    @Test
-    fun theModelButtonCountsWhenSeveralModelsAreSelected() {
-        setMain(MainUiState(selectedModels = listOf(gpt, claude)))
-
-        composeTestRule.onNodeWithText(context.getString(R.string.models_selected_count, 2)).assertIsDisplayed()
     }
 
     @Test
@@ -86,24 +78,24 @@ class MainContentTest {
     }
 
     @Test
-    fun theOpenMenuListsTheSelectedModelsAndAnAddModelItem() {
-        setMain(MainUiState(selectedModels = listOf(gpt), modelMenuOpen = true))
+    fun theOpenMenuListsTheSelectedModelAndARemoveModelItem() {
+        setMain(MainUiState(selectedModel = gpt, modelMenuOpen = true))
 
         composeTestRule.onNode(hasText("GPT-4o") and hasAnyAncestor(isPopup())).assertIsDisplayed()
-        composeTestRule.onNodeWithText(context.getString(R.string.add_model)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.remove_model)).assertIsDisplayed()
+        composeTestRule.onAllNodesWithText(context.getString(R.string.add_model)).assertCountEquals(0)
     }
 
     @Test
-    fun aSelectedModelInTheMenuIsShownChecked() {
-        setMain(MainUiState(selectedModels = listOf(gpt, claude), modelMenuOpen = true))
+    fun theSelectedModelInTheMenuIsShownChecked() {
+        setMain(MainUiState(selectedModel = gpt, modelMenuOpen = true))
 
         composeTestRule.onNode(hasText("GPT-4o") and hasAnyAncestor(isPopup())).assertIsSelected()
-        composeTestRule.onNode(hasText("Claude Sonnet 4.5") and hasAnyAncestor(isPopup())).assertIsSelected()
     }
 
     @Test
     fun theModelButtonIsNoWiderThanItsLabel() {
-        setMain(MainUiState(selectedModels = listOf(gpt)))
+        setMain(MainUiState(selectedModel = gpt))
 
         val button = composeTestRule.onNode(hasText("GPT-4o") and hasClickAction()).fetchSemanticsNode().boundsInRoot
         val label = composeTestRule.onNode(hasText("GPT-4o") and !hasClickAction(), useUnmergedTree = true)
@@ -114,13 +106,23 @@ class MainContentTest {
     }
 
     @Test
-    fun tappingASelectedModelInTheMenuDeselectsIt() {
-        var toggled: OpenRouterModel? = null
-        setMain(MainUiState(selectedModels = listOf(gpt), modelMenuOpen = true), onModelToggle = { toggled = it })
+    fun tappingTheSelectedModelInTheMenuRemovesIt() {
+        var removals = 0
+        setMain(MainUiState(selectedModel = gpt, modelMenuOpen = true), onModelRemove = { removals++ })
 
         composeTestRule.onNode(hasText("GPT-4o") and hasAnyAncestor(isPopup())).performClick()
 
-        assertEquals(gpt, toggled)
+        assertEquals(1, removals)
+    }
+
+    @Test
+    fun tappingRemoveModelInTheMenuRemovesTheSelectedModel() {
+        var removals = 0
+        setMain(MainUiState(selectedModel = gpt, modelMenuOpen = true), onModelRemove = { removals++ })
+
+        composeTestRule.onNodeWithText(context.getString(R.string.remove_model)).performClick()
+
+        assertEquals(1, removals)
     }
 
     @Test
@@ -140,10 +142,11 @@ class MainContentTest {
     }
 
     @Test
-    fun theModelButtonHasNoEntriesInTheMenuWhenNothingIsSelected() {
+    fun theModelMenuOffersAddModelAndNoEntriesWhenNothingIsSelected() {
         setMain(MainUiState(modelMenuOpen = true))
 
         composeTestRule.onAllNodesWithText("GPT-4o").assertCountEquals(0)
+        composeTestRule.onAllNodesWithText(context.getString(R.string.remove_model)).assertCountEquals(0)
         composeTestRule.onNodeWithText(context.getString(R.string.add_model)).assertIsDisplayed()
     }
 
@@ -251,7 +254,7 @@ class MainContentTest {
         uiState: MainUiState,
         onAddModelsOpenChange: (Boolean) -> Unit = {},
         onModelMenuOpenChange: (Boolean) -> Unit = {},
-        onModelToggle: (OpenRouterModel) -> Unit = {},
+        onModelRemove: () -> Unit = {},
         onChatsOpenChange: (Boolean) -> Unit = {},
         onNewChat: () -> Unit = {},
     ) {
@@ -263,7 +266,7 @@ class MainContentTest {
                     onSend = {},
                     onAddModelsOpenChange = onAddModelsOpenChange,
                     onModelMenuOpenChange = onModelMenuOpenChange,
-                    onModelToggle = onModelToggle,
+                    onModelRemove = onModelRemove,
                     onChatsOpenChange = onChatsOpenChange,
                     onNewChat = onNewChat,
                     onOpenSettings = {},

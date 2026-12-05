@@ -113,65 +113,75 @@ class MainViewModelTest {
 
     @Test
     fun noModelIsSelectedInitially() {
-        assertEquals(emptyList<OpenRouterModel>(), viewModel.uiState.value.selectedModels)
+        assertNull(viewModel.uiState.value.selectedModel)
     }
 
     @Test
-    fun togglingAModelSelectsIt() {
-        viewModel.onModelToggle(GPT)
+    fun selectingAModelSelectsIt() {
+        viewModel.onModelSelect(GPT)
 
-        assertEquals(listOf(GPT), viewModel.uiState.value.selectedModels)
+        assertEquals(GPT, viewModel.uiState.value.selectedModel)
     }
 
     @Test
-    fun togglingASelectedModelDeselectsIt() {
-        viewModel.onModelToggle(GPT)
-        viewModel.onModelToggle(GPT)
+    fun selectingAModelReplacesTheModelSelectedBefore() {
+        viewModel.onModelSelect(CLAUDE)
+        viewModel.onModelSelect(GPT)
 
-        assertEquals(emptyList<OpenRouterModel>(), viewModel.uiState.value.selectedModels)
+        assertEquals(GPT, viewModel.uiState.value.selectedModel)
     }
 
     @Test
-    fun selectedModelsKeepTheOrderTheyWerePicked() {
-        viewModel.onModelToggle(CLAUDE)
-        viewModel.onModelToggle(GPT)
+    fun removingTheSelectedModelClearsIt() {
+        viewModel.onModelSelect(GPT)
+        viewModel.onModelRemove()
 
-        assertEquals(listOf(CLAUDE, GPT), viewModel.uiState.value.selectedModels)
+        assertNull(viewModel.uiState.value.selectedModel)
     }
 
     @Test
-    fun selectedModelsAreSavedForTheNextLaunch() {
-        viewModel.onModelToggle(GPT)
-        viewModel.onModelToggle(CLAUDE)
+    fun theSelectedModelIsSavedForTheNextLaunch() {
+        viewModel.onModelSelect(GPT)
+        viewModel.onModelSelect(CLAUDE)
 
         val nextLaunch = newViewModel(SettingsRepository(preferences, testSecretCipher()))
 
-        assertEquals(listOf(GPT, CLAUDE), nextLaunch.uiState.value.selectedModels)
+        assertEquals(CLAUDE, nextLaunch.uiState.value.selectedModel)
+    }
+
+    @Test
+    fun aRemovedSelectionIsNotRestoredOnTheNextLaunch() {
+        viewModel.onModelSelect(GPT)
+        viewModel.onModelRemove()
+
+        val nextLaunch = newViewModel(SettingsRepository(preferences, testSecretCipher()))
+
+        assertNull(nextLaunch.uiState.value.selectedModel)
     }
 
     @Test
     fun aSelectionSavedBeforeTheCatalogListedItsParametersTakesTheCatalogEntry() {
-        settings.saveSelectedModels(listOf(GPT))
+        settings.saveSelectedModel(GPT)
         val transport = CatalogTransport(catalogOf(GPT.copy(supportedParameters = listOf("tools"))))
 
         val nextLaunch = newViewModel(modelsTransport = transport)
 
-        assertTrue(nextLaunch.uiState.value.selectedModels.single().supportsTools)
-        assertTrue(SettingsRepository(preferences, testSecretCipher()).loadSelectedModels().single().supportsTools)
+        assertTrue(nextLaunch.uiState.value.selectedModel!!.supportsTools)
+        assertTrue(SettingsRepository(preferences, testSecretCipher()).loadSelectedModel()!!.supportsTools)
     }
 
     @Test
     fun aSavedSelectionIsKeptWhenTheCatalogCannotBeRead() {
-        settings.saveSelectedModels(listOf(GPT))
+        settings.saveSelectedModel(GPT)
 
         val offline = newViewModel(modelsTransport = CatalogTransport(null))
 
-        assertEquals(listOf(GPT), offline.uiState.value.selectedModels)
+        assertEquals(GPT, offline.uiState.value.selectedModel)
     }
 
     @Test
-    fun theCatalogIsNotReadWhenEverySavedSelectionAlreadyListsItsParameters() {
-        settings.saveSelectedModels(listOf(GPT.copy(supportedParameters = listOf("tools"))))
+    fun theCatalogIsNotReadWhenTheSavedSelectionAlreadyListsItsParameters() {
+        settings.saveSelectedModel(GPT.copy(supportedParameters = listOf("tools")))
         val transport = CatalogTransport(EmptyCatalog)
 
         newViewModel(modelsTransport = transport)
@@ -198,7 +208,7 @@ class MainViewModelTest {
 
     @Test
     fun sendingAddsTheUserMessageAndStreamsTheReplyIntoTheConversation() {
-        viewModel.onModelToggle(GPT)
+        viewModel.onModelSelect(GPT)
         chatService.reply = flowOf("Hel", "lo")
 
         viewModel.onInputChange("Hi")
@@ -212,9 +222,8 @@ class MainViewModelTest {
     }
 
     @Test
-    fun theRequestGoesToTheFirstSelectedModelWithTheSavedKey() {
-        viewModel.onModelToggle(CLAUDE)
-        viewModel.onModelToggle(GPT)
+    fun theRequestGoesToTheSelectedModelWithTheSavedKey() {
+        viewModel.onModelSelect(CLAUDE)
 
         viewModel.onInputChange("Hi")
         viewModel.onSend()
@@ -227,7 +236,7 @@ class MainViewModelTest {
 
     @Test
     fun theRequestAllowsToolsForAModelThatListsThem() {
-        viewModel.onModelToggle(GPT.copy(supportedParameters = listOf("tools")))
+        viewModel.onModelSelect(GPT.copy(supportedParameters = listOf("tools")))
 
         viewModel.onInputChange("Hi")
         viewModel.onSend()
@@ -237,7 +246,7 @@ class MainViewModelTest {
 
     @Test
     fun theRequestOffersNoToolsToAModelThatDoesNotListThem() {
-        viewModel.onModelToggle(GPT)
+        viewModel.onModelSelect(GPT)
 
         viewModel.onInputChange("Hi")
         viewModel.onSend()
@@ -247,7 +256,7 @@ class MainViewModelTest {
 
     @Test
     fun theRequestAsksForWebSearchOnlyWhenItIsEnabled() {
-        viewModel.onModelToggle(GPT)
+        viewModel.onModelSelect(GPT)
         viewModel.onInputChange("Hi")
         viewModel.onSend()
         assertFalse(chatService.requests.single().webSearch)
@@ -261,7 +270,7 @@ class MainViewModelTest {
 
     @Test
     fun aFollowUpSendsTheWholeConversationSoFar() {
-        viewModel.onModelToggle(GPT)
+        viewModel.onModelSelect(GPT)
         chatService.reply = flowOf("Hello")
         viewModel.onInputChange("Hi")
         viewModel.onSend()
@@ -277,7 +286,7 @@ class MainViewModelTest {
 
     @Test
     fun blankInputIsNotSent() {
-        viewModel.onModelToggle(GPT)
+        viewModel.onModelSelect(GPT)
 
         viewModel.onInputChange("   ")
         viewModel.onSend()
@@ -301,7 +310,7 @@ class MainViewModelTest {
     @Test
     fun sendingWithoutASavedKeyKeepsTheTextAndSaysSo() {
         settings.saveOpenRouterKey("")
-        viewModel.onModelToggle(GPT)
+        viewModel.onModelSelect(GPT)
 
         viewModel.onInputChange("Hi")
         viewModel.onSend()
@@ -314,7 +323,7 @@ class MainViewModelTest {
 
     @Test
     fun anInterruptedReplyKeepsTheTextReceivedAndSaysSo() {
-        viewModel.onModelToggle(GPT)
+        viewModel.onModelSelect(GPT)
         chatService.reply = flow {
             emit("Par")
             throw ChatInterruptedException()
@@ -331,7 +340,7 @@ class MainViewModelTest {
 
     @Test
     fun aFailedReplyReportsTheMessageAndLeavesNoEmptyReply() {
-        viewModel.onModelToggle(GPT)
+        viewModel.onModelSelect(GPT)
         chatService.reply = flow { throw ChatStreamException("Rate limit exceeded") }
 
         viewModel.onInputChange("Hi")
@@ -345,7 +354,7 @@ class MainViewModelTest {
 
     @Test
     fun aReplyWithNoTextLeavesNoEmptyMessage() {
-        viewModel.onModelToggle(GPT)
+        viewModel.onModelSelect(GPT)
         chatService.reply = flowOf()
 
         viewModel.onInputChange("Hi")
@@ -357,7 +366,7 @@ class MainViewModelTest {
 
     @Test
     fun sendingIsIgnoredWhileAReplyIsStreaming() {
-        viewModel.onModelToggle(GPT)
+        viewModel.onModelSelect(GPT)
         chatService.reply = flow {
             emit("Partial")
             awaitCancellation()
@@ -441,7 +450,7 @@ class MainViewModelTest {
 
     @Test
     fun theSendUsesTheChosenEngineAndMaxResults() {
-        viewModel.onModelToggle(GPT)
+        viewModel.onModelSelect(GPT)
         viewModel.onWebSearchChange(true)
         viewModel.onWebSearchEngineChange(WebSearchEngine.Parallel)
         viewModel.onWebSearchMaxResultsChange(12)
@@ -466,11 +475,10 @@ class MainViewModelTest {
     }
 
     @Test
-    fun openingTheDialogFindsNativeSearchForTheFirstSelectedModelOnly() {
+    fun openingTheDialogFindsNativeSearchForTheSelectedModel() {
         val transport = EndpointsTransport(EndpointsWithNativeSearch)
         viewModel = newViewModel(modelsTransport = transport)
-        viewModel.onModelToggle(GPT)
-        viewModel.onModelToggle(CLAUDE)
+        viewModel.onModelSelect(GPT)
 
         viewModel.onWebSearchSettingsOpenChange(true)
 
@@ -481,7 +489,7 @@ class MainViewModelTest {
     @Test
     fun nativeSearchIsNotAvailableWhenNoEndpointOfTheModelRunsIt() {
         viewModel = newViewModel(modelsTransport = EndpointsTransport(EndpointsWithoutNativeSearch))
-        viewModel.onModelToggle(GPT)
+        viewModel.onModelSelect(GPT)
 
         viewModel.onWebSearchSettingsOpenChange(true)
 
@@ -491,7 +499,7 @@ class MainViewModelTest {
     @Test
     fun aFailedNativeSearchCheckCountsAsNotAvailable() {
         viewModel = newViewModel(modelsTransport = EndpointsTransport(null))
-        viewModel.onModelToggle(GPT)
+        viewModel.onModelSelect(GPT)
 
         viewModel.onWebSearchSettingsOpenChange(true)
 
@@ -511,7 +519,7 @@ class MainViewModelTest {
 
     @Test
     fun sendingSavesTheChatAndListsItWithItsTitle() {
-        viewModel.onModelToggle(GPT)
+        viewModel.onModelSelect(GPT)
         chatService.reply = flowOf("Hello")
 
         viewModel.onInputChange("Hi")
@@ -526,7 +534,7 @@ class MainViewModelTest {
 
     @Test
     fun theTitleIsTheFirstMessageOnOneLineAndShortened() {
-        viewModel.onModelToggle(GPT)
+        viewModel.onModelSelect(GPT)
 
         viewModel.onInputChange("  Hi\n   there  ")
         viewModel.onSend()
@@ -542,7 +550,7 @@ class MainViewModelTest {
 
     @Test
     fun savedChatsAreLoadedOnTheNextLaunch() {
-        viewModel.onModelToggle(GPT)
+        viewModel.onModelSelect(GPT)
         chatService.reply = flowOf("Hello")
         viewModel.onInputChange("Hi")
         viewModel.onSend()
@@ -555,7 +563,7 @@ class MainViewModelTest {
 
     @Test
     fun aFollowUpUpdatesTheSameChatAndMovesItToTheTop() {
-        viewModel.onModelToggle(GPT)
+        viewModel.onModelSelect(GPT)
         chatService.reply = flowOf("Hello")
         viewModel.onInputChange("Hi")
         viewModel.onSend()
@@ -580,7 +588,7 @@ class MainViewModelTest {
 
     @Test
     fun newChatStartsAnEmptyConversationThatIsSavedAsAnotherChat() {
-        viewModel.onModelToggle(GPT)
+        viewModel.onModelSelect(GPT)
         viewModel.onInputChange("Hi")
         viewModel.onSend()
         val firstChatId = viewModel.uiState.value.currentChatId
@@ -598,7 +606,7 @@ class MainViewModelTest {
 
     @Test
     fun selectingAChatOpensItsConversation() {
-        viewModel.onModelToggle(GPT)
+        viewModel.onModelSelect(GPT)
         chatService.reply = flowOf("Hello")
         viewModel.onInputChange("Hi")
         viewModel.onSend()
@@ -613,7 +621,7 @@ class MainViewModelTest {
 
     @Test
     fun newChatAndChatSelectAreIgnoredWhileAReplyStreamsIn() {
-        viewModel.onModelToggle(GPT)
+        viewModel.onModelSelect(GPT)
         chatService.reply = flowOf("Hello")
         viewModel.onInputChange("Hi")
         viewModel.onSend()
@@ -637,7 +645,7 @@ class MainViewModelTest {
 
     @Test
     fun anInterruptedReplySavesTheTextReceived() {
-        viewModel.onModelToggle(GPT)
+        viewModel.onModelSelect(GPT)
         chatService.reply = flow {
             emit("Par")
             throw ChatInterruptedException()
@@ -652,7 +660,7 @@ class MainViewModelTest {
 
     @Test
     fun aFailedReplySavesOnlyTheUserMessage() {
-        viewModel.onModelToggle(GPT)
+        viewModel.onModelSelect(GPT)
         chatService.reply = flow { throw ChatStreamException("Rate limit exceeded") }
 
         viewModel.onInputChange("Hi")
@@ -676,7 +684,7 @@ class MainViewModelTest {
         chatFile.delete()
         chatFile.mkdirs()
         val unsaved = newViewModel()
-        unsaved.onModelToggle(GPT)
+        unsaved.onModelSelect(GPT)
         chatService.reply = flowOf("Hello")
 
         unsaved.onInputChange("Hi")

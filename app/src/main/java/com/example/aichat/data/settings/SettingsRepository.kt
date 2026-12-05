@@ -13,8 +13,8 @@ import java.security.ProviderException
 
 /**
  * Saved app settings, in a private preferences file. The OpenRouter key is encrypted with [cipher] before it is
- * stored. Favorite and recent model ids are stored in order, newest first. Selected models are stored in the order
- * they were picked, with their names, so the main screen can show them without loading the catalog.
+ * stored. Favorite and recent model ids are stored in order, newest first. The selected model is stored with its
+ * name, so the main screen can show it without loading the catalog.
  */
 class SettingsRepository(
     private val preferences: SharedPreferences,
@@ -72,10 +72,12 @@ class SettingsRepository(
         saveList(KeyRecentModelIds, ids, String.serializer())
     }
 
-    fun loadSelectedModels(): List<OpenRouterModel> = loadList(KeySelectedModels, OpenRouterModel.serializer())
+    /** Returns the model the user selected, or null when none is selected. */
+    fun loadSelectedModel(): OpenRouterModel? = loadList(KeySelectedModel, OpenRouterModel.serializer()).firstOrNull()
 
-    fun saveSelectedModels(models: List<OpenRouterModel>) {
-        saveList(KeySelectedModels, models, OpenRouterModel.serializer())
+    /** Saves [model] as the selected model, or clears the selection when [model] is null. */
+    fun saveSelectedModel(model: OpenRouterModel?) {
+        saveList(KeySelectedModel, listOfNotNull(model), OpenRouterModel.serializer())
     }
 
     /** Returns the model chosen for audio input, or null when none is chosen. */
@@ -137,7 +139,9 @@ class SettingsRepository(
         private const val KeyEncryptedOpenRouterKey = "openrouter_key_encrypted"
         private const val KeyFavoriteModelIds = "favorite_model_ids"
         private const val KeyRecentModelIds = "recent_model_ids"
-        private const val KeySelectedModels = "selected_models"
+        // Stored as a list that holds at most one model. The key is unchanged, so a saved selection is kept after
+        // an update. A list saved by an earlier build loads its first model.
+        private const val KeySelectedModel = "selected_models"
         private const val KeyAudioModel = "audio_model"
         private const val KeyWebSearchEnabled = "web_search_enabled"
         private const val KeyWebSearchEngine = "web_search_engine"

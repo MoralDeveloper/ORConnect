@@ -58,7 +58,7 @@ private fun AddModelsOnScreen(uiState: AddModelsUiState) {
         ModalSideSheetContent(headline = "Add models", onCloseClick = {}) {
             AddModelsContent(
                 uiState = uiState,
-                selectedModelIds = AddModelsSamples.selectedIds,
+                selectedModelId = AddModelsSamples.selectedId,
                 onQueryChange = {},
                 onTabSelect = {},
                 onFavoriteClick = {},

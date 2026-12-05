@@ -135,7 +135,7 @@ fun MainScreen(
         onSend = viewModel::onSend,
         onAddModelsOpenChange = viewModel::onAddModelsOpenChange,
         onModelMenuOpenChange = viewModel::onModelMenuOpenChange,
-        onModelToggle = viewModel::onModelToggle,
+        onModelRemove = viewModel::onModelRemove,
         onChatsOpenChange = viewModel::onChatsOpenChange,
         onChatSettingsOpenChange = viewModel::onChatSettingsOpenChange,
         onNewChat = viewModel::onNewChat,
@@ -145,8 +145,8 @@ fun MainScreen(
         AddModelsSheet(
             modelsRepository = modelsRepository,
             settingsRepository = settingsRepository,
-            selectedModelIds = uiState.selectedModels.map { it.id },
-            onModelSelect = viewModel::onModelToggle,
+            selectedModelId = uiState.selectedModel?.id,
+            onModelSelect = viewModel::onModelSelect,
             onDismissRequest = { viewModel.onAddModelsOpenChange(false) },
         )
     }
@@ -193,7 +193,7 @@ fun MainContent(
     onSend: () -> Unit,
     onAddModelsOpenChange: (Boolean) -> Unit,
     onModelMenuOpenChange: (Boolean) -> Unit,
-    onModelToggle: (OpenRouterModel) -> Unit,
+    onModelRemove: () -> Unit,
     onChatsOpenChange: (Boolean) -> Unit,
     onNewChat: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -234,12 +234,12 @@ fun MainContent(
                     .onSizeChanged { headerHeight = with(density) { it.height.toDp() } },
             ) {
                 MainHeader(
-                    selectedModels = uiState.selectedModels,
+                    selectedModel = uiState.selectedModel,
                     modelMenuOpen = uiState.modelMenuOpen,
                     newChatEnabled = !uiState.replying,
                     onMenuClick = { onChatsOpenChange(true) },
                     onModelMenuOpenChange = onModelMenuOpenChange,
-                    onModelToggle = onModelToggle,
+                    onModelRemove = onModelRemove,
                     onAddModelClick = {
                         onModelMenuOpenChange(false)
                         onAddModelsOpenChange(true)
@@ -454,12 +454,12 @@ private fun Modifier.barBackground(color: Color, fadeAtBottom: Boolean): Modifie
  */
 @Composable
 private fun MainHeader(
-    selectedModels: List<OpenRouterModel>,
+    selectedModel: OpenRouterModel?,
     modelMenuOpen: Boolean,
     newChatEnabled: Boolean,
     onMenuClick: () -> Unit,
     onModelMenuOpenChange: (Boolean) -> Unit,
-    onModelToggle: (OpenRouterModel) -> Unit,
+    onModelRemove: () -> Unit,
     onAddModelClick: () -> Unit,
     onNewChatClick: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -483,10 +483,10 @@ private fun MainHeader(
         }
         Spacer(Modifier.width(HeaderTitleGap))
         ModelMenu(
-            selectedModels = selectedModels,
+            selectedModel = selectedModel,
             expanded = modelMenuOpen,
             onExpandedChange = onModelMenuOpenChange,
-            onModelToggle = onModelToggle,
+            onModelRemove = onModelRemove,
             onAddModelClick = onAddModelClick,
             modifier = Modifier.weight(1f),
         )
@@ -527,17 +527,18 @@ private fun headerButtonColors(): IconButtonColors = IconButtonDefaults.iconButt
 )
 
 /**
- * Model button in the header. It shows the selected model's name, or a count when several are selected. Its
- * Material 3 Expressive menu lists the selected models as checked items, where unchecking one deselects it, and
- * ends with an "Add model" item that opens the add models sheet. The two sections are separate groups.
+ * Model button in the header. It shows the selected model's name, or a prompt when none is selected. Its Material 3
+ * Expressive menu lists the selected model as a checked item, which deselects it when tapped. Below it, the last
+ * item is "Remove Model" while a model is selected, and "Add model" otherwise, which opens the add models sheet. The
+ * two sections are separate groups.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ModelMenu(
-    selectedModels: List<OpenRouterModel>,
+    selectedModel: OpenRouterModel?,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
-    onModelToggle: (OpenRouterModel) -> Unit,
+    onModelRemove: () -> Unit,
     onAddModelClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -546,11 +547,7 @@ private fun ModelMenu(
         Box {
             val popupPositionProvider = MenuDefaults.rememberDropdownMenuPopupPositionProvider(ModelMenuAnchor)
             ModelMenuButton(
-                label = when (selectedModels.size) {
-                    0 -> stringResource(R.string.select_model)
-                    1 -> modelDisplayName(selectedModels.single())
-                    else -> stringResource(R.string.models_selected_count, selectedModels.size)
-                },
+                label = selectedModel?.let { modelDisplayName(it) } ?: stringResource(R.string.select_model),
                 onClick = { onExpandedChange(true) },
             )
             DropdownMenuPopup(
@@ -558,28 +555,36 @@ private fun ModelMenu(
                 onDismissRequest = { onExpandedChange(false) },
                 popupPositionProvider = popupPositionProvider,
             ) {
-                val groupCount = if (selectedModels.isEmpty()) 1 else 2
-                if (selectedModels.isNotEmpty()) {
+                val groupCount = if (selectedModel == null) 1 else 2
+                if (selectedModel != null) {
                     DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, groupCount)) {
-                        selectedModels.forEachIndexed { index, model ->
-                            CheckableDropdownMenuItem(
-                                text = { Text(modelDisplayName(model)) },
-                                checked = true,
-                                onCheckedChange = { onModelToggle(model) },
-                                shapes = MenuDefaults.itemShape(index, selectedModels.size),
-                            )
-                        }
+                        CheckableDropdownMenuItem(
+                            text = { Text(modelDisplayName(selectedModel)) },
+                            checked = true,
+                            onCheckedChange = { onModelRemove() },
+                            shapes = MenuDefaults.itemShape(0, 1),
+                        )
                     }
                     Spacer(Modifier.height(MenuDefaults.GroupSpacing))
                 }
                 DropdownMenuGroup(shapes = MenuDefaults.groupShape(groupCount - 1, groupCount)) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.add_model)) },
-                        onClick = onAddModelClick,
-                        leadingIcon = {
-                            Icon(painter = painterResource(R.drawable.ic_add), contentDescription = null)
-                        },
-                    )
+                    if (selectedModel == null) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.add_model)) },
+                            onClick = onAddModelClick,
+                            leadingIcon = {
+                                Icon(painter = painterResource(R.drawable.ic_add), contentDescription = null)
+                            },
+                        )
+                    } else {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.remove_model)) },
+                            onClick = onModelRemove,
+                            leadingIcon = {
+                                Icon(painter = painterResource(R.drawable.ic_close), contentDescription = null)
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -620,7 +625,7 @@ private fun MainContentPreview() {
             onSend = {},
             onAddModelsOpenChange = {},
             onModelMenuOpenChange = {},
-            onModelToggle = {},
+            onModelRemove = {},
             onChatsOpenChange = {},
             onNewChat = {},
             onOpenSettings = {},

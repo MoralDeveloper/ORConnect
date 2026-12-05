@@ -67,16 +67,16 @@ data class MainUiState(
     /** Whether the web search settings dialog is open. The arrow on the Web Search row opens it. */
     val webSearchSettingsOpen: Boolean = false,
     /**
-     * Ids of the models whose provider endpoints run web search natively. The dialog checks the first selected model
-     * when it opens, and the Native engine is offered only for such a model.
+     * Ids of the models whose provider endpoints run web search natively. The dialog checks the selected model when
+     * it opens, and the Native engine is offered only for such a model.
      */
     val nativeWebSearchModelIds: Set<String> = emptySet(),
     /** Saved chats, most recently updated first. */
     val chats: List<SavedChat> = emptyList(),
     /** The saved chat the conversation belongs to. It is null until the first message of a new chat is sent. */
     val currentChatId: String? = null,
-    /** Models the user selected, in the order they were picked. The first one answers chat messages. */
-    val selectedModels: List<OpenRouterModel> = emptyList(),
+    /** The model the user selected. It answers chat messages. Null when no model is selected. */
+    val selectedModel: OpenRouterModel? = null,
     /** Whether the model dropdown under the header is open. */
     val modelMenuOpen: Boolean = false,
     /** The conversation, oldest first. While a reply streams in, the last message is the reply so far. */
@@ -86,9 +86,9 @@ data class MainUiState(
     /** The problem with the last send, or null when it worked or none was made yet. */
     val replyError: ReplyError? = null,
 ) {
-    /** True when the first selected model, which answers chat messages, runs web search natively. */
+    /** True when the selected model runs web search natively. */
     val nativeWebSearchAvailable: Boolean
-        get() = selectedModels.firstOrNull()?.let { it.id in nativeWebSearchModelIds } == true
+        get() = selectedModel?.let { it.id in nativeWebSearchModelIds } == true
 }
 
 /** Longest chat title in characters, before it is cut short with an ellipsis. */
@@ -107,7 +107,7 @@ class MainViewModel(
     private val _uiState = MutableStateFlow(
         MainUiState(
             subtitleSeed = random.nextInt(),
-            selectedModels = settingsRepository.loadSelectedModels(),
+            selectedModel = settingsRepository.loadSelectedModel(),
             webSearchEnabled = settingsRepository.loadWebSearchEnabled(),
             webSearchEngine = settingsRepository.loadWebSearchEngine(),
             webSearchMaxResults = settingsRepository.loadWebSearchMaxResults(),
@@ -120,17 +120,18 @@ class MainViewModel(
             val chats = withContext(storageDispatcher) { chatHistoryRepository.loadChats() }
             _uiState.update { it.copy(chats = chats) }
         }
-        viewModelScope.launch { refreshSelectedModelsWithoutParameters() }
+        viewModelScope.launch { refreshSelectedModelWithoutParameters() }
     }
 
     /**
-     * Selections saved before the catalog's `supported_parameters` were read have none, so their
-     * [OpenRouterModel.supportsTools] is false. When any selection is like that, the catalog is read and each
+     * A selection saved before the catalog's `supported_parameters` were read has none, so its
+     * [OpenRouterModel.supportsTools] is false. When the selected model is like that, the catalog is read and the
      * selection is replaced by its current entry. A selection missing from the catalog, or a catalog that cannot be
      * read, is kept as it was saved.
      */
-    private suspend fun refreshSelectedModelsWithoutParameters() {
-        if (_uiState.value.selectedModels.none { it.supportedParameters.isEmpty() }) return
+    private suspend fun refreshSelectedModelWithoutParameters() {
+        val saved = _uiState.value.selectedModel ?: return
+        if (saved.supportedParameters.isNotEmpty()) return
         val catalog = try {
             withContext(storageDispatcher) { modelsRepository.loadModels() }
         } catch (error: IOException) {
@@ -138,12 +139,9 @@ class MainViewModel(
         } catch (error: SerializationException) {
             return
         }
-        _uiState.update { state ->
-            state.copy(
-                selectedModels = state.selectedModels.map { saved -> catalog.firstOrNull { it.id == saved.id } ?: saved },
-            )
-        }
-        settingsRepository.saveSelectedModels(_uiState.value.selectedModels)
+        val refreshed = catalog.firstOrNull { it.id == saved.id } ?: saved
+        _uiState.update { it.copy(selectedModel = refreshed) }
+        settingsRepository.saveSelectedModel(refreshed)
     }
 
     fun onInputChange(text: String) {
@@ -151,17 +149,17 @@ class MainViewModel(
     }
 
     /**
-     * Sends the typed text as a user message and streams the reply from the first selected model. Blank text, and
-     * sends while a reply is streaming in, are ignored. If nothing is selected or no key is saved, the text stays
-     * in the input and [MainUiState.replyError] says why. The chat is saved once the user message is sent and again
-     * when the reply ends, so a reply that stops early keeps the text received so far.
+     * Sends the typed text as a user message and streams the reply from the selected model. Blank text, and sends
+     * while a reply is streaming in, are ignored. If no model is selected or no key is saved, the text stays in the
+     * input and [MainUiState.replyError] says why. The chat is saved once the user message is sent and again when the
+     * reply ends, so a reply that stops early keeps the text received so far.
      */
     fun onSend() {
         val state = _uiState.value
         val text = state.inputText.trim()
         if (text.isEmpty() || state.replying) return
 
-        val model = state.selectedModels.firstOrNull()
+        val model = state.selectedModel
         val apiKey = settingsRepository.loadOpenRouterKey()
         if (model == null || apiKey.isBlank()) {
             val problem = if (model == null) ReplyError.NoModelSelected else ReplyError.MissingApiKey
@@ -266,11 +264,11 @@ class MainViewModel(
     }
 
     /**
-     * Asks OpenRouter whether the first selected model, which answers chat messages, runs web search natively. A
-     * failed or unreadable answer counts as no, so the Native engine is not offered.
+     * Asks OpenRouter whether the selected model runs web search natively. A failed or unreadable answer counts as
+     * no, so the Native engine is not offered.
      */
     private fun checkNativeWebSearch() {
-        val modelId = _uiState.value.selectedModels.firstOrNull()?.id ?: return
+        val modelId = _uiState.value.selectedModel?.id ?: return
         viewModelScope.launch {
             val supported = try {
                 modelsRepository.supportsNativeWebSearch(modelId)
@@ -318,16 +316,16 @@ class MainViewModel(
         _uiState.update { it.copy(messages = chat.messages, currentChatId = chat.id, replyError = null) }
     }
 
-    /** Selects [model], or deselects it when it is already selected. New selections go to the end of the list. */
-    fun onModelToggle(model: OpenRouterModel) {
-        val current = _uiState.value.selectedModels
-        val updated = if (current.any { it.id == model.id }) {
-            current.filterNot { it.id == model.id }
-        } else {
-            current + model
-        }
-        settingsRepository.saveSelectedModels(updated)
-        _uiState.update { it.copy(selectedModels = updated) }
+    /** Selects [model] as the model that answers chat messages, replacing any model selected before. */
+    fun onModelSelect(model: OpenRouterModel) {
+        settingsRepository.saveSelectedModel(model)
+        _uiState.update { it.copy(selectedModel = model) }
+    }
+
+    /** Clears the selected model, so the next send asks for one. */
+    fun onModelRemove() {
+        settingsRepository.saveSelectedModel(null)
+        _uiState.update { it.copy(selectedModel = null) }
     }
 }
 

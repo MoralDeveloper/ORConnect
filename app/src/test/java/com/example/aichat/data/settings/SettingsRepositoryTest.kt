@@ -127,30 +127,44 @@ class SettingsRepositoryTest {
     }
 
     @Test
-    fun selectedModelsAreEmptyUntilSaved() {
-        assertEquals(emptyList<OpenRouterModel>(), repository.loadSelectedModels())
+    fun selectedModelIsNoneUntilSaved() {
+        assertNull(repository.loadSelectedModel())
     }
 
     @Test
-    fun selectedModelsKeepTheirOrderAndNamesAcrossRepositories() {
-        val models = listOf(
-            OpenRouterModel("openai/gpt-4o", "OpenAI: GPT-4o"),
-            OpenRouterModel("anthropic/claude-sonnet-4.5", "Anthropic: Claude Sonnet 4.5"),
-        )
-        repository.saveSelectedModels(models)
+    fun selectedModelKeepsItsNameAcrossRepositories() {
+        val model = OpenRouterModel("openai/gpt-4o", "OpenAI: GPT-4o")
+        repository.saveSelectedModel(model)
 
-        assertEquals(models, SettingsRepository(preferences, testSecretCipher()).loadSelectedModels())
+        assertEquals(model, SettingsRepository(preferences, testSecretCipher()).loadSelectedModel())
     }
 
     @Test
-    fun selectedModelsKeepTheirSupportedParameters() {
+    fun selectedModelKeepsItsSupportedParameters() {
         val tools = OpenRouterModel("openai/gpt-4o", "OpenAI: GPT-4o", listOf("temperature", "tools"))
-        repository.saveSelectedModels(listOf(tools))
+        repository.saveSelectedModel(tools)
 
-        val loaded = SettingsRepository(preferences, testSecretCipher()).loadSelectedModels().single()
+        val loaded = SettingsRepository(preferences, testSecretCipher()).loadSelectedModel()
 
         assertEquals(tools, loaded)
-        assertEquals(true, loaded.supportsTools)
+        assertEquals(true, loaded?.supportsTools)
+    }
+
+    @Test
+    fun savingNoModelClearsTheSelection() {
+        repository.saveSelectedModel(OpenRouterModel("openai/gpt-4o", "OpenAI: GPT-4o"))
+        repository.saveSelectedModel(null)
+
+        assertNull(SettingsRepository(preferences, testSecretCipher()).loadSelectedModel())
+    }
+
+    @Test
+    fun aListSavedByAnEarlierBuildLoadsItsFirstModel() {
+        val gpt = """{"id":"openai/gpt-4o","name":"OpenAI: GPT-4o"}"""
+        val claude = """{"id":"anthropic/claude-sonnet-4.5","name":"Anthropic: Claude Sonnet 4.5"}"""
+        preferences.edit().putString("selected_models", "[$gpt,$claude]").commit()
+
+        assertEquals("openai/gpt-4o", repository.loadSelectedModel()?.id)
     }
 
     @Test
@@ -159,10 +173,10 @@ class SettingsRepositoryTest {
             .putString("selected_models", """[{"id":"openai/gpt-4o","name":"OpenAI: GPT-4o"}]""")
             .commit()
 
-        val loaded = repository.loadSelectedModels().single()
+        val loaded = repository.loadSelectedModel()
 
-        assertEquals(emptyList<String>(), loaded.supportedParameters)
-        assertEquals(false, loaded.supportsTools)
+        assertEquals(emptyList<String>(), loaded?.supportedParameters)
+        assertEquals(false, loaded?.supportsTools)
     }
 
     @Test

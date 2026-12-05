@@ -57,7 +57,7 @@ private val SearchGap = 12.dp
 fun AddModelsSheet(
     modelsRepository: ModelsRepository,
     settingsRepository: SettingsRepository,
-    selectedModelIds: List<String>,
+    selectedModelId: String?,
     onModelSelect: (OpenRouterModel) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
@@ -71,7 +71,7 @@ fun AddModelsSheet(
     ) {
         AddModelsContent(
             uiState = uiState,
-            selectedModelIds = selectedModelIds,
+            selectedModelId = selectedModelId,
             onQueryChange = viewModel::onQueryChange,
             onTabSelect = viewModel::onTabSelect,
             onFavoriteClick = viewModel::onFavoriteToggle,
@@ -86,13 +86,13 @@ fun AddModelsSheet(
 
 /**
  * Search field, tabs, and the model list for the sheet. It holds no state, so previews and screenshot tests can
- * show each state. Models whose ids are in [selectedModelIds] are marked as selected.
+ * show each state. The model whose id is [selectedModelId], if any, is marked as selected.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ColumnScope.AddModelsContent(
     uiState: AddModelsUiState,
-    selectedModelIds: List<String>,
+    selectedModelId: String?,
     onQueryChange: (String) -> Unit,
     onTabSelect: (ModelTab) -> Unit,
     onFavoriteClick: (String) -> Unit,
@@ -121,7 +121,7 @@ internal fun ColumnScope.AddModelsContent(
                 ModelList(
                     models = models,
                     favoriteIds = uiState.favoriteIds,
-                    selectedModelIds = selectedModelIds,
+                    selectedModelId = selectedModelId,
                     onFavoriteClick = onFavoriteClick,
                     onModelClick = onModelClick,
                     modifier = Modifier.weight(1f),
@@ -178,7 +178,7 @@ private fun ModelTabs(selectedTab: ModelTab, onTabSelect: (ModelTab) -> Unit) {
 private fun ModelList(
     models: List<OpenRouterModel>,
     favoriteIds: List<String>,
-    selectedModelIds: List<String>,
+    selectedModelId: String?,
     onFavoriteClick: (String) -> Unit,
     onModelClick: (OpenRouterModel) -> Unit,
     modifier: Modifier = Modifier,
@@ -188,7 +188,7 @@ private fun ModelList(
             ModelRow(
                 model = model,
                 isFavorite = model.id in favoriteIds,
-                isSelected = model.id in selectedModelIds,
+                isSelected = model.id == selectedModelId,
                 onClick = { onModelClick(model) },
                 onFavoriteClick = { onFavoriteClick(model.id) },
             )
@@ -208,7 +208,7 @@ private fun ModelRow(
         modifier = Modifier.fillMaxWidth().selectable(
             selected = isSelected,
             onClick = onClick,
-            role = Role.Checkbox,
+            role = Role.RadioButton,
         ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -324,8 +324,8 @@ internal object AddModelsSamples {
         recentIds = listOf(models[0].id),
     )
 
-    /** Two models selected, so the sheet shows the selected state on more than one row. */
-    val selectedIds = listOf(models[0].id, models[1].id)
+    /** The model selected in the main screen, shown as selected on its row. */
+    val selectedId = models[0].id
 }
 
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
@@ -339,7 +339,7 @@ private fun AddModelsContentPreview() {
             ) {
                 AddModelsContent(
                     uiState = AddModelsSamples.loaded,
-                    selectedModelIds = AddModelsSamples.selectedIds,
+                    selectedModelId = AddModelsSamples.selectedId,
                     onQueryChange = {},
                     onTabSelect = {},
                     onFavoriteClick = {},

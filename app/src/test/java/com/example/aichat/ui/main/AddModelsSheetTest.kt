@@ -124,8 +124,8 @@ class AddModelsSheetTest {
     }
 
     @Test
-    fun aSelectedModelIsMarkedAsSelected() {
-        setSheet(selectedModelIds = listOf(GPT_ID))
+    fun theSelectedModelIsMarkedAsSelected() {
+        setSheet(selectedModelId = GPT_ID)
 
         composeTestRule.onNode(isSelectable() and hasText(GPT_TITLE)).assertIsSelected()
         composeTestRule.onNode(isSelectable() and hasText(CLAUDE_TITLE)).assertIsNotSelected()
@@ -143,7 +143,7 @@ class AddModelsSheetTest {
     }
 
     private fun setSheet(
-        selectedModelIds: List<String> = emptyList(),
+        selectedModelId: String? = null,
         onModelSelect: (OpenRouterModel) -> Unit = {},
     ) {
         val transport = object : ModelsTransport {
@@ -161,7 +161,7 @@ class AddModelsSheetTest {
                 AddModelsSheet(
                     modelsRepository = ModelsRepository(settings, transport),
                     settingsRepository = settings,
-                    selectedModelIds = selectedModelIds,
+                    selectedModelId = selectedModelId,
                     onModelSelect = onModelSelect,
                     onDismissRequest = { dismissals++ },
                 )
