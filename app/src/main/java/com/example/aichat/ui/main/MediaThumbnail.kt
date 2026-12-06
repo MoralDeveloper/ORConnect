@@ -67,15 +67,17 @@ internal fun MediaThumbnail(uri: Uri, onRemove: () -> Unit, modifier: Modifier =
                 modifier = Modifier.fillMaxSize(),
             )
         }
+        // The tile has a fixed size, so maxHeight is its height. The remove button is half of that, and its icon keeps
+        // the default ratio of icon to button.
+        val buttonSize = maxHeight / 2
         FilledTonalIconButton(
             onClick = onRemove,
-            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp),
+            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).size(buttonSize),
         ) {
-            // The tile has a fixed size, so maxHeight is its height. The close icon is half of that.
             Icon(
                 painter = painterResource(R.drawable.ic_close),
                 contentDescription = stringResource(R.string.remove_media),
-                modifier = Modifier.size(maxHeight / 2),
+                modifier = Modifier.size(buttonSize * 0.6f),
             )
         }
     }
