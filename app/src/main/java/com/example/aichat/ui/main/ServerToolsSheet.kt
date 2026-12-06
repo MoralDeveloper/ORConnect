@@ -68,8 +68,9 @@ fun ServerToolsSheet(
 
 /**
  * The rows of the server tools sheet. It holds no state, so previews and screenshot tests can show each state.
- * Tapping the Web Search label opens its settings. The switch changes the value, and the arrow also opens the
- * settings. The Shell row has no arrow, and its switch stays in the same place as the Web Search switch.
+ * Tapping the Web Search row opens its settings. The switch changes the value, and the arrow also opens the settings.
+ * Tapping the Shell row turns its switch on or off. The Shell row has no arrow, and its switch stays in the same place
+ * as the Web Search switch.
  */
 @Composable
 internal fun ServerToolsContent(
@@ -84,6 +85,7 @@ internal fun ServerToolsContent(
         icon = R.drawable.ic_language,
         checked = webSearchEnabled,
         onCheckedChange = onWebSearchChange,
+        onRowClick = onWebSearchSettingsClick,
         onSettingsClick = onWebSearchSettingsClick,
     )
     SwitchRow(
@@ -91,13 +93,14 @@ internal fun ServerToolsContent(
         icon = R.drawable.ic_terminal,
         checked = shellEnabled,
         onCheckedChange = onShellChange,
+        onRowClick = { onShellChange(!shellEnabled) },
     )
 }
 
 /**
- * A row with an icon and a label on the left, and a switch on the right. When [onSettingsClick] is set, the row also
- * has an arrow, and tapping the row outside the switch opens the settings. Only the switch changes the value. Without
- * an arrow, the space for it is kept empty.
+ * A row with an icon and a label on the left, and a switch on the right. Tapping the row outside the switch runs
+ * [onRowClick]. When [onSettingsClick] is set, the row also has an arrow that runs it. Only the switch and the row tap
+ * change the value through [onCheckedChange]. Without an arrow, the space for it is kept empty.
  */
 @Composable
 private fun SwitchRow(
@@ -105,6 +108,7 @@ private fun SwitchRow(
     @DrawableRes icon: Int,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    onRowClick: () -> Unit,
     onSettingsClick: (() -> Unit)? = null,
 ) {
     val label = stringResource(headline)
@@ -112,7 +116,7 @@ private fun SwitchRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = ServerToolsRowMinHeight)
-            .then(if (onSettingsClick != null) Modifier.clickable(onClick = onSettingsClick) else Modifier),
+            .clickable(onClick = onRowClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(

@@ -117,7 +117,7 @@ class ServerToolsSheetTest {
     }
 
     @Test
-    fun tappingTheShellLabelDoesNotOpenSettingsOrChangeTheSwitch() {
+    fun tappingTheShellLabelRequestsTheOppositeValueWithoutOpeningSettings() {
         val requests = mutableListOf<Boolean>()
         var settingsOpened = 0
         setSheet(
@@ -128,8 +128,18 @@ class ServerToolsSheetTest {
 
         composeTestRule.onNodeWithText(context.getString(R.string.shell)).performClick()
 
+        assertEquals(listOf(true), requests)
         assertEquals(0, settingsOpened)
-        assertEquals(emptyList<Boolean>(), requests)
+    }
+
+    @Test
+    fun tappingTheShellRowTurnsAnOnSwitchOff() {
+        val requests = mutableListOf<Boolean>()
+        setSheet(shellEnabled = true, onShellChange = { requests += it })
+
+        composeTestRule.onNodeWithText(context.getString(R.string.shell)).performClick()
+
+        assertEquals(listOf(false), requests)
     }
 
     @Test
