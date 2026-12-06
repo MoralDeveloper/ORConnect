@@ -306,7 +306,7 @@ class OpenRouterChatServiceTest {
     }
 
     @Test
-    fun withShellTheOpenRouterShellToolIsOfferedWithTheOpenRouterEngine() {
+    fun withShellTheOpenRouterShellToolIsOfferedWithTheOpenRouterEngineAndAnOpenNetworkPolicy() {
         enqueueStream(event(chunk("Listed.")), event("[DONE]"))
 
         val output = streamAll(shell = true).joinToString("")
@@ -314,7 +314,12 @@ class OpenRouterChatServiceTest {
         assertEquals("Listed.", output)
         val tools = bodyOf(server.takeRequest())["tools"]!!.jsonArray
         assertEquals(
-            listOf(Json.parseToJsonElement("""{"type":"openrouter:shell","parameters":{"engine":"openrouter"}}""")),
+            listOf(
+                Json.parseToJsonElement(
+                    """{"type":"openrouter:shell","parameters":{"engine":"openrouter",""" +
+                        """"network_policy":{"type":"allowlist","allowed_domains":["*"]}}}""",
+                ),
+            ),
             tools.toList(),
         )
     }

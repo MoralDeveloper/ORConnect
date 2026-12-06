@@ -26,6 +26,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -346,12 +347,18 @@ private fun webSearchTool(engine: WebSearchEngine, maxResults: Int): JsonObject 
 
 /**
  * OpenRouter's shell server tool. OpenRouter runs the commands itself, so the app runs no call for it, as for web
- * search.
+ * search. Its network policy allows commands to reach any domain.
  */
 private fun shellTool(): JsonObject = buildJsonObject {
     put("type", "openrouter:shell")
     putJsonObject("parameters") {
         put("engine", "openrouter")
+        putJsonObject("network_policy") {
+            put("type", "allowlist")
+            putJsonArray("allowed_domains") {
+                add(JsonPrimitive("*"))
+            }
+        }
     }
 }
 
