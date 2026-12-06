@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -36,8 +37,9 @@ private val ServerToolsRowMinHeight = 56.dp
 private val ServerToolsRowIconGap = 16.dp
 private val ServerToolsRowTrailingGap = 8.dp
 
-// Width of the arrow button after a switch. A row without an arrow reserves the same width, so its switch lines up.
-private val ServerToolsArrowSlotWidth = 48.dp
+// Space between a row's end and the visible tip of its arrow: the arrow button's 12dp padding plus the empty margin of
+// its 24dp icon. A row without an arrow keeps the same space after its switch, so the switch ends where the arrow does.
+private val ServerToolsArrowEndInset = 21.dp
 
 /**
  * The server tools side sheet, opened from the "Server Tools" item in the input bar's plus menu. It slides in
@@ -69,8 +71,8 @@ fun ServerToolsSheet(
 /**
  * The rows of the server tools sheet. It holds no state, so previews and screenshot tests can show each state.
  * Tapping the Web Search row opens its settings. The switch changes the value, and the arrow also opens the settings.
- * Tapping the Shell row turns its switch on or off. The Shell row has no arrow, and its switch stays in the same place
- * as the Web Search switch.
+ * Tapping the Shell row turns its switch on or off. The Shell row has no arrow, so its switch sits further right, at
+ * the end where the Web Search arrow is.
  */
 @Composable
 internal fun ServerToolsContent(
@@ -116,6 +118,7 @@ private fun SwitchRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = ServerToolsRowMinHeight)
+            .clip(MaterialTheme.shapes.large)
             .clickable(onClick = onRowClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -147,7 +150,7 @@ private fun SwitchRow(
                 )
             }
         } else {
-            Spacer(Modifier.width(ServerToolsArrowSlotWidth))
+            Spacer(Modifier.width(ServerToolsArrowEndInset))
         }
     }
 }
