@@ -211,6 +211,20 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun shellIsOffUntilSaved() {
+        assertFalse(repository.loadShellEnabled())
+    }
+
+    @Test
+    fun theShellChoiceIsKeptAcrossRepositories() {
+        repository.saveShellEnabled(true)
+        assertTrue(SettingsRepository(preferences, testSecretCipher()).loadShellEnabled())
+
+        repository.saveShellEnabled(false)
+        assertFalse(SettingsRepository(preferences, testSecretCipher()).loadShellEnabled())
+    }
+
+    @Test
     fun webSearchUsesExaAndFiveResultsUntilSaved() {
         assertEquals(WebSearchEngine.Exa, repository.loadWebSearchEngine())
         assertEquals(5, repository.loadWebSearchMaxResults())

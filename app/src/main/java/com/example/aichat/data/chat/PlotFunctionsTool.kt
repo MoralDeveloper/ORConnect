@@ -13,12 +13,14 @@ internal const val MaxToolRounds = 3
 
 private const val PlotFunctionsName = "plot_functions"
 
-/** A tool offered to the model, in the form that OpenRouter reads from the `tools` of a request. */
+/** A function tool offered to the model, in the form that the Responses API reads from the `tools` of a request. */
 @Serializable
-internal class ToolDefinition(val type: String, val function: FunctionDefinition)
-
-@Serializable
-internal class FunctionDefinition(val name: String, val description: String, val parameters: JsonElement)
+internal class ToolDefinition(
+    val type: String,
+    val name: String,
+    val description: String,
+    val parameters: JsonElement,
+)
 
 /** What a tool call produced: the text the model reads back, and the chart the user sees when the call drew one. */
 internal class ToolResult(val content: String, val chart: ChartSpec? = null)
@@ -30,15 +32,13 @@ internal val ToolSystemPrompt: String = """
 
 internal val PlotFunctionsTool = ToolDefinition(
     type = "function",
-    function = FunctionDefinition(
-        name = PlotFunctionsName,
-        description = "Draws the graph of one to three functions y = f(x) for the user on a numeric x-axis. The app computes " +
-            "every point exactly, so use this instead of writing the points yourself. In an expression, x is the only " +
-            "variable. Write operators explicitly, such as 2*x, and write a negated power as -(x^2), because -x^2 is read as " +
-            "(-x)^2. Available: + - * / ^, the constants pi and e, and the functions sin, cos, tan, asin, acos, atan, sqrt, " +
-            "abs, exp, ln (natural logarithm) and log (base 10). Points where a function is undefined are left out.",
-        parameters = Json.parseToJsonElement(PlotFunctionsParameters),
-    ),
+    name = PlotFunctionsName,
+    description = "Draws the graph of one to three functions y = f(x) for the user on a numeric x-axis. The app computes " +
+        "every point exactly, so use this instead of writing the points yourself. In an expression, x is the only " +
+        "variable. Write operators explicitly, such as 2*x, and write a negated power as -(x^2), because -x^2 is read as " +
+        "(-x)^2. Available: + - * / ^, the constants pi and e, and the functions sin, cos, tan, asin, acos, atan, sqrt, " +
+        "abs, exp, ln (natural logarithm) and log (base 10). Points where a function is undefined are left out.",
+    parameters = Json.parseToJsonElement(PlotFunctionsParameters),
 )
 
 /** Runs one call from the model. A call that fails returns the error as its content, so that the model can correct it. */

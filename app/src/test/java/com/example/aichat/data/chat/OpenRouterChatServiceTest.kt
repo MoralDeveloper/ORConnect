@@ -2,6 +2,7 @@ package com.example.aichat.data.chat
 
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
@@ -17,6 +18,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -36,7 +38,7 @@ class OpenRouterChatServiceTest {
     @Before
     fun startServer() {
         server.start()
-        service = OpenRouterChatService(OkHttpClient(), server.url("/api/v1/chat/completions").toString())
+        service = OpenRouterChatService(OkHttpClient(), server.url("/api/v1/responses").toString())
     }
 
     @After
@@ -58,12 +60,24 @@ class OpenRouterChatServiceTest {
     }
 
     @Test
-    fun chunksWithoutTextAreSkipped() {
+    fun eventsWithoutTextAreSkipped() {
         enqueueStream(
-            event("""{"choices":[{"delta":{"role":"assistant","content":null}}]}"""),
+            event("""{"type":"response.created","response":{"status":"in_progress"}}"""),
+            event("""{"type":"response.output_item.added","item":{"type":"message","role":"assistant"}}"""),
             event(chunk("Hi")),
-            event("""{"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":1}}"""),
+            event("""{"type":"response.output_text.done","text":"Hi"}"""),
             event("[DONE]"),
+        )
+
+        assertEquals(listOf("Hi"), streamAll())
+    }
+
+    @Test
+    fun aCompletedResponseEndsTheStreamEvenWithoutDone() {
+        enqueueStream(
+            event(chunk("Hi")),
+            event("""{"type":"response.completed","response":{"status":"completed"}}"""),
+            event(chunk("ignored")),
         )
 
         assertEquals(listOf("Hi"), streamAll())
@@ -95,7 +109,7 @@ class OpenRouterChatServiceTest {
 
         val request = server.takeRequest()
         assertEquals("POST", request.method)
-        assertEquals("/api/v1/chat/completions", request.url.encodedPath)
+        assertEquals("/api/v1/responses", request.url.encodedPath)
         assertEquals("Bearer sk-test", request.headers["Authorization"])
         assertEquals(OpenRouterAttribution.Referer, request.headers["HTTP-Referer"])
         assertEquals(OpenRouterAttribution.Title, request.headers["X-OpenRouter-Title"])
@@ -104,27 +118,25 @@ class OpenRouterChatServiceTest {
         val body = Json.parseToJsonElement(requireNotNull(request.body).utf8()).jsonObject
         assertEquals("openai/gpt-4o", body["model"]?.jsonPrimitive?.contentOrNull)
         assertEquals(true, body["stream"]?.jsonPrimitive?.booleanOrNull)
-        val messages = body["messages"]!!.jsonArray.map { it.jsonObject }
-        assertEquals(
-            listOf("system", "user", "assistant", "user"),
-            messages.map { it["role"]?.jsonPrimitive?.contentOrNull },
-        )
-        assertEquals(
-            listOf("Hi", "Hello", "How are you?"),
-            messages.drop(1).map { it["content"]?.jsonPrimitive?.contentOrNull },
-        )
+        val input = body["input"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(listOf("message", "message", "message"), input.map { it["type"]?.jsonPrimitive?.contentOrNull })
+        assertEquals(listOf("user", "assistant", "user"), input.map { it["role"]?.jsonPrimitive?.contentOrNull })
+        assertEquals(listOf("Hi", "Hello", "How are you?"), input.map { textOf(it) })
+        // An assistant message is replayed as output text, with the id and status the Responses API requires.
+        assertEquals("output_text", input[1]["content"]!!.jsonArray.single().jsonObject["type"]?.jsonPrimitive?.contentOrNull)
+        assertEquals("completed", input[1]["status"]?.jsonPrimitive?.contentOrNull)
+        assertTrue(input[1]["id"]?.jsonPrimitive?.contentOrNull.orEmpty().isNotEmpty())
     }
 
     @Test
-    fun sendsTheSystemPromptAsTheFirstMessage() {
+    fun sendsTheSystemPromptAsTheInstructions() {
         enqueueStream(event("[DONE]"))
 
         streamAll()
 
         val body = Json.parseToJsonElement(requireNotNull(server.takeRequest().body).utf8()).jsonObject
-        val system = body["messages"]!!.jsonArray.first().jsonObject
-        assertEquals("system", system["role"]?.jsonPrimitive?.contentOrNull)
-        assertEquals(SystemPrompt, system["content"]?.jsonPrimitive?.contentOrNull)
+        assertEquals(SystemPrompt, body["instructions"]?.jsonPrimitive?.contentOrNull)
+        assertFalse(body["input"]!!.jsonArray.any { it.jsonObject["role"]?.jsonPrimitive?.contentOrNull == "system" })
         val prompt = SystemPrompt
         // A lone "$" is one that is not part of a "$$" pair, so "$$" alone does not satisfy this check.
         assertTrue("inline \$ form", Regex("""(?<!\$)\$(?!\$)""").containsMatchIn(prompt))
@@ -204,8 +216,8 @@ class OpenRouterChatServiceTest {
         val arguments = """{"title":"Line","functions":[{"expression":"y = 2*x"}],"x_min":0,"x_max":1}"""
         enqueueStream(
             event(chunk("Here it is.")),
-            toolCallChunk(arguments.take(20), id = "call_1", name = "plot_functions"),
-            toolCallChunk(arguments.drop(20)),
+            argumentsDelta(arguments.take(20)),
+            toolCallChunk(arguments, id = "call_1", name = "plot_functions"),
             event("[DONE]"),
         )
         enqueueStream(event(chunk("Done.")), event("[DONE]"))
@@ -218,21 +230,24 @@ class OpenRouterChatServiceTest {
 
         val first = bodyOf(server.takeRequest())
         val tool = first["tools"]!!.jsonArray.single().jsonObject
-        assertEquals("plot_functions", tool["function"]!!.jsonObject["name"]?.jsonPrimitive?.contentOrNull)
-        assertTrue(first["messages"]!!.jsonArray.first().jsonObject["content"]!!.jsonPrimitive.content.contains("plot_functions tool is available"))
+        assertEquals("function", tool["type"]?.jsonPrimitive?.contentOrNull)
+        assertEquals("plot_functions", tool["name"]?.jsonPrimitive?.contentOrNull)
+        assertTrue(first["instructions"]!!.jsonPrimitive.content.contains("plot_functions tool is available"))
 
-        val messages = bodyOf(server.takeRequest())["messages"]!!.jsonArray.map { it.jsonObject }
-        val calls = messages[messages.size - 2]
-        val result = messages.last()
-        assertEquals("assistant", calls["role"]?.jsonPrimitive?.contentOrNull)
-        assertEquals("Here it is.", calls["content"]?.jsonPrimitive?.contentOrNull)
-        val sentCall = calls["tool_calls"]!!.jsonArray.single().jsonObject
-        assertEquals("call_1", sentCall["id"]?.jsonPrimitive?.contentOrNull)
-        assertEquals("function", sentCall["type"]?.jsonPrimitive?.contentOrNull)
-        assertEquals(arguments, sentCall["function"]!!.jsonObject["arguments"]?.jsonPrimitive?.contentOrNull)
-        assertEquals("tool", result["role"]?.jsonPrimitive?.contentOrNull)
-        assertEquals("call_1", result["tool_call_id"]?.jsonPrimitive?.contentOrNull)
-        assertTrue(result["content"]?.jsonPrimitive?.contentOrNull.orEmpty().startsWith("Drew 1 function(s)"))
+        // The second request replays the reply text, the function call, and the result of the call.
+        val input = bodyOf(server.takeRequest())["input"]!!.jsonArray.map { it.jsonObject }
+        val reply = input[input.size - 3]
+        val call = input[input.size - 2]
+        val result = input.last()
+        assertEquals("Here it is.", textOf(reply))
+        assertEquals("assistant", reply["role"]?.jsonPrimitive?.contentOrNull)
+        assertEquals("function_call", call["type"]?.jsonPrimitive?.contentOrNull)
+        assertEquals("call_1", call["call_id"]?.jsonPrimitive?.contentOrNull)
+        assertEquals("plot_functions", call["name"]?.jsonPrimitive?.contentOrNull)
+        assertEquals(arguments, call["arguments"]?.jsonPrimitive?.contentOrNull)
+        assertEquals("function_call_output", result["type"]?.jsonPrimitive?.contentOrNull)
+        assertEquals("call_1", result["call_id"]?.jsonPrimitive?.contentOrNull)
+        assertTrue(result["output"]?.jsonPrimitive?.contentOrNull.orEmpty().startsWith("Drew 1 function(s)"))
     }
 
     @Test
@@ -245,9 +260,9 @@ class OpenRouterChatServiceTest {
 
         assertEquals("Sorry.", output)
         bodyOf(server.takeRequest())
-        val result = bodyOf(server.takeRequest())["messages"]!!.jsonArray.last().jsonObject
-        assertEquals("tool", result["role"]?.jsonPrimitive?.contentOrNull)
-        assertTrue(result["content"]?.jsonPrimitive?.contentOrNull.orEmpty().startsWith("Error: Cannot read"))
+        val result = bodyOf(server.takeRequest())["input"]!!.jsonArray.last().jsonObject
+        assertEquals("function_call_output", result["type"]?.jsonPrimitive?.contentOrNull)
+        assertTrue(result["output"]?.jsonPrimitive?.contentOrNull.orEmpty().startsWith("Error: Cannot read"))
     }
 
     @Test
@@ -290,6 +305,42 @@ class OpenRouterChatServiceTest {
     }
 
     @Test
+    fun withShellTheOpenRouterShellToolIsOfferedWithTheOpenRouterEngine() {
+        enqueueStream(event(chunk("Listed.")), event("[DONE]"))
+
+        val output = streamAll(shell = true).joinToString("")
+
+        assertEquals("Listed.", output)
+        val tools = bodyOf(server.takeRequest())["tools"]!!.jsonArray
+        assertEquals(
+            listOf(Json.parseToJsonElement("""{"type":"openrouter:shell","parameters":{"engine":"openrouter"}}""")),
+            tools.toList(),
+        )
+    }
+
+    @Test
+    fun withoutShellNoToolIsOfferedForIt() {
+        enqueueStream(event(chunk("Hi.")), event("[DONE]"))
+
+        streamAll()
+
+        assertNull(bodyOf(server.takeRequest())["tools"])
+    }
+
+    @Test
+    fun theShellToolIsOfferedAlongsideTheSearchAndPlotTools() {
+        enqueueStream(event(chunk("Hi.")), event("[DONE]"))
+
+        streamAll(supportsTools = true, webSearch = true, shell = true)
+
+        val tools = bodyOf(server.takeRequest())["tools"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(
+            listOf("function", "openrouter:web_search", "openrouter:shell"),
+            tools.map { it["type"]?.jsonPrimitive?.contentOrNull },
+        )
+    }
+
+    @Test
     fun perplexityIsAskedForAtMostTwentyResults() {
         enqueueStream(event(chunk("Found it.")), event("[DONE]"))
 
@@ -311,7 +362,7 @@ class OpenRouterChatServiceTest {
             listOf("function", "openrouter:web_search"),
             tools.map { it["type"]?.jsonPrimitive?.contentOrNull },
         )
-        assertEquals("plot_functions", tools[0]["function"]!!.jsonObject["name"]?.jsonPrimitive?.contentOrNull)
+        assertEquals("plot_functions", tools[0]["name"]?.jsonPrimitive?.contentOrNull)
     }
 
     @Test
@@ -346,7 +397,7 @@ class OpenRouterChatServiceTest {
 
     @Test
     fun aStreamThatEndsInsideAToolCallIsInterruptedWithoutRunningIt() {
-        enqueueStream(toolCallChunk("{\"functions\":[", id = "call_1", name = "plot_functions"), closeAfterBody = true)
+        enqueueStream(argumentsDelta("{\"functions\":["), closeAfterBody = true)
         val received = mutableListOf<String>()
 
         assertThrows(ChatInterruptedException::class.java) { streamInto(received, supportsTools = true) }
@@ -385,32 +436,44 @@ class OpenRouterChatServiceTest {
         assertEquals("Plain.", streamAll(webSearch = true).joinToString(""))
     }
 
-    /** A chunk that cites the given URLs, as OpenRouter's web search sends them before the reply text. */
-    private fun citationChunk(vararg urls: String): String {
-        val annotations = urls.joinToString(",") {
-            """{"type":"url_citation","url_citation":{"url":"$it"}}"""
-        }
-        return event("""{"choices":[{"delta":{"content":"","role":"assistant","annotations":[$annotations]}}]}""")
+    @Test
+    fun aShellCommandIsShownAsABlockBeforeTheReplyText() {
+        val item = """{"type":"openrouter:shell","action":{"commands":["ls -la","cat /etc/os-release"]},"call_id":"c1"}"""
+        enqueueStream(
+            event("""{"type":"response.output_item.done","item":$item}"""),
+            event(chunk("Listed.")),
+            event("[DONE]"),
+        )
+
+        val output = streamAll(shell = true).joinToString("")
+
+        assertEquals("\n\n```shell-command\n{\"commands\":[\"ls -la\",\"cat /etc/os-release\"]}\n```\n\nListed.", output)
+    }
+
+    /** The annotation events that cite the given URLs, as OpenRouter's web search sends them before the reply text. */
+    private fun citationChunk(vararg urls: String): String = urls.joinToString("") { url ->
+        event("""{"type":"response.output_text.annotation.added","annotation":{"type":"url_citation","url":"$url"}}""")
     }
 
     /** One complete event: a `data:` line followed by the blank line that ends it. */
     private fun event(payload: String) = "data: $payload\n\n"
 
-    private fun chunk(content: String) = """{"choices":[{"delta":{"content":"$content"}}]}"""
+    private fun chunk(content: String) = """{"type":"response.output_text.delta","delta":"$content"}"""
 
-    /** A chunk with a fragment of the one tool call, whose [id] and [name] come with its first fragment. */
-    private fun toolCallChunk(arguments: String, id: String? = null, name: String? = null): String {
-        val function = listOfNotNull(
-            name?.let { "\"name\":${JsonPrimitive(it)}" },
-            "\"arguments\":${JsonPrimitive(arguments)}",
-        ).joinToString(",")
-        val call = listOfNotNull(
-            id?.let { "\"id\":${JsonPrimitive(it)}" },
-            "\"index\":0",
-            "\"function\":{$function}",
-        ).joinToString(",")
-        return event("""{"choices":[{"delta":{"tool_calls":[{$call}]}}]}""")
+    /** A piece of the arguments of a function call that is still being streamed. */
+    private fun argumentsDelta(arguments: String) =
+        event("""{"type":"response.function_call_arguments.delta","delta":${JsonPrimitive(arguments)}}""")
+
+    /** The item the Responses API sends once a function call is complete, with its call id, name and arguments. */
+    private fun toolCallChunk(arguments: String, id: String = "call_1", name: String = "plot_functions"): String {
+        val item = """{"type":"function_call","call_id":${JsonPrimitive(id)},""" +
+            """"name":${JsonPrimitive(name)},"arguments":${JsonPrimitive(arguments)}}"""
+        return event("""{"type":"response.output_item.done","output_index":0,"item":$item}""")
     }
+
+    /** The text of a message item, which holds it in its first content part. */
+    private fun textOf(item: JsonObject): String =
+        item["content"]!!.jsonArray.single().jsonObject["text"]!!.jsonPrimitive.content
 
     private fun bodyOf(request: mockwebserver3.RecordedRequest) =
         Json.parseToJsonElement(requireNotNull(request.body).utf8()).jsonObject
@@ -433,9 +496,10 @@ class OpenRouterChatServiceTest {
         webSearch: Boolean = false,
         engine: WebSearchEngine = DefaultWebSearchEngine,
         maxResults: Int = DefaultWebSearchMaxResults,
+        shell: Boolean = false,
     ): List<String> {
         val received = mutableListOf<String>()
-        streamInto(received, supportsTools, webSearch, engine, maxResults)
+        streamInto(received, supportsTools, webSearch, engine, maxResults, shell)
         return received
     }
 
@@ -445,6 +509,7 @@ class OpenRouterChatServiceTest {
         webSearch: Boolean = false,
         engine: WebSearchEngine = DefaultWebSearchEngine,
         maxResults: Int = DefaultWebSearchMaxResults,
+        shell: Boolean = false,
     ) {
         runBlocking {
             service.streamReply(
@@ -455,6 +520,7 @@ class OpenRouterChatServiceTest {
                 webSearch = webSearch,
                 webSearchEngine = engine,
                 webSearchMaxResults = maxResults,
+                shell = shell,
             ).collect { received += it }
         }
     }

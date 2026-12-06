@@ -45,6 +45,8 @@ fun ServerToolsSheet(
     webSearchEnabled: Boolean,
     onWebSearchChange: (Boolean) -> Unit,
     onWebSearchSettingsClick: () -> Unit,
+    shellEnabled: Boolean,
+    onShellChange: (Boolean) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
     ModalSideSheet(
@@ -55,6 +57,8 @@ fun ServerToolsSheet(
             webSearchEnabled = webSearchEnabled,
             onWebSearchChange = onWebSearchChange,
             onWebSearchSettingsClick = onWebSearchSettingsClick,
+            shellEnabled = shellEnabled,
+            onShellChange = onShellChange,
         )
     }
 }
@@ -62,13 +66,15 @@ fun ServerToolsSheet(
 /**
  * The rows of the server tools sheet. It holds no state, so previews and screenshot tests can show each state.
  * Tapping the Web Search label opens its settings. The switch changes the value, and the arrow also opens the
- * settings.
+ * settings. The Shell row has only its switch.
  */
 @Composable
 internal fun ServerToolsContent(
     webSearchEnabled: Boolean,
     onWebSearchChange: (Boolean) -> Unit,
     onWebSearchSettingsClick: () -> Unit,
+    shellEnabled: Boolean,
+    onShellChange: (Boolean) -> Unit,
 ) {
     SwitchRow(
         headline = R.string.web_search,
@@ -77,11 +83,17 @@ internal fun ServerToolsContent(
         onCheckedChange = onWebSearchChange,
         onSettingsClick = onWebSearchSettingsClick,
     )
+    SwitchRow(
+        headline = R.string.shell,
+        icon = R.drawable.ic_terminal,
+        checked = shellEnabled,
+        onCheckedChange = onShellChange,
+    )
 }
 
 /**
- * A clickable row with an icon and a label on the left, and a switch and an arrow on the right. Tapping the row
- * outside the switch opens the settings for the row. Only the switch changes the value.
+ * A row with an icon and a label on the left, and a switch on the right. When [onSettingsClick] is set, the row also
+ * has an arrow, and tapping the row outside the switch opens the settings. Only the switch changes the value.
  */
 @Composable
 private fun SwitchRow(
@@ -89,14 +101,14 @@ private fun SwitchRow(
     @DrawableRes icon: Int,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    onSettingsClick: () -> Unit,
+    onSettingsClick: (() -> Unit)? = null,
 ) {
     val label = stringResource(headline)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = ServerToolsRowMinHeight)
-            .clickable(onClick = onSettingsClick),
+            .then(if (onSettingsClick != null) Modifier.clickable(onClick = onSettingsClick) else Modifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -118,12 +130,14 @@ private fun SwitchRow(
             onCheckedChange = onCheckedChange,
             modifier = Modifier.semantics { contentDescription = label },
         )
-        IconButton(onClick = onSettingsClick) {
-            Icon(
-                painter = painterResource(R.drawable.ic_chevron_right),
-                contentDescription = stringResource(R.string.web_search_settings),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        if (onSettingsClick != null) {
+            IconButton(onClick = onSettingsClick) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_chevron_right),
+                    contentDescription = stringResource(R.string.web_search_settings),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -138,8 +152,11 @@ private fun ServerToolsSheetPreview() {
                     webSearchEnabled = false,
                     onWebSearchChange = {},
                     onWebSearchSettingsClick = {},
+                    shellEnabled = false,
+                    onShellChange = {},
                 )
             }
         }
     }
 }
+

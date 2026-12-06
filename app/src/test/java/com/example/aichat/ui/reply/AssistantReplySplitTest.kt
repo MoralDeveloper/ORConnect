@@ -136,4 +136,24 @@ class AssistantReplySplitTest {
         val fence = "```web-search\n{\"query\":\"news\",\"results\":0}\n```"
         assertEquals(listOf(ReplyBlock(fence, hasMath = false)), splitReply(fence))
     }
+
+    @Test
+    fun aValidShellCommandBlockIsItsOwnBlockAndIsNotJoinedToTheText() {
+        val call = ShellCall(listOf("ls -la"))
+        val fence = "```shell-command\n{\"commands\":[\"ls -la\"]}\n```"
+        assertEquals(
+            listOf(
+                ReplyBlock("Listing:", hasMath = false),
+                ReplyBlock(fence, hasMath = false, shell = call),
+                ReplyBlock("Done.", hasMath = false),
+            ),
+            groupReply(splitReply("Listing:\n$fence\nDone.")),
+        )
+    }
+
+    @Test
+    fun anInvalidShellCommandBlockStaysACodeBlock() {
+        val fence = "```shell-command\n{\"commands\":[]}\n```"
+        assertEquals(listOf(ReplyBlock(fence, hasMath = false)), splitReply(fence))
+    }
 }

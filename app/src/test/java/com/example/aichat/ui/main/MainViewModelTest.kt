@@ -405,6 +405,20 @@ class MainViewModelTest {
     }
 
     @Test
+    fun theRequestAsksForShellOnlyWhenItIsEnabled() {
+        viewModel.onModelSelect(GPT)
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        assertFalse(chatService.requests.single().shell)
+
+        viewModel.onShellChange(true)
+        viewModel.onInputChange("Again")
+        viewModel.onSend()
+
+        assertTrue(chatService.requests.last().shell)
+    }
+
+    @Test
     fun webSearchIsOffInitiallyAndCanBeTurnedOnAndOff() {
         assertFalse(viewModel.uiState.value.webSearchEnabled)
 
@@ -413,6 +427,26 @@ class MainViewModelTest {
 
         viewModel.onWebSearchChange(false)
         assertFalse(viewModel.uiState.value.webSearchEnabled)
+    }
+
+    @Test
+    fun shellIsOffInitiallyAndCanBeTurnedOnAndOff() {
+        assertFalse(viewModel.uiState.value.shellEnabled)
+
+        viewModel.onShellChange(true)
+        assertTrue(viewModel.uiState.value.shellEnabled)
+
+        viewModel.onShellChange(false)
+        assertFalse(viewModel.uiState.value.shellEnabled)
+    }
+
+    @Test
+    fun shellChoiceIsSavedForTheNextLaunch() {
+        viewModel.onShellChange(true)
+
+        val nextLaunch = newViewModel(SettingsRepository(preferences, testSecretCipher()))
+
+        assertTrue(nextLaunch.uiState.value.shellEnabled)
     }
 
     @Test
@@ -706,8 +740,11 @@ class MainViewModelTest {
             webSearch: Boolean,
             webSearchEngine: WebSearchEngine,
             webSearchMaxResults: Int,
+            shell: Boolean,
         ): Flow<String> {
-            requests += Request(apiKey, model, messages, supportsTools, webSearch, webSearchEngine, webSearchMaxResults)
+            requests += Request(
+                apiKey, model, messages, supportsTools, webSearch, webSearchEngine, webSearchMaxResults, shell,
+            )
             return reply
         }
 
@@ -719,6 +756,7 @@ class MainViewModelTest {
             val webSearch: Boolean,
             val webSearchEngine: WebSearchEngine,
             val webSearchMaxResults: Int,
+            val shell: Boolean,
         )
     }
 

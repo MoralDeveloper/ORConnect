@@ -21,7 +21,7 @@ class ServerSentEventsTest {
     fun commentsBlankLinesAndOtherFieldsAreIgnored() {
         assertNull(dataPayloadOf(": OPENROUTER PROCESSING"))
         assertNull(dataPayloadOf(""))
-        assertNull(dataPayloadOf("event: message"))
+        assertNull(dataPayloadOf("event: response.output_text.delta"))
     }
 
     @Test
@@ -30,31 +30,26 @@ class ServerSentEventsTest {
     }
 
     @Test
-    fun aDeltaContentFragmentIsText() {
-        val payload = """{"choices":[{"delta":{"content":"Hel"}}]}"""
+    fun aTextDeltaIsText() {
+        val payload = """{"type":"response.output_text.delta","delta":"Hel"}"""
 
         assertEquals(StreamEvent.Text("Hel"), parseStreamEvent(payload))
     }
 
     @Test
-    fun anEmptyContentFragmentIsStillTextAndKeepsItsSpaces() {
-        val payload = """{"choices":[{"delta":{"content":" "}}]}"""
+    fun aTextDeltaKeepsItsSpaces() {
+        val payload = """{"type":"response.output_text.delta","delta":" "}"""
 
         assertEquals(StreamEvent.Text(" "), parseStreamEvent(payload))
     }
 
     @Test
-    fun aChunkWithNullOrMissingContentHasNoText() {
-        assertEquals(StreamEvent.Empty, parseStreamEvent("""{"choices":[{"delta":{"content":null}}]}"""))
-        assertEquals(StreamEvent.Empty, parseStreamEvent("""{"choices":[{"delta":{}}]}"""))
-        assertEquals(StreamEvent.Empty, parseStreamEvent("""{"choices":[]}"""))
-    }
-
-    @Test
-    fun theFinalUsageChunkHasNoText() {
-        val payload = """{"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":4}}"""
-
-        assertEquals(StreamEvent.Empty, parseStreamEvent(payload))
+    fun eventsWithoutReplyTextHaveNoText() {
+        assertEquals(StreamEvent.Empty, parseStreamEvent("""{"type":"response.created","response":{"status":"in_progress"}}"""))
+        assertEquals(
+            StreamEvent.Empty,
+            parseStreamEvent("""{"type":"response.output_item.added","item":{"type":"message","role":"assistant"}}"""),
+        )
     }
 
     @Test
@@ -72,7 +67,21 @@ class ServerSentEventsTest {
 
     @Test
     fun aNullErrorFieldIsNotAFailure() {
-        assertEquals(StreamEvent.Empty, parseStreamEvent("""{"error":null,"choices":[{"delta":{}}]}"""))
+        assertEquals(StreamEvent.Empty, parseStreamEvent("""{"error":null,"type":"response.created"}"""))
+    }
+
+    @Test
+    fun anErrorEventFailsTheStreamWithItsMessage() {
+        val payload = """{"type":"error","message":"Model overloaded","sequence_number":3}"""
+
+        assertEquals(StreamEvent.Failed("Model overloaded"), parseStreamEvent(payload))
+    }
+
+    @Test
+    fun aFailedResponseFailsTheStreamWithTheMessageOfItsError() {
+        val payload = """{"type":"response.failed","response":{"status":"failed","error":{"message":"Provider failed"}}}"""
+
+        assertEquals(StreamEvent.Failed("Provider failed"), parseStreamEvent(payload))
     }
 
     @Test
@@ -82,49 +91,69 @@ class ServerSentEventsTest {
     }
 
     @Test
-    fun aToolCallFragmentGivesItsIndexIdNameAndArguments() {
-        val payload = """{"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"plot_functions","arguments":"{\"x_m"}}]}}]}"""
+    fun aFinishedFunctionCallItemIsAToolCallWithItsIdNameAndArguments() {
+        val payload = """{"type":"response.output_item.done","output_index":0,"item":{"type":"function_call",""" +
+            """"id":"fc_1","call_id":"call_1","name":"plot_functions","arguments":"{\"x_min\":-2}"}}"""
 
         assertEquals(
             StreamEvent.ToolCalls(
-                listOf(ToolCallDelta(index = 0, id = "call_1", name = "plot_functions", arguments = "{\"x_m")),
-                text = null,
+                listOf(ToolCall("call_1", "function", ToolFunction("plot_functions", "{\"x_min\":-2}"))),
             ),
             parseStreamEvent(payload),
         )
     }
 
     @Test
-    fun aLaterToolCallFragmentHasOnlyArguments() {
-        val payload = """{"choices":[{"delta":{"tool_calls":[{"index":1,"function":{"arguments":"in\":-2"}}]}}]}"""
+    fun aFinishedItemThatIsNotAFunctionCallIsNotAToolCall() {
+        val message = """{"type":"response.output_item.done","item":{"type":"message","role":"assistant"}}"""
+        val search = """{"type":"response.output_item.done","item":{"type":"web_search_call","status":"completed"}}"""
+
+        assertEquals(StreamEvent.Empty, parseStreamEvent(message))
+        assertEquals(StreamEvent.Empty, parseStreamEvent(search))
+    }
+
+    @Test
+    fun aFinishedShellItemGivesItsCommandsInOrder() {
+        val payload = """{"type":"response.output_item.done","output_index":1,"item":{"type":"openrouter:shell",""" +
+            """"status":"completed","action":{"commands":["which git","timeout 60 git clone --depth 1 https://a.example/r"],""" +
+            """"timeout_ms":null,"max_output_length":null},"call_id":"toolu_1","output":[]}}"""
 
         assertEquals(
-            StreamEvent.ToolCalls(listOf(ToolCallDelta(index = 1, id = null, name = null, arguments = "in\":-2")), text = null),
+            StreamEvent.Shell(listOf("which git", "timeout 60 git clone --depth 1 https://a.example/r")),
             parseStreamEvent(payload),
         )
     }
 
     @Test
-    fun aToolCallFragmentWithoutAnIndexTakesItsPositionInTheArray() {
-        val payload = """{"choices":[{"delta":{"tool_calls":[{"function":{"arguments":"{}"}},{"index":5,"function":{"arguments":"{}"}}]}}]}"""
+    fun aShellItemWithoutCommandsIsNotShown() {
+        val payload = """{"type":"response.output_item.done","item":{"type":"openrouter:shell","action":{"commands":[]}}}"""
 
-        val event = parseStreamEvent(payload) as StreamEvent.ToolCalls
-
-        assertEquals(listOf(0, 5), event.calls.map { it.index })
+        assertEquals(StreamEvent.Empty, parseStreamEvent(payload))
+        assertEquals(
+            StreamEvent.Empty,
+            parseStreamEvent("""{"type":"response.output_item.done","item":{"type":"openrouter:shell"}}"""),
+        )
     }
 
     @Test
-    fun textInTheSameChunkAsAToolCallIsKept() {
-        val payload = """{"choices":[{"delta":{"content":"Here:","tool_calls":[{"index":0,"function":{"arguments":"{}"}}]}}]}"""
-
-        val event = parseStreamEvent(payload) as StreamEvent.ToolCalls
-
-        assertEquals("Here:", event.text)
+    fun aCompletedResponseIsTheEndOfTheStream() {
+        assertEquals(StreamEvent.Done, parseStreamEvent("""{"type":"response.completed","response":{"status":"completed"}}"""))
+        assertEquals(StreamEvent.Done, parseStreamEvent("""{"type":"response.incomplete","response":{"status":"incomplete"}}"""))
     }
 
     @Test
-    fun anEmptyToolCallsArrayIsNotAToolCall() {
-        assertEquals(StreamEvent.Empty, parseStreamEvent("""{"choices":[{"delta":{"tool_calls":[]}}]}"""))
+    fun aCitationAnnotationGivesItsUrlWithoutText() {
+        val payload = """{"type":"response.output_text.annotation.added","annotation":""" +
+            """{"type":"url_citation","url":"https://a.example/news","title":"A"}}"""
+
+        assertEquals(StreamEvent.Sources(listOf("https://a.example/news")), parseStreamEvent(payload))
+    }
+
+    @Test
+    fun otherAnnotationsAreNotSources() {
+        val payload = """{"type":"response.output_text.annotation.added","annotation":{"type":"file_citation"}}"""
+
+        assertEquals(StreamEvent.Empty, parseStreamEvent(payload))
     }
 
     @Test
@@ -132,32 +161,5 @@ class ServerSentEventsTest {
         assertEquals("No auth credentials", errorMessageInJson("""{"error":{"code":401,"message":"No auth credentials"}}"""))
         assertNull(errorMessageInJson("Service Unavailable"))
         assertNull(errorMessageInJson("""{"choices":[]}"""))
-    }
-
-    @Test
-    fun citationAnnotationsGiveTheirUrlsWithoutText() {
-        val payload = """{"choices":[{"delta":{"content":"","role":"assistant","annotations":[""" +
-            """{"type":"url_citation","url_citation":{"url":"https://a.example/news","title":"A"}},""" +
-            """{"type":"url_citation","url_citation":{"url":"https://b.example/","title":"B"}}]}}]}"""
-
-        assertEquals(
-            StreamEvent.Sources(listOf("https://a.example/news", "https://b.example/"), text = null),
-            parseStreamEvent(payload),
-        )
-    }
-
-    @Test
-    fun citationAnnotationsKeepTheTextInTheSameChunk() {
-        val payload = """{"choices":[{"delta":{"content":"Hi","annotations":""" +
-            """[{"type":"url_citation","url_citation":{"url":"https://a.example/"}}]}}]}"""
-
-        assertEquals(StreamEvent.Sources(listOf("https://a.example/"), text = "Hi"), parseStreamEvent(payload))
-    }
-
-    @Test
-    fun otherAnnotationsAreNotSources() {
-        val payload = """{"choices":[{"delta":{"content":"Hi","annotations":[{"type":"file"}]}}]}"""
-
-        assertEquals(StreamEvent.Text("Hi"), parseStreamEvent(payload))
     }
 }

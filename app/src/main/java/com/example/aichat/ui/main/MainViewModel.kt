@@ -66,6 +66,8 @@ data class MainUiState(
     val webSearchMaxResults: Int = DefaultWebSearchMaxResults,
     /** Whether the web search settings dialog is open. The arrow on the Web Search row opens it. */
     val webSearchSettingsOpen: Boolean = false,
+    /** Whether the shell server tool is on. It is saved, so it stays on or off after the app restarts. */
+    val shellEnabled: Boolean = false,
     /**
      * Ids of the models whose provider endpoints run web search natively. The dialog checks the selected model when
      * it opens, and the Native engine is offered only for such a model.
@@ -111,6 +113,7 @@ class MainViewModel(
             webSearchEnabled = settingsRepository.loadWebSearchEnabled(),
             webSearchEngine = settingsRepository.loadWebSearchEngine(),
             webSearchMaxResults = settingsRepository.loadWebSearchMaxResults(),
+            shellEnabled = settingsRepository.loadShellEnabled(),
         ),
     )
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
@@ -204,6 +207,7 @@ class MainViewModel(
                 webSearch = settings.webSearchEnabled,
                 webSearchEngine = settings.webSearchEngine,
                 webSearchMaxResults = settings.webSearchMaxResults,
+                shell = settings.shellEnabled,
             ).collect { fragment ->
                 reply.append(fragment)
                 _uiState.update { state ->
@@ -256,6 +260,11 @@ class MainViewModel(
     fun onWebSearchChange(enabled: Boolean) {
         settingsRepository.saveWebSearchEnabled(enabled)
         _uiState.update { it.copy(webSearchEnabled = enabled) }
+    }
+
+    fun onShellChange(enabled: Boolean) {
+        settingsRepository.saveShellEnabled(enabled)
+        _uiState.update { it.copy(shellEnabled = enabled) }
     }
 
     fun onWebSearchSettingsOpenChange(open: Boolean) {

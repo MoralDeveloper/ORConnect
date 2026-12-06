@@ -6,6 +6,8 @@ import com.example.aichat.data.settings.DefaultWebSearchMaxResults
 import com.example.aichat.data.settings.MinWebSearchResults
 import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.ui.reply.ChartSpec
+import com.example.aichat.ui.reply.ShellCall
+import com.example.aichat.ui.reply.ShellCommandInfo
 import com.example.aichat.ui.reply.WebSearchStatus
 import com.example.aichat.ui.reply.toJson
 import kotlinx.coroutines.Dispatchers
@@ -20,8 +22,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -64,7 +68,8 @@ interface ChatService {
      * Streams the reply to [messages] from [model] as text fragments. Fragments already emitted are kept when the
      * stream later fails. When [supportsTools] is true, the model may call the app's tools, and each graph it draws is
      * emitted as a fenced `chart` block in the text. When [webSearch] is true, OpenRouter's web search is offered to
-     * the model. Throws [ChatStreamException] when the request is rejected or OpenRouter reports an error, and
+     * the model. When [shell] is true, OpenRouter's shell server tool is offered to the model. Throws
+     * [ChatStreamException] when the request is rejected or OpenRouter reports an error, and
      * [ChatInterruptedException] when the connection ends before the stream is complete.
      */
     fun streamReply(
@@ -75,6 +80,7 @@ interface ChatService {
         webSearch: Boolean = false,
         webSearchEngine: WebSearchEngine = DefaultWebSearchEngine,
         webSearchMaxResults: Int = DefaultWebSearchMaxResults,
+        shell: Boolean = false,
     ): Flow<String>
 }
 
@@ -104,16 +110,18 @@ class OpenRouterChatService(
         webSearch: Boolean,
         webSearchEngine: WebSearchEngine,
         webSearchMaxResults: Int,
+        shell: Boolean,
     ): Flow<String> = flow {
-        // The system prompt is sent with the request only. It is not part of the conversation shown to the user.
-        val system = if (supportsTools) SystemPrompt + "\n" + ToolSystemPrompt else SystemPrompt
-        val conversation = (listOf(ChatMessage(ChatRole.SYSTEM, system)) + messages).toMutableList()
+        // The system prompt is sent as the instructions of each request only. It is not part of the conversation shown to the user.
+        val instructions = if (supportsTools) SystemPrompt + "\n" + ToolSystemPrompt else SystemPrompt
+        val conversation = messages.toMutableList()
         val searchTool = if (webSearch) webSearchTool(webSearchEngine, webSearchMaxResults) else null
+        val shellTool = if (shell) shellTool() else null
         var toolRounds = 0
         while (true) {
             // Tools are offered until the round limit. After it, the model has to answer in text.
             val offerTools = supportsTools && toolRounds < MaxToolRounds
-            val round = streamRound(apiKey, model, conversation, requestTools(offerTools, searchTool))
+            val round = streamRound(apiKey, model, instructions, conversation, requestTools(offerTools, searchTool, shellTool))
             if (!offerTools || round.toolCalls.isEmpty()) return@flow
 
             toolRounds++
@@ -128,17 +136,18 @@ class OpenRouterChatService(
 
     /**
      * Streams one request and emits its text as it arrives. Returns the text of the whole round and the calls it made.
-     * Throws [ChatInterruptedException] when the stream ends before `[DONE]`, so a call cut off in its arguments is never run.
+     * Throws [ChatInterruptedException] when the stream ends before it is complete, so a call that was cut off is never run.
      */
     private suspend fun FlowCollector<String>.streamRound(
         apiKey: String,
         model: String,
+        instructions: String,
         conversation: List<ChatMessage>,
         tools: List<JsonElement>?,
     ): StreamedRound {
         val body = Json.encodeToString(
-            ChatRequest.serializer(),
-            ChatRequest(model, conversation, stream = true, tools = tools),
+            ResponsesRequest.serializer(),
+            ResponsesRequest(model, instructions, inputOf(conversation), stream = true, tools = tools),
         )
         val request = Request.Builder()
             .url(endpoint)
@@ -151,7 +160,7 @@ class OpenRouterChatService(
         currentCoroutineContext().job.invokeOnCompletion { cause -> if (cause != null) call.cancel() }
 
         val text = StringBuilder()
-        val pendingCalls = sortedMapOf<Int, PendingToolCall>()
+        val toolCalls = mutableListOf<ToolCall>()
         // The sources cited in this round. Their status block is emitted once, before the first text that follows them.
         val sources = LinkedHashSet<String>()
         var sourcesShown = false
@@ -180,15 +189,11 @@ class OpenRouterChatService(
                 when (val event = parseStreamEvent(payload)) {
                     is StreamEvent.Text -> emitReplyText(event.text)
                     StreamEvent.Empty -> Unit
-                    is StreamEvent.ToolCalls -> {
-                        event.text?.let { emitReplyText(it) }
-                        event.calls.forEach { delta ->
-                            pendingCalls.getOrPut(delta.index) { PendingToolCall(delta.index) }.add(delta)
-                        }
-                    }
-                    is StreamEvent.Sources -> {
-                        sources += event.urls
-                        event.text?.let { emitReplyText(it) }
+                    is StreamEvent.ToolCalls -> toolCalls += event.calls
+                    is StreamEvent.Sources -> sources += event.urls
+                    is StreamEvent.Shell -> {
+                        emitSourcesOnce()
+                        emit(ShellCall(event.commands).toBlock())
                     }
                     StreamEvent.Done -> return@use
                     is StreamEvent.Failed -> throw ChatStreamException(event.message)
@@ -196,35 +201,107 @@ class OpenRouterChatService(
             }
         }
         emitSourcesOnce()
-        return StreamedRound(text.toString(), pendingCalls.values.map { it.toToolCall() })
+        return StreamedRound(text.toString(), toolCalls.toList())
     }
 
     /** A rejected request answers with one JSON object. Its error message is used, or the status code if it has none. */
     private fun rejectionMessage(response: Response): String =
         errorMessageInJson(response.body.string()) ?: "HTTP ${response.code}"
 
-    /** The `tools` of one round: the plot tool while it is offered, and the web search tool when it is enabled. */
-    private fun requestTools(offerPlot: Boolean, webSearchTool: JsonObject?): List<JsonElement>? = buildList {
+    /**
+     * The `tools` of one round: the plot tool while it is offered, and the web search and shell tools when they are
+     * enabled.
+     */
+    private fun requestTools(
+        offerPlot: Boolean,
+        webSearchTool: JsonObject?,
+        shellTool: JsonObject?,
+    ): List<JsonElement>? = buildList {
         if (offerPlot) add(Json.encodeToJsonElement(ToolDefinition.serializer(), PlotFunctionsTool))
         if (webSearchTool != null) add(webSearchTool)
+        if (shellTool != null) add(shellTool)
     }.ifEmpty { null }
 
     @Serializable
-    private class ChatRequest(
+    private class ResponsesRequest(
         val model: String,
-        val messages: List<ChatMessage>,
+        val instructions: String,
+        val input: List<JsonElement>,
         val stream: Boolean,
         val tools: List<JsonElement>? = null,
     )
 
     private companion object {
-        const val DefaultEndpoint = "https://openrouter.ai/api/v1/chat/completions"
+        const val DefaultEndpoint = "https://openrouter.ai/api/v1/responses"
         val JsonMediaType = "application/json".toMediaType()
     }
 }
 
 /** The text and the tool calls of one streamed request. */
 private class StreamedRound(val text: String, val toolCalls: List<ToolCall>)
+
+/**
+ * The conversation as input items of the Responses API. The request is stateless, so every item is sent each time. A
+ * user message is input text, and an assistant message is output text. The calls of an assistant message are function
+ * calls, and the result of a call is a function call output.
+ */
+private fun inputOf(conversation: List<ChatMessage>): List<JsonElement> =
+    conversation.flatMapIndexed { index, message ->
+        when (message.role) {
+            ChatRole.SYSTEM -> listOf(inputMessage("system", message.content))
+            ChatRole.USER -> listOf(inputMessage("user", message.content))
+            ChatRole.ASSISTANT -> buildList<JsonElement> {
+                // A reply that only calls tools has no text to replay.
+                if (message.content.isNotEmpty() || message.toolCalls.isNullOrEmpty()) {
+                    add(assistantMessage(index, message.content))
+                }
+                message.toolCalls.orEmpty().forEach { call -> add(functionCall(call)) }
+            }
+            ChatRole.TOOL -> listOf(
+                buildJsonObject {
+                    put("type", "function_call_output")
+                    put("call_id", message.toolCallId.orEmpty())
+                    put("output", message.content)
+                },
+            )
+        }
+    }
+
+private fun inputMessage(role: String, text: String): JsonObject = buildJsonObject {
+    put("type", "message")
+    put("role", role)
+    putJsonArray("content") {
+        addJsonObject {
+            put("type", "input_text")
+            put("text", text)
+        }
+    }
+}
+
+/**
+ * An assistant message as the Responses API replays it. It needs an id and a status, which the stateless API does not
+ * assign, so the id is the message's position in the conversation.
+ */
+private fun assistantMessage(index: Int, text: String): JsonObject = buildJsonObject {
+    put("type", "message")
+    put("role", "assistant")
+    put("id", "msg_$index")
+    put("status", "completed")
+    putJsonArray("content") {
+        addJsonObject {
+            put("type", "output_text")
+            put("text", text)
+            putJsonArray("annotations") {}
+        }
+    }
+}
+
+private fun functionCall(call: ToolCall): JsonObject = buildJsonObject {
+    put("type", "function_call")
+    put("call_id", call.id)
+    put("name", call.function.name)
+    put("arguments", call.function.arguments)
+}
 
 /**
  * OpenRouter's web search server tool, run with the chosen [engine] and at most [maxResults] results per search. The
@@ -239,23 +316,15 @@ private fun webSearchTool(engine: WebSearchEngine, maxResults: Int): JsonObject 
     }
 }
 
-/** A tool call while its fragments are still arriving. Its arguments are the fragments joined in order. */
-private class PendingToolCall(private val index: Int) {
-    private var id = ""
-    private var name = ""
-    private val arguments = StringBuilder()
-
-    fun add(delta: ToolCallDelta) {
-        if (id.isEmpty()) id = delta.id.orEmpty()
-        if (name.isEmpty()) name = delta.name.orEmpty()
-        arguments.append(delta.arguments.orEmpty())
+/**
+ * OpenRouter's shell server tool. OpenRouter runs the commands itself, so the app runs no call for it, as for web
+ * search.
+ */
+private fun shellTool(): JsonObject = buildJsonObject {
+    put("type", "openrouter:shell")
+    putJsonObject("parameters") {
+        put("engine", "openrouter")
     }
-
-    fun toToolCall(): ToolCall = ToolCall(
-        id = id.ifEmpty { "call_$index" },
-        type = "function",
-        function = ToolFunction(name, arguments.toString()),
-    )
 }
 
 /**
@@ -266,6 +335,12 @@ private fun ChartSpec.toChartBlock(): String = "\n\n```chart\n${toJson()}\n```\n
 
 /** The search status as a fenced `web-search` block, set apart by blank lines. Its JSON is written on one line, as for charts. */
 private fun WebSearchStatus.toBlock(): String = "\n\n```web-search\n${toJson()}\n```\n\n"
+
+/**
+ * The commands the model ran as a fenced `shell-command` block, set apart by blank lines. The block is shown in the reply
+ * and is not sent back to the model, as the commands are already part of OpenRouter's response.
+ */
+private fun ShellCall.toBlock(): String = "\n\n```$ShellCommandInfo\n${toJson()}\n```\n\n"
 
 private val Whitespace = Regex("\\s+")
 

@@ -1,9 +1,13 @@
 package com.example.aichat.ui.main
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -38,7 +42,7 @@ class ServerToolsSheetTest {
     fun theWebSearchSwitchShowsTheSavedValue() {
         setSheet(webSearchEnabled = true)
 
-        composeTestRule.onNode(isToggleable()).assertIsOn()
+        webSearchSwitch().assertIsOn()
     }
 
     @Test
@@ -46,7 +50,7 @@ class ServerToolsSheetTest {
         val requests = mutableListOf<Boolean>()
         setSheet(webSearchEnabled = false, onWebSearchChange = { requests += it })
 
-        composeTestRule.onNode(isToggleable()).performClick()
+        webSearchSwitch().performClick()
 
         assertEquals(listOf(true), requests)
     }
@@ -84,6 +88,51 @@ class ServerToolsSheetTest {
     }
 
     @Test
+    fun theSheetShowsTheShellRowWithOnlyASwitch() {
+        setSheet()
+
+        composeTestRule.onNodeWithText(context.getString(R.string.shell)).assertIsDisplayed()
+        shellSwitch().assertIsDisplayed()
+        // Only the Web Search row has a settings arrow.
+        composeTestRule.onAllNodesWithContentDescription(context.getString(R.string.web_search_settings))
+            .assertCountEquals(1)
+    }
+
+    @Test
+    fun theShellSwitchShowsTheSavedValue() {
+        setSheet(shellEnabled = true)
+
+        shellSwitch().assertIsOn()
+        webSearchSwitch().assertIsOff()
+    }
+
+    @Test
+    fun tappingTheShellSwitchRequestsTheOppositeValue() {
+        val requests = mutableListOf<Boolean>()
+        setSheet(shellEnabled = false, onShellChange = { requests += it })
+
+        shellSwitch().performClick()
+
+        assertEquals(listOf(true), requests)
+    }
+
+    @Test
+    fun tappingTheShellLabelDoesNotOpenSettingsOrChangeTheSwitch() {
+        val requests = mutableListOf<Boolean>()
+        var settingsOpened = 0
+        setSheet(
+            shellEnabled = false,
+            onShellChange = { requests += it },
+            onWebSearchSettingsClick = { settingsOpened++ },
+        )
+
+        composeTestRule.onNodeWithText(context.getString(R.string.shell)).performClick()
+
+        assertEquals(0, settingsOpened)
+        assertEquals(emptyList<Boolean>(), requests)
+    }
+
+    @Test
     fun theCloseButtonDismissesTheSheet() {
         var dismissals = 0
         setSheet(onDismissRequest = { dismissals++ })
@@ -94,10 +143,18 @@ class ServerToolsSheetTest {
         assertEquals(1, dismissals)
     }
 
+    private fun webSearchSwitch() =
+        composeTestRule.onNode(isToggleable() and hasContentDescription(context.getString(R.string.web_search)))
+
+    private fun shellSwitch() =
+        composeTestRule.onNode(isToggleable() and hasContentDescription(context.getString(R.string.shell)))
+
     private fun setSheet(
         webSearchEnabled: Boolean = false,
         onWebSearchChange: (Boolean) -> Unit = {},
         onWebSearchSettingsClick: () -> Unit = {},
+        shellEnabled: Boolean = false,
+        onShellChange: (Boolean) -> Unit = {},
         onDismissRequest: () -> Unit = {},
     ) {
         composeTestRule.setContent {
@@ -106,6 +163,8 @@ class ServerToolsSheetTest {
                     webSearchEnabled = webSearchEnabled,
                     onWebSearchChange = onWebSearchChange,
                     onWebSearchSettingsClick = onWebSearchSettingsClick,
+                    shellEnabled = shellEnabled,
+                    onShellChange = onShellChange,
                     onDismissRequest = onDismissRequest,
                 )
             }

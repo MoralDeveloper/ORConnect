@@ -37,15 +37,26 @@ fun ServerToolsWebSearchOnLandscape() {
     }
 }
 
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun ServerToolsShellOnPortrait() {
+    AIChatTheme {
+        ServerToolsOnScreen(webSearchEnabled = false, shellEnabled = true)
+    }
+}
+
 // Places the sheet panel at the end edge, as the dialog does on screen.
 @Composable
-private fun ServerToolsOnScreen(webSearchEnabled: Boolean) {
+private fun ServerToolsOnScreen(webSearchEnabled: Boolean, shellEnabled: Boolean = false) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
         ModalSideSheetContent(headline = "Server Tools", onCloseClick = {}) {
             ServerToolsContent(
                 webSearchEnabled = webSearchEnabled,
                 onWebSearchChange = {},
                 onWebSearchSettingsClick = {},
+                shellEnabled = shellEnabled,
+                onShellChange = {},
             )
         }
     }

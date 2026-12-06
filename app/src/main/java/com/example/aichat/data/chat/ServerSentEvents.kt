@@ -8,27 +8,23 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.intOrNull
 
-/** What one `data:` payload of an OpenRouter chat stream means. */
+/** What one `data:` payload of an OpenRouter response stream means. */
 internal sealed interface StreamEvent {
     /** A text fragment to append to the reply. */
     data class Text(val text: String) : StreamEvent
 
-    /** A chunk without text, such as the final chunk that only carries usage. */
+    /** An event without reply text, such as the creation of the response. */
     data object Empty : StreamEvent
 
-    /**
-     * Fragments of tool calls, which the model streams over several chunks. [text] is the text sent in the same chunk,
-     * if any, which comes before the calls in the reply.
-     */
-    data class ToolCalls(val calls: List<ToolCallDelta>, val text: String?) : StreamEvent
+    /** Function calls the model has finished. Each one arrives whole, once its arguments are complete. */
+    data class ToolCalls(val calls: List<ToolCall>) : StreamEvent
 
-    /**
-     * Web sources the model cites, sent as annotations with their URLs. [text] is the text sent in the same chunk, if
-     * any, and is null when it is empty.
-     */
-    data class Sources(val urls: List<String>, val text: String?) : StreamEvent
+    /** A web source the model cites, given by its URL. */
+    data class Sources(val urls: List<String>) : StreamEvent
+
+    /** Shell commands OpenRouter ran for the model, in the order they were run. */
+    data class Shell(val commands: List<String>) : StreamEvent
 
     /** The stream is complete. */
     data object Done : StreamEvent
@@ -44,12 +40,6 @@ internal const val MalformedStreamMessage = "Malformed response"
 internal const val UnknownErrorMessage = "Unknown error"
 
 /**
- * One fragment of a tool call. A call is streamed over several chunks, and [index] says which call the fragment extends.
- * [id] and [name] come with the first fragment of a call, and [arguments] is a piece of its JSON arguments.
- */
-internal data class ToolCallDelta(val index: Int, val id: String?, val name: String?, val arguments: String?)
-
-/**
  * Returns the payload of a `data:` line, with one optional space after the colon removed. Returns null for every
  * other line: comments (lines starting with `:`), blank separator lines, and fields this client does not use.
  */
@@ -59,44 +49,63 @@ internal fun dataPayloadOf(line: String): String? {
 }
 
 /**
- * Interprets one `data:` payload. Payloads that are not a JSON object are reported as [StreamEvent.Failed] rather
- * than thrown, so the caller handles every bad chunk the same way.
+ * Interprets one `data:` payload of a Responses API stream. Payloads that are not a JSON object are reported as
+ * [StreamEvent.Failed] rather than thrown, so the caller handles every bad event the same way.
  */
 internal fun parseStreamEvent(payload: String): StreamEvent {
     if (payload == DonePayload) return StreamEvent.Done
-    val chunk = parseJsonObject(payload) ?: return StreamEvent.Failed(MalformedStreamMessage)
-    chunk["error"]?.takeUnless { it is JsonNull }?.let { return StreamEvent.Failed(errorMessageOf(it) ?: UnknownErrorMessage) }
+    val event = parseJsonObject(payload) ?: return StreamEvent.Failed(MalformedStreamMessage)
+    event["error"]?.takeUnless { it is JsonNull }?.let { return StreamEvent.Failed(errorMessageOf(it) ?: UnknownErrorMessage) }
 
-    // Only the first choice is used. Its text can be null or missing, for example on the final usage chunk.
-    val choice = (chunk["choices"] as? JsonArray)?.firstOrNull() as? JsonObject
-    val delta = choice?.get("delta") as? JsonObject
-    val text = (delta?.get("content") as? JsonPrimitive)?.takeIf { it.isString }?.content
-    val toolCalls = toolCallDeltasOf(delta?.get("tool_calls"))
-    if (toolCalls.isNotEmpty()) return StreamEvent.ToolCalls(toolCalls, text)
-    val sources = sourceUrlsOf(delta?.get("annotations"))
-    if (sources.isNotEmpty()) return StreamEvent.Sources(sources, text?.takeIf { it.isNotEmpty() })
-    return if (text == null) StreamEvent.Empty else StreamEvent.Text(text)
+    return when (stringOf(event["type"])) {
+        "response.output_text.delta" -> stringOf(event["delta"])?.let { StreamEvent.Text(it) } ?: StreamEvent.Empty
+        "response.output_text.annotation.added" ->
+            citedUrlOf(event["annotation"])?.let { StreamEvent.Sources(listOf(it)) } ?: StreamEvent.Empty
+        "response.output_item.done" -> functionCallOf(event["item"]) ?: shellCallOf(event["item"]) ?: StreamEvent.Empty
+        // The end of the response. OpenRouter also ends the stream with [DONE], which is handled above.
+        "response.completed", "response.incomplete", "response.done" -> StreamEvent.Done
+        "response.failed" -> {
+            val error = (event["response"] as? JsonObject)?.get("error")
+            StreamEvent.Failed(error?.let { errorMessageOf(it) } ?: UnknownErrorMessage)
+        }
+        "error" -> StreamEvent.Failed(stringOf(event["message"]) ?: UnknownErrorMessage)
+        else -> StreamEvent.Empty
+    }
 }
 
-/** Reads the URLs of the `url_citation` annotations in a delta. Other kinds of annotation are ignored. */
-private fun sourceUrlsOf(element: JsonElement?): List<String> =
-    (element as? JsonArray).orEmpty().mapNotNull { item ->
-        val citation = (item as? JsonObject)?.get("url_citation") as? JsonObject
-        stringOf(citation?.get("url"))
-    }
+/** Reads the URL of a `url_citation` annotation. Other kinds of annotation have no URL to show, so they give null. */
+private fun citedUrlOf(element: JsonElement?): String? {
+    val annotation = element as? JsonObject ?: return null
+    if (stringOf(annotation["type"]) != "url_citation") return null
+    return stringOf(annotation["url"])
+}
 
-/** Reads the fragments in a `tool_calls` array. A fragment without an `index` takes its position in the array. */
-private fun toolCallDeltasOf(element: JsonElement?): List<ToolCallDelta> =
-    (element as? JsonArray).orEmpty().mapIndexedNotNull { position, item ->
-        val call = item as? JsonObject ?: return@mapIndexedNotNull null
-        val function = call["function"] as? JsonObject
-        ToolCallDelta(
-            index = (call["index"] as? JsonPrimitive)?.intOrNull ?: position,
-            id = stringOf(call["id"]),
-            name = stringOf(function?.get("name")),
-            arguments = stringOf(function?.get("arguments")),
-        )
-    }
+/** Reads a finished `function_call` item. Other kinds of output item give null. */
+private fun functionCallOf(element: JsonElement?): StreamEvent.ToolCalls? {
+    val item = element as? JsonObject ?: return null
+    if (stringOf(item["type"]) != "function_call") return null
+    val call = ToolCall(
+        id = stringOf(item["call_id"]).orEmpty(),
+        type = "function",
+        function = ToolFunction(
+            name = stringOf(item["name"]).orEmpty(),
+            arguments = stringOf(item["arguments"]).orEmpty(),
+        ),
+    )
+    return StreamEvent.ToolCalls(listOf(call))
+}
+
+/**
+ * Reads a finished `openrouter:shell` item, which holds the commands OpenRouter ran in `action.commands`. An item with no
+ * commands, or another kind of item, gives null.
+ */
+private fun shellCallOf(element: JsonElement?): StreamEvent.Shell? {
+    val item = element as? JsonObject ?: return null
+    if (stringOf(item["type"]) != "openrouter:shell") return null
+    val action = item["action"] as? JsonObject ?: return null
+    val commands = (action["commands"] as? JsonArray)?.mapNotNull { stringOf(it) }.orEmpty()
+    return commands.takeIf { it.isNotEmpty() }?.let { StreamEvent.Shell(it) }
+}
 
 private fun stringOf(element: JsonElement?): String? = (element as? JsonPrimitive)?.takeIf { it.isString }?.content
 
