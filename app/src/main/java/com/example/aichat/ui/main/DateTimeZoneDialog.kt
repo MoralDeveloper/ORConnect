@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.AlertDialog
@@ -43,7 +44,7 @@ private val TimeZoneRowMinHeight = 56.dp
 
 /**
  * The dialog opened by the arrow on the Date and time row. It lists the time zones the date and time tool can report,
- * with the device's own zone first. Picking a zone saves it and closes the dialog.
+ * with Auto first, which uses the device's own zone. Picking a zone saves it and closes the dialog.
  */
 @Composable
 fun DateTimeZoneDialog(
@@ -72,9 +73,10 @@ fun DateTimeZoneDialog(
 }
 
 /**
- * The search field and the list of zones. [selectedZone] is null when the device's zone is selected. The field keeps its
- * own text, which starts as [initialQuery]. The list keeps the zones whose ids contain that text, ignoring case, and the
- * device's zone is always listed first. Tapping a row passes its zone to [onZoneSelect], or null for the device's zone.
+ * The search field and the list of zones. [selectedZone] is null when Auto is selected. The field keeps its own text,
+ * which starts as [initialQuery] and accepts only letters. The list keeps the zones whose letters contain that text,
+ * ignoring case, so "newyork" finds America/New_York. Auto is always listed first. Tapping a row passes its zone to
+ * [onZoneSelect], or null for Auto.
  */
 @Composable
 internal fun DateTimeZoneContent(
@@ -85,12 +87,13 @@ internal fun DateTimeZoneContent(
     val searchState = rememberTextFieldState(initialText = initialQuery)
     val query = searchState.text.toString()
     val zones = remember { ZoneId.getAvailableZoneIds().sorted() }
-    val matching = remember(zones, query) { zones.filter { it.contains(query.trim(), ignoreCase = true) } }
+    val matching = remember(zones, query) { zones.filter { it.lettersOnly().contains(query, ignoreCase = true) } }
     Column {
         OutlinedTextField(
             state = searchState,
             modifier = Modifier.fillMaxWidth(),
             lineLimits = TextFieldLineLimits.SingleLine,
+            inputTransformation = LettersOnly,
             textStyle = MaterialTheme.typography.bodyLarge,
             placeholder = { Text(stringResource(R.string.search_time_zones)) },
             leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
@@ -99,7 +102,7 @@ internal fun DateTimeZoneContent(
         LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = TimeZoneListMaxHeight)) {
             item {
                 TimeZoneRow(
-                    label = stringResource(R.string.device_time_zone),
+                    label = stringResource(R.string.auto_time_zone),
                     selected = selectedZone == null,
                     onSelect = { onZoneSelect(null) },
                 )
@@ -114,6 +117,14 @@ internal fun DateTimeZoneContent(
         }
     }
 }
+
+/** Rejects any change that would leave a character other than an ASCII letter, as zone ids are ASCII. */
+private val LettersOnly = InputTransformation {
+    if (asCharSequence().any { it !in 'a'..'z' && it !in 'A'..'Z' }) revertAllChanges()
+}
+
+/** The zone id without its separators, so "New_York" becomes "NewYork" and can be matched by letters alone. */
+private fun String.lettersOnly(): String = filter { it in 'a'..'z' || it in 'A'..'Z' }
 
 /** One zone as a radio row. The whole row is the tap target, and the radio button only shows the state. */
 @Composable
@@ -147,7 +158,7 @@ private fun DateTimeZoneContentPreview() {
             DateTimeZoneContent(
                 selectedZone = "America/New_York",
                 onZoneSelect = {},
-                initialQuery = "new_york",
+                initialQuery = "newyork",
             )
         }
     }

@@ -47,7 +47,7 @@
     <string name="shell">Shell</string>
     <string name="date_time">Date and time</string>
     <string name="date_time_settings">Date and time settings</string>
-    <string name="device_time_zone">Device time zone</string>
+    <string name="auto_time_zone">Auto</string>
     <string name="search_time_zones">Search time zones</string>
     <string name="web_search_engine">Search engine</string>
     <string name="web_search_engine_auto">Auto</string>

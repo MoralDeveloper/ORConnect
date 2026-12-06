@@ -29,7 +29,7 @@ fun DateTimeZoneDeviceSelectedPortrait() {
 @Composable
 fun DateTimeZoneSearchedPortrait() {
     AIChatTheme {
-        DateTimeZoneOnScreen(selectedZone = "America/New_York", query = "new_york")
+        DateTimeZoneOnScreen(selectedZone = "America/New_York", query = "newyork")
     }
 }
 

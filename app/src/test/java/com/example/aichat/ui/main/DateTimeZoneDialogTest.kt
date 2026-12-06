@@ -3,6 +3,7 @@ package com.example.aichat.ui.main
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
@@ -31,10 +32,10 @@ class DateTimeZoneDialogTest {
     private val context = RuntimeEnvironment.getApplication()
 
     @Test
-    fun theDeviceZoneIsSelectedWhenNoZoneIsChosen() {
+    fun theAutoOptionIsSelectedWhenNoZoneIsChosen() {
         setDialog(selectedZone = null)
 
-        composeTestRule.onNode(isSelectable() and hasText(context.getString(R.string.device_time_zone)))
+        composeTestRule.onNode(isSelectable() and hasText(context.getString(R.string.auto_time_zone)))
             .assertIsSelected()
     }
 
@@ -42,7 +43,7 @@ class DateTimeZoneDialogTest {
     fun theChosenZoneIsSelected() {
         setDialog(selectedZone = "America/New_York")
 
-        composeTestRule.onNode(hasSetTextAction()).performTextInput("new_york")
+        composeTestRule.onNode(hasSetTextAction()).performTextInput("newyork")
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithText("America/New_York").assertIsDisplayed()
@@ -50,7 +51,19 @@ class DateTimeZoneDialogTest {
     }
 
     @Test
-    fun tappingTheDeviceZoneSavesNoZoneAndClosesTheDialog() {
+    fun theSearchFieldRejectsCharactersThatAreNotLetters() {
+        setDialog(selectedZone = null)
+
+        composeTestRule.onNode(hasSetTextAction()).performTextInput("new")
+        composeTestRule.onNode(hasSetTextAction()).performTextInput("_york")
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNode(hasSetTextAction()).assertTextEquals("new")
+        composeTestRule.onNodeWithText("America/New_York").assertIsDisplayed()
+    }
+
+    @Test
+    fun tappingAutoSavesNoZoneAndClosesTheDialog() {
         val picks = mutableListOf<String?>()
         var dismissals = 0
         setDialog(
@@ -59,7 +72,7 @@ class DateTimeZoneDialogTest {
             onDismissRequest = { dismissals++ },
         )
 
-        composeTestRule.onNodeWithText(context.getString(R.string.device_time_zone)).performClick()
+        composeTestRule.onNodeWithText(context.getString(R.string.auto_time_zone)).performClick()
 
         assertEquals(listOf<String?>(null), picks)
         assertEquals(1, dismissals)
@@ -75,7 +88,7 @@ class DateTimeZoneDialogTest {
             onDismissRequest = { dismissals++ },
         )
 
-        composeTestRule.onNode(hasSetTextAction()).performTextInput("new_york")
+        composeTestRule.onNode(hasSetTextAction()).performTextInput("newyork")
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithText("America/New_York").assertIsDisplayed()
