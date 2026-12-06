@@ -7,6 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.sqrt
 
 class FunctionGraphTest {
@@ -83,6 +84,27 @@ class FunctionGraphTest {
 
         assertTrue(series.x.orEmpty().all { it > 0.0 })
         assertTrue(series.values.all { it.isFinite() })
+    }
+
+    @Test
+    fun endsEachHalfOfACircleAtItsRootWhenTheSampleGridStopsShortOfIt() {
+        val upper = plot("sqrt(4 - x^2)", xMin = -2.1, xMax = 2.1).getOrThrow().series.single()
+        val lower = plot("-sqrt(4 - x^2)", xMin = -2.1, xMax = 2.1).getOrThrow().series.single()
+
+        listOf(upper, lower).forEach { half ->
+            assertEquals(-2.0, half.x.orEmpty().first(), 0.0)
+            assertEquals(2.0, half.x.orEmpty().last(), 0.0)
+            assertEquals(0f, half.values.first(), 1e-6f)
+            assertEquals(0f, half.values.last(), 1e-6f)
+        }
+    }
+
+    @Test
+    fun doesNotDrawASpikeWhereAFunctionIsUndefinedAtADivisionByZero() {
+        // The grid has x = 0, where 1/x is undefined. The points either side of it are at most 100 away from zero.
+        val series = plot("1/x", xMin = -0.99, xMax = 1.0).getOrThrow().series.single()
+
+        assertTrue(series.values.all { abs(it) <= 100.001f })
     }
 
     @Test

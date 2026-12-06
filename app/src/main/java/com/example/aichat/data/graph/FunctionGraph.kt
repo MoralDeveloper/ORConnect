@@ -170,17 +170,63 @@ private fun compileChecked(expression: String): CompiledExpression<Double> {
 
 private class Curve(val x: List<Double>, val y: List<Float>)
 
-/** Evaluates the expression at evenly spaced x values, rounded to four decimals, and keeps the defined points. */
+/**
+ * Evaluates the expression at evenly spaced x values, rounded to four decimals, and keeps the defined points. Where the
+ * expression becomes undefined next to a defined sample, the curve is also taken to the edge of its defined range, so a
+ * curve that ends at a root, such as the top of a circle at x = 2, reaches that root instead of stopping short of it.
+ */
 private fun sampleCurve(expression: CompiledExpression<Double>, xMin: Double, xMax: Double): Curve {
+    val grid = (0 until SamplesPerFunction)
+        .map { roundToFourDecimals(xMin + (xMax - xMin) * it / (SamplesPerFunction - 1)) }
+        .distinct()
+    val values = grid.map { valueAt(expression, it) }
+    val low = values.filterNotNull().minOrNull() ?: return Curve(emptyList(), emptyList())
+    val high = values.filterNotNull().maxOrNull() ?: return Curve(emptyList(), emptyList())
+    // An edge point is kept only when its y is near the sampled values. Otherwise a function that runs off to infinity
+    // at a division by zero would be drawn with a spike to a value far outside the chart.
+    val span = high - low
+    fun isNearSamples(y: Float) = y >= low - span && y <= high + span
+
     val xs = mutableListOf<Double>()
     val ys = mutableListOf<Float>()
-    for (index in 0 until SamplesPerFunction) {
-        val x = roundToFourDecimals(xMin + (xMax - xMin) * index / (SamplesPerFunction - 1))
-        if (xs.lastOrNull() == x) continue
-        val y = expression.evalOrNull(mapOf("x" to x))?.toFloat() ?: continue
-        if (!y.isFinite()) continue
+    fun add(x: Double, y: Float) {
+        if (xs.lastOrNull() == x) return
         xs.add(x)
         ys.add(y)
     }
+    fun addEdge(definedX: Double, undefinedX: Double) {
+        val (x, y) = edgeOfDefinedRange(expression, definedX, undefinedX) ?: return
+        if (isNearSamples(y)) add(x, y)
+    }
+    for (index in grid.indices) {
+        val y = values[index] ?: continue
+        if (index > 0 && values[index - 1] == null) addEdge(grid[index], grid[index - 1])
+        add(grid[index], y)
+        if (index + 1 < grid.size && values[index + 1] == null) addEdge(grid[index], grid[index + 1])
+    }
     return Curve(xs, ys)
+}
+
+/** The value of [expression] at [x], or null where it is undefined or not finite. */
+private fun valueAt(expression: CompiledExpression<Double>, x: Double): Float? =
+    expression.evalOrNull(mapOf("x" to x))?.toFloat()?.takeIf { it.isFinite() }
+
+/**
+ * Halves the gap between a defined [definedX] and the undefined [undefinedX] next to it, on the four-decimal grid, and
+ * returns the defined point at the end of that gap, or null when that point is undefined. The sample grid can stop
+ * short of a root, so the root itself is found this way.
+ */
+private fun edgeOfDefinedRange(
+    expression: CompiledExpression<Double>,
+    definedX: Double,
+    undefinedX: Double,
+): Pair<Double, Float>? {
+    var defined = definedX
+    var undefined = undefinedX
+    while (true) {
+        val middle = roundToFourDecimals((defined + undefined) / 2)
+        if (middle == defined || middle == undefined) break
+        if (valueAt(expression, middle) != null) defined = middle else undefined = middle
+    }
+    return valueAt(expression, defined)?.let { defined to it }
 }
