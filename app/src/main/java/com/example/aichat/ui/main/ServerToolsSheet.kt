@@ -36,6 +36,9 @@ private val ServerToolsRowMinHeight = 56.dp
 private val ServerToolsRowIconGap = 16.dp
 private val ServerToolsRowTrailingGap = 8.dp
 
+// Width of the arrow button after a switch. A row without an arrow reserves the same width, so its switch lines up.
+private val ServerToolsArrowSlotWidth = 48.dp
+
 /**
  * The server tools side sheet, opened from the "Server Tools" item in the input bar's plus menu. It slides in
  * from the end edge of the window, like the add models sheet.
@@ -66,7 +69,7 @@ fun ServerToolsSheet(
 /**
  * The rows of the server tools sheet. It holds no state, so previews and screenshot tests can show each state.
  * Tapping the Web Search label opens its settings. The switch changes the value, and the arrow also opens the
- * settings. The Shell row has only its switch.
+ * settings. The Shell row has no arrow, and its switch stays in the same place as the Web Search switch.
  */
 @Composable
 internal fun ServerToolsContent(
@@ -93,7 +96,8 @@ internal fun ServerToolsContent(
 
 /**
  * A row with an icon and a label on the left, and a switch on the right. When [onSettingsClick] is set, the row also
- * has an arrow, and tapping the row outside the switch opens the settings. Only the switch changes the value.
+ * has an arrow, and tapping the row outside the switch opens the settings. Only the switch changes the value. Without
+ * an arrow, the space for it is kept empty.
  */
 @Composable
 private fun SwitchRow(
@@ -138,6 +142,8 @@ private fun SwitchRow(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        } else {
+            Spacer(Modifier.width(ServerToolsArrowSlotWidth))
         }
     }
 }
