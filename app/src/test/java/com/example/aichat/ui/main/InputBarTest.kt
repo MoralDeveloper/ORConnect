@@ -3,6 +3,7 @@ package com.example.aichat.ui.main
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
@@ -28,9 +29,11 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import com.example.aichat.R
 import com.example.aichat.ui.theme.AIChatTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -309,6 +312,32 @@ class InputBarTest {
         composeTestRule.waitForIdle()
 
         assertEquals(1, requests)
+    }
+
+    @Test
+    fun choosingGalleryFromThePlusMenuRequestsTheGalleryAndClosesTheMenu() {
+        var requests = 0
+        val menuExpanded = mutableStateOf(false)
+        composeTestRule.setContent {
+            AIChatTheme {
+                InputBarContent(
+                    fieldState = rememberTextFieldState(),
+                    showPlaceholder = true,
+                    expansion = 0.dp,
+                    menuExpanded = menuExpanded.value,
+                    onMenuExpandedChange = { menuExpanded.value = it },
+                    onGalleryClick = { requests++ },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText(context.getString(R.string.gallery)).performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(1, requests)
+        assertFalse(menuExpanded.value)
     }
 
     @Test

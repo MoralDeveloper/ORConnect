@@ -1,5 +1,6 @@
 package com.example.aichat.ui.main
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.aichat.data.chat.ChatHistoryRepository
@@ -47,6 +48,8 @@ sealed interface ReplyError {
 data class MainUiState(
     /** Text typed into the input bar. */
     val inputText: String = "",
+    /** Images and videos picked from the Gallery item of the plus menu, in the order they were picked. */
+    val pickedMedia: List<Uri> = emptyList(),
     /**
      * Random value picked when the ViewModel is created, so each app launch shows a different subtitle. The
      * screen maps it onto the localized subtitle list, which keeps the choice stable across recompositions.
@@ -157,6 +160,11 @@ class MainViewModel(
 
     fun onInputChange(text: String) {
         _uiState.update { it.copy(inputText = text) }
+    }
+
+    /** Adds the media chosen in the photo picker after the media picked earlier. */
+    fun onMediaSelected(uris: List<Uri>) {
+        _uiState.update { it.copy(pickedMedia = it.pickedMedia + uris) }
     }
 
     /**

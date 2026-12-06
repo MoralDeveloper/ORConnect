@@ -1,6 +1,11 @@
 package com.example.aichat.ui.main
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateDpAsState
@@ -106,6 +111,9 @@ private val InputBarImeSettleTolerance = 24.dp
  *
  * [onSend] runs when the send button is tapped. [sendEnabled] turns the send button off, for example while a
  * reply is still streaming in. [onChatSettingsClick] runs when "Chat settings" is picked from the plus menu.
+ *
+ * Picking "Gallery" from the plus menu opens the system photo picker for any images and videos. The chosen items
+ * are passed to [onMediaSelected]. Nothing is passed when the picker is cancelled.
  */
 @Composable
 fun InputBar(
@@ -115,8 +123,12 @@ fun InputBar(
     onSend: () -> Unit = {},
     sendEnabled: Boolean = true,
     onChatSettingsClick: () -> Unit = {},
+    onMediaSelected: (List<Uri>) -> Unit = {},
     imeInsets: WindowInsets = WindowInsets.ime,
 ) {
+    val pickMedia = rememberLauncherForActivityResult(PickMultipleVisualMedia()) { uris ->
+        if (uris.isNotEmpty()) onMediaSelected(uris)
+    }
 
     val fieldState = rememberTextFieldState(initialText = text)
     val currentText by rememberUpdatedState(text)
@@ -203,6 +215,7 @@ fun InputBar(
         menuExpanded = menuExpanded,
         onMenuExpandedChange = { menuExpanded = it },
         onChatSettingsClick = onChatSettingsClick,
+        onGalleryClick = { pickMedia.launch(PickVisualMediaRequest(ImageAndVideo)) },
         modifier = modifier,
         fieldModifier = Modifier
             .focusRequester(focusRequester)
@@ -228,8 +241,8 @@ fun InputBar(
  * The input bar's layout at a given [expansion] and menu state. It holds no state, so previews and screenshot
  * tests can pin the width and the menu. [fieldModifier] is applied to the text field, [onMenuExpandedChange]
  * is called by the plus button, and [onBarClick] runs when the bar is tapped. [onChatSettingsClick] runs when
- * "Chat settings" is picked from the plus menu. [showSend] swaps the primary button from voice mode to send,
- * which calls [onSend] when [sendEnabled] is true.
+ * "Chat settings" is picked from the plus menu, and [onGalleryClick] runs when "Gallery" is picked. [showSend]
+ * swaps the primary button from voice mode to send, which calls [onSend] when [sendEnabled] is true.
  */
 @Composable
 internal fun InputBarContent(
@@ -242,6 +255,7 @@ internal fun InputBarContent(
     fieldModifier: Modifier = Modifier,
     onBarClick: () -> Unit = {},
     onChatSettingsClick: () -> Unit = {},
+    onGalleryClick: () -> Unit = {},
     showSend: Boolean = false,
     sendEnabled: Boolean = true,
     onSend: () -> Unit = {},
@@ -270,7 +284,10 @@ internal fun InputBarContent(
             InputBarMenuItem(
                 label = R.string.gallery,
                 icon = R.drawable.ic_image,
-                onClick = { onMenuExpandedChange(false) },
+                onClick = {
+                    onMenuExpandedChange(false)
+                    onGalleryClick()
+                },
             )
             InputBarMenuItem(
                 label = R.string.files,

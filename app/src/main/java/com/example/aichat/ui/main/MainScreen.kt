@@ -1,5 +1,6 @@
 package com.example.aichat.ui.main
 
+import android.net.Uri
 import androidx.collection.intListOf
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.background
@@ -132,6 +133,7 @@ fun MainScreen(
     MainContent(
         uiState = uiState,
         onInputChange = viewModel::onInputChange,
+        onMediaSelected = viewModel::onMediaSelected,
         onSend = viewModel::onSend,
         onAddModelsOpenChange = viewModel::onAddModelsOpenChange,
         onModelMenuOpenChange = viewModel::onModelMenuOpenChange,
@@ -202,6 +204,7 @@ fun MainScreen(
 fun MainContent(
     uiState: MainUiState,
     onInputChange: (String) -> Unit,
+    onMediaSelected: (List<Uri>) -> Unit = {},
     onSend: () -> Unit,
     onAddModelsOpenChange: (Boolean) -> Unit,
     onModelMenuOpenChange: (Boolean) -> Unit,
@@ -273,6 +276,7 @@ fun MainContent(
                     onSend = onSend,
                     sendEnabled = !uiState.replying,
                     onChatSettingsClick = { onChatSettingsOpenChange(true) },
+                    onMediaSelected = onMediaSelected,
                     modifier = Modifier
                         .padding(start = InputBarSideInset, end = InputBarSideInset, bottom = InputBarBottomSpacing),
                 )

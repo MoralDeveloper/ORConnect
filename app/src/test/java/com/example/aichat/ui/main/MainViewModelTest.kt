@@ -1,6 +1,7 @@
 package com.example.aichat.ui.main
 
 import android.content.Context
+import android.net.Uri
 import com.example.aichat.data.chat.ChatHistoryRepository
 import com.example.aichat.data.chat.ChatInterruptedException
 import com.example.aichat.data.chat.ChatMessage
@@ -84,6 +85,23 @@ class MainViewModelTest {
         viewModel.onInputChange("")
 
         assertEquals("", viewModel.uiState.value.inputText)
+    }
+
+    @Test
+    fun noMediaIsPickedInitially() {
+        assertTrue(viewModel.uiState.value.pickedMedia.isEmpty())
+    }
+
+    @Test
+    fun onMediaSelectedAddsTheMediaAfterTheMediaPickedBefore() {
+        val first = Uri.parse("content://media/picker/0/item/1")
+        val second = Uri.parse("content://media/picker/0/item/2")
+        val third = Uri.parse("content://media/picker/0/item/3")
+
+        viewModel.onMediaSelected(listOf(first))
+        viewModel.onMediaSelected(listOf(second, third))
+
+        assertEquals(listOf(first, second, third), viewModel.uiState.value.pickedMedia)
     }
 
     @Test
