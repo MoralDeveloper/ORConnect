@@ -1,5 +1,8 @@
 package com.example.aichat.ui.main
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -248,6 +251,46 @@ class MainContentTest {
         setMain(MainUiState(replying = true))
 
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.new_chat)).assertIsNotEnabled()
+    }
+
+    @Test
+    fun aNewChatFadesTheConversationOutAndTheIntroIn() {
+        val subtitle = context.resources.getStringArray(R.array.intro_subtitles)[0]
+        var uiState by mutableStateOf(
+            MainUiState(subtitleSeed = 0, messages = listOf(ChatMessage(ChatRole.USER, "What is Kotlin?"))),
+        )
+        composeTestRule.setContent {
+            AIChatTheme {
+                MainContent(
+                    uiState = uiState,
+                    onInputChange = {},
+                    onSend = {},
+                    onAddModelsOpenChange = {},
+                    onModelMenuOpenChange = {},
+                    onModelRemove = {},
+                    onChatsOpenChange = {},
+                    onNewChat = {},
+                    onOpenSettings = {},
+                )
+            }
+        }
+        composeTestRule.onNodeWithText("What is Kotlin?").assertIsDisplayed()
+
+        // Pause the clock and step it in 50 ms frames. At 100 ms the intro has appeared and the conversation has not
+        // finished fading out.
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.runOnIdle { uiState = MainUiState(subtitleSeed = 0) }
+        repeat(2) {
+            composeTestRule.mainClock.advanceTimeBy(50)
+            composeTestRule.waitForIdle()
+        }
+        composeTestRule.onAllNodesWithText("What is Kotlin?").assertCountEquals(1)
+        composeTestRule.onAllNodesWithText(subtitle).assertCountEquals(1)
+
+        composeTestRule.mainClock.autoAdvance = true
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText(subtitle).assertIsDisplayed()
+        composeTestRule.onAllNodesWithText("What is Kotlin?").assertCountEquals(0)
     }
 
     private fun setMain(

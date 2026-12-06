@@ -2,7 +2,13 @@ package com.example.aichat.ui.main
 
 import android.net.Uri
 import androidx.collection.intListOf
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.scrollBy
@@ -219,28 +225,45 @@ fun MainContent(
     val density = LocalDensity.current
     var headerHeight by remember { mutableStateOf(0.dp) }
     var inputBarHeight by remember { mutableStateOf(0.dp) }
+    val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         AdaptiveContent(
             modifier = Modifier.safeDrawingPadding(),
             horizontalPadding = 18.dp,
         ) {
-            if (uiState.messages.isEmpty() && uiState.replyError == null) {
-                MainIntro(
-                    subtitleSeed = uiState.subtitleSeed,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = headerHeight, bottom = inputBarHeight),
-                )
-            } else {
-                // A new chat gets a new list, so it opens at its newest message with following turned on.
-                key(uiState.currentChatId) {
-                    Conversation(
-                        messages = uiState.messages,
-                        replyError = uiState.replyError,
-                        topInset = headerHeight + MessageSpacing,
-                        bottomInset = inputBarHeight + MessageSpacing,
-                        modifier = Modifier.fillMaxSize(),
+            // The conversation fades out and the intro fades in when a new chat starts. Other switches between the
+            // intro and a conversation, such as the first send, swap at once.
+            AnimatedContent(
+                targetState = uiState,
+                modifier = Modifier.fillMaxSize(),
+                contentKey = { it.showsIntro() },
+                transitionSpec = {
+                    if (targetState.showsIntro()) {
+                        fadeIn(effectsSpec) togetherWith fadeOut(effectsSpec)
+                    } else {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    }
+                },
+                label = "main content",
+            ) { content ->
+                if (content.showsIntro()) {
+                    MainIntro(
+                        subtitleSeed = content.subtitleSeed,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = headerHeight, bottom = inputBarHeight),
                     )
+                } else {
+                    // A new chat gets a new list, so it opens at its newest message with following turned on.
+                    key(content.currentChatId) {
+                        Conversation(
+                            messages = content.messages,
+                            replyError = content.replyError,
+                            topInset = headerHeight + MessageSpacing,
+                            bottomInset = inputBarHeight + MessageSpacing,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             }
             Box(
@@ -425,6 +448,9 @@ private fun ReplyError.message(): String = when (this) {
     ReplyError.Interrupted -> stringResource(R.string.reply_error_interrupted)
     is ReplyError.Failed -> stringResource(R.string.reply_error_failed, detail)
 }
+
+/** True when the intro shows instead of the conversation: no message and no send problem to report. */
+private fun MainUiState.showsIntro(): Boolean = messages.isEmpty() && replyError == null
 
 /**
  * Centered app name with a subtitle picked at random on launch. The seed selects one of the subtitles in
