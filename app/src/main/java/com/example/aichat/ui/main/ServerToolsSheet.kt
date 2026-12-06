@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -32,6 +33,9 @@ import com.example.aichat.ui.theme.AIChatTheme
 
 // Smallest height of a switch row. It is also the minimum touch target.
 private val ServerToolsRowMinHeight = 56.dp
+
+// Space between a row's start edge and its icon. The row's ripple covers this space too.
+private val ServerToolsRowStartPadding = 16.dp
 
 // Space between a row's icon and its label, and between its label and its switch.
 private val ServerToolsRowIconGap = 16.dp
@@ -119,7 +123,8 @@ private fun SwitchRow(
             .fillMaxWidth()
             .heightIn(min = ServerToolsRowMinHeight)
             .clip(MaterialTheme.shapes.large)
-            .clickable(onClick = onRowClick),
+            .clickable(onClick = onRowClick)
+            .padding(start = ServerToolsRowStartPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
