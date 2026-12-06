@@ -11,15 +11,21 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldDecorator
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -48,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -74,12 +81,15 @@ import kotlinx.coroutines.flow.drop
 
 internal const val InputBarTestTag = "InputBar"
 
-// The toolbar is always this tall. Its content is 48dp, so the toolbar never stretches to fill the space above it.
+// The controls band is always this tall, so the bar never stretches to fill the space above it.
 private val InputBarMinHeight = 84.dp
 
 // Icon buttons keep a 48dp touch target. The voice button is a little smaller, like the reference.
 private val ActionButtonSize = 48.dp
 private val VoiceButtonSize = 44.dp
+
+// The controls are a 48dp row centered in the band, so each sits this far below the top of the band.
+private val InputBarControlsInset = (InputBarMinHeight - ActionButtonSize) / 2
 
 // The plus and microphone glyphs are drawn larger than the default 24dp icon.
 private val ActionIconSize = 30.dp
@@ -90,6 +100,16 @@ private val TrailingButtonGap = 6.dp
 
 // Space between the attachment menu and the bar while the menu is open.
 private val InputBarMenuGap = 12.dp
+
+// The row of picked media sits above the controls. Each thumbnail is 150dp wide and 50dp tall. The row starts
+// MediaRowTop below the top of the bar, and the first thumbnail starts under the plus glyph, which is inset by
+// (ActionButtonSize - ActionIconSize) / 2 in its button.
+private val MediaThumbnailWidth = 150.dp
+private val MediaThumbnailHeight = 50.dp
+private val MediaRowTop = 12.dp
+private val MediaRowStart = 9.dp
+private val MediaThumbnailGap = 8.dp
+private val InputBarMediaHeight = MediaRowTop + MediaThumbnailHeight
 
 // The bar grows by this much in total while the text field has focus: half on each side, kept centered.
 internal val InputBarFocusedExpansion = 64.dp
@@ -113,7 +133,8 @@ private val InputBarImeSettleTolerance = 24.dp
  * reply is still streaming in. [onChatSettingsClick] runs when "Chat settings" is picked from the plus menu.
  *
  * Picking "Gallery" from the plus menu opens the system photo picker for any images and videos. The chosen items
- * are passed to [onMediaSelected]. Nothing is passed when the picker is cancelled.
+ * are passed to [onMediaSelected], and [media] is shown as thumbnails above the text field. Each thumbnail's remove
+ * button passes its item to [onMediaRemove]. Nothing is passed to [onMediaSelected] when the picker is cancelled.
  */
 @Composable
 fun InputBar(
@@ -123,7 +144,9 @@ fun InputBar(
     onSend: () -> Unit = {},
     sendEnabled: Boolean = true,
     onChatSettingsClick: () -> Unit = {},
+    media: List<Uri> = emptyList(),
     onMediaSelected: (List<Uri>) -> Unit = {},
+    onMediaRemove: (Uri) -> Unit = {},
     imeInsets: WindowInsets = WindowInsets.ime,
 ) {
     val pickMedia = rememberLauncherForActivityResult(PickMultipleVisualMedia()) { uris ->
@@ -216,6 +239,8 @@ fun InputBar(
         onMenuExpandedChange = { menuExpanded = it },
         onChatSettingsClick = onChatSettingsClick,
         onGalleryClick = { pickMedia.launch(PickVisualMediaRequest(ImageAndVideo)) },
+        media = media,
+        onMediaRemove = onMediaRemove,
         modifier = modifier,
         fieldModifier = Modifier
             .focusRequester(focusRequester)
@@ -239,10 +264,11 @@ fun InputBar(
 
 /**
  * The input bar's layout at a given [expansion] and menu state. It holds no state, so previews and screenshot
- * tests can pin the width and the menu. [fieldModifier] is applied to the text field, [onMenuExpandedChange]
- * is called by the plus button, and [onBarClick] runs when the bar is tapped. [onChatSettingsClick] runs when
- * "Chat settings" is picked from the plus menu, and [onGalleryClick] runs when "Gallery" is picked. [showSend]
- * swaps the primary button from voice mode to send, which calls [onSend] when [sendEnabled] is true.
+ * tests can pin the width, the media and the menu. [media] is shown as thumbnails above the text field.
+ * [fieldModifier] is applied to the text field, [onMenuExpandedChange] is called by the plus button, and
+ * [onBarClick] runs when the bar is tapped. [onChatSettingsClick] runs when "Chat settings" is picked from the plus
+ * menu, and [onGalleryClick] runs when "Gallery" is picked. [showSend] swaps the primary button from voice mode to
+ * send, which calls [onSend] when [sendEnabled] is true.
  */
 @Composable
 internal fun InputBarContent(
@@ -253,6 +279,8 @@ internal fun InputBarContent(
     onMenuExpandedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     fieldModifier: Modifier = Modifier,
+    media: List<Uri> = emptyList(),
+    onMediaRemove: (Uri) -> Unit = {},
     onBarClick: () -> Unit = {},
     onChatSettingsClick: () -> Unit = {},
     onGalleryClick: () -> Unit = {},
@@ -266,6 +294,12 @@ internal fun InputBarContent(
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "input bar menu gap",
     )
+    // The thumbnail row grows in above the controls when media is picked, and shrinks away when it is empty.
+    val mediaHeight by animateDpAsState(
+        targetValue = if (media.isEmpty()) 0.dp else InputBarMediaHeight,
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "input bar media height",
+    )
     // The menu opens above the bar as an overlay, so it takes no space and the content above the bar stays put.
     Box(modifier = modifier.fillMaxWidth().expandedWidth(expansion)) {
         FloatingActionButtonMenu(
@@ -274,7 +308,7 @@ internal fun InputBarContent(
             horizontalAlignment = Alignment.Start,
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .liftedBy(InputBarMinHeight + menuGap),
+                .liftedBy(InputBarMinHeight + mediaHeight + menuGap),
         ) {
             InputBarMenuItem(
                 label = R.string.camera,
@@ -308,7 +342,7 @@ internal fun InputBarContent(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .height(InputBarMinHeight)
+                .height(InputBarMinHeight + mediaHeight)
                 .testTag(InputBarTestTag)
                 .clickable(
                     interactionSource = barInteractionSource,
@@ -316,83 +350,109 @@ internal fun InputBarContent(
                     onClick = onBarClick,
                 ),
             contentPadding = PaddingValues(start = 18.dp, end = 20.dp),
+            shape = MaterialTheme.shapes.extraExtraLarge,
         ) {
-            // A plain toggle with no container or shadow, so the plus is only an icon. It turns into a close sign
-            // while the menu is open.
-            IconToggleButton(
-                checked = menuExpanded,
-                onCheckedChange = onMenuExpandedChange,
-                modifier = Modifier.size(ActionButtonSize),
-                colors = IconButtonDefaults.iconToggleButtonColors(
-                    containerColor = Color.Transparent,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    checkedContainerColor = Color.Transparent,
-                    checkedContentColor = MaterialTheme.colorScheme.onSurface,
-                ),
-            ) {
-                Icon(
-                    painter = painterResource(if (menuExpanded) R.drawable.ic_close else R.drawable.ic_add),
-                    contentDescription = stringResource(R.string.add),
-                    modifier = Modifier.size(ActionIconSize),
-                )
-            }
-            Spacer(Modifier.width(LeadingTextGap))
-            BasicTextField(
-                state = fieldState,
-                lineLimits = TextFieldLineLimits.SingleLine,
-                textStyle = MaterialTheme.typography.titleLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                // Same height as the icon buttons, so the text is centered on the same line as the icons.
-                modifier = fieldModifier
-                    .weight(1f)
-                    .height(ActionButtonSize),
-                decorator = TextFieldDecorator { innerTextField ->
-                    Box(contentAlignment = Alignment.CenterStart) {
-                        if (showPlaceholder) {
-                            Text(
-                                text = stringResource(R.string.input_placeholder),
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+            Column(modifier = Modifier.weight(1f)) {
+                Box(modifier = Modifier.fillMaxWidth().height(mediaHeight).clipToBounds()) {
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth().height(InputBarMediaHeight),
+                        contentPadding = PaddingValues(start = MediaRowStart, top = MediaRowTop),
+                        horizontalArrangement = Arrangement.spacedBy(MediaThumbnailGap),
+                    ) {
+                        items(media, key = { it }) { uri ->
+                            MediaThumbnail(
+                                uri = uri,
+                                onRemove = { onMediaRemove(uri) },
+                                modifier = Modifier.size(MediaThumbnailWidth, MediaThumbnailHeight),
                             )
                         }
-                        innerTextField()
                     }
-                },
-            )
-            IconButton(
-                onClick = {},
-                modifier = Modifier.size(ActionButtonSize),
-                colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_mic),
-                    contentDescription = stringResource(R.string.voice_input),
-                    modifier = Modifier.size(ActionIconSize),
-                )
-            }
-            Spacer(Modifier.width(TrailingButtonGap))
-            FilledIconButton(
-                // Voice mode does nothing yet. Send is only reachable once there is text to send.
-                onClick = { if (showSend) onSend() },
-                enabled = !showSend || sendEnabled,
-                modifier = Modifier.size(VoiceButtonSize),
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-            ) {
-                if (showSend) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_arrow_upward),
-                        contentDescription = stringResource(R.string.send),
+                }
+                // Top-aligned, as the controls have always been. The 44dp send button therefore sits 2dp above the
+                // center line of the other controls.
+                Row(modifier = Modifier.fillMaxWidth().padding(vertical = InputBarControlsInset)) {
+                    // A plain toggle with no container or shadow, so the plus is only an icon. It turns into a close
+                    // sign while the menu is open.
+                    IconToggleButton(
+                        checked = menuExpanded,
+                        onCheckedChange = onMenuExpandedChange,
+                        modifier = Modifier.size(ActionButtonSize),
+                        colors = IconButtonDefaults.iconToggleButtonColors(
+                            containerColor = Color.Transparent,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            checkedContainerColor = Color.Transparent,
+                            checkedContentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
+                    ) {
+                        Icon(
+                            painter = painterResource(if (menuExpanded) R.drawable.ic_close else R.drawable.ic_add),
+                            contentDescription = stringResource(R.string.add),
+                            modifier = Modifier.size(ActionIconSize),
+                        )
+                    }
+                    Spacer(Modifier.width(LeadingTextGap))
+                    BasicTextField(
+                        state = fieldState,
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                        textStyle = MaterialTheme.typography.titleLarge.copy(
+                            color = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        // Same height as the icon buttons, so the text is centered on the same line as the icons.
+                        modifier = fieldModifier
+                            .weight(1f)
+                            .height(ActionButtonSize),
+                        decorator = TextFieldDecorator { innerTextField ->
+                            Box(contentAlignment = Alignment.CenterStart) {
+                                if (showPlaceholder) {
+                                    Text(
+                                        text = stringResource(R.string.input_placeholder),
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                innerTextField()
+                            }
+                        },
                     )
-                } else {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_graphic_eq),
-                        contentDescription = stringResource(R.string.voice_mode),
-                    )
+                    IconButton(
+                        onClick = {},
+                        modifier = Modifier.size(ActionButtonSize),
+                        colors = IconButtonDefaults.iconButtonColors(
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_mic),
+                            contentDescription = stringResource(R.string.voice_input),
+                            modifier = Modifier.size(ActionIconSize),
+                        )
+                    }
+                    Spacer(Modifier.width(TrailingButtonGap))
+                    FilledIconButton(
+                        // Voice mode does nothing yet. Send is only reachable once there is text to send.
+                        onClick = { if (showSend) onSend() },
+                        enabled = !showSend || sendEnabled,
+                        modifier = Modifier.size(VoiceButtonSize),
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
+                    ) {
+                        if (showSend) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_arrow_upward),
+                                contentDescription = stringResource(R.string.send),
+                            )
+                        } else {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_graphic_eq),
+                                contentDescription = stringResource(R.string.voice_mode),
+                            )
+                        }
+                    }
                 }
             }
         }

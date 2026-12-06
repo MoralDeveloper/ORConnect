@@ -1,5 +1,6 @@
 package com.example.aichat.ui.main
 
+import android.net.Uri
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -110,6 +111,31 @@ fun InputBarSendDisabledScreenshot() {
                     onMenuExpandedChange = {},
                     showSend = true,
                     sendEnabled = false,
+                )
+            }
+        }
+    }
+}
+
+// Picked media sits in a row above the text field. The sample URIs cannot be read, so the tiles stay empty here.
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 200)
+@Composable
+fun InputBarWithMediaScreenshot() {
+    AIChatTheme {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                InputBarContent(
+                    fieldState = rememberTextFieldState(),
+                    showPlaceholder = true,
+                    expansion = 0.dp,
+                    menuExpanded = false,
+                    onMenuExpandedChange = {},
+                    media = listOf(
+                        Uri.parse("content://media/picker/0/item/1"),
+                        Uri.parse("content://media/picker/0/item/2"),
+                        Uri.parse("content://media/picker/0/item/3"),
+                    ),
                 )
             }
         }

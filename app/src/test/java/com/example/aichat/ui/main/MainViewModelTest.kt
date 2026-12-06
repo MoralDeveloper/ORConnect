@@ -105,6 +105,30 @@ class MainViewModelTest {
     }
 
     @Test
+    fun onMediaSelectedListsAnItemOnlyOnce() {
+        val first = Uri.parse("content://media/picker/0/item/1")
+        val second = Uri.parse("content://media/picker/0/item/2")
+        val third = Uri.parse("content://media/picker/0/item/3")
+
+        viewModel.onMediaSelected(listOf(first, second))
+        viewModel.onMediaSelected(listOf(second, third))
+
+        assertEquals(listOf(first, second, third), viewModel.uiState.value.pickedMedia)
+    }
+
+    @Test
+    fun onMediaRemovedRemovesOnlyThatItem() {
+        val first = Uri.parse("content://media/picker/0/item/1")
+        val second = Uri.parse("content://media/picker/0/item/2")
+        val third = Uri.parse("content://media/picker/0/item/3")
+        viewModel.onMediaSelected(listOf(first, second, third))
+
+        viewModel.onMediaRemoved(second)
+
+        assertEquals(listOf(first, third), viewModel.uiState.value.pickedMedia)
+    }
+
+    @Test
     fun addModelsSheetIsClosedInitially() {
         assertFalse(viewModel.uiState.value.addModelsOpen)
     }

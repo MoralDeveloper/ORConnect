@@ -162,9 +162,14 @@ class MainViewModel(
         _uiState.update { it.copy(inputText = text) }
     }
 
-    /** Adds the media chosen in the photo picker after the media picked earlier. */
+    /** Adds the media chosen in the photo picker after the media picked earlier. An item is listed only once. */
     fun onMediaSelected(uris: List<Uri>) {
-        _uiState.update { it.copy(pickedMedia = it.pickedMedia + uris) }
+        _uiState.update { it.copy(pickedMedia = (it.pickedMedia + uris).distinct()) }
+    }
+
+    /** Removes one picked item. The items picked before and after it keep their order. */
+    fun onMediaRemoved(uri: Uri) {
+        _uiState.update { it.copy(pickedMedia = it.pickedMedia - uri) }
     }
 
     /**

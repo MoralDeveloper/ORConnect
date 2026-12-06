@@ -40,6 +40,8 @@
     <string name="no_recent_models">No recent models yet</string>
     <string name="camera">Camera</string>
     <string name="gallery">Gallery</string>
+    <string name="selected_media">Selected media</string>
+    <string name="remove_media">Remove media</string>
     <string name="files">Files</string>
     <string name="chat_settings">Server Tools</string>
     <string name="web_search">Web Search</string>

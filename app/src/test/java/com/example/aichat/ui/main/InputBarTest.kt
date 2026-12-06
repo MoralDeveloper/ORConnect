@@ -1,5 +1,6 @@
 package com.example.aichat.ui.main
 
+import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,7 +19,10 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -338,6 +342,66 @@ class InputBarTest {
 
         assertEquals(1, requests)
         assertFalse(menuExpanded.value)
+    }
+
+    @Test
+    fun pickedMediaShowsAsThumbnailsAboveThePlaceholder() {
+        composeTestRule.setContent {
+            AIChatTheme {
+                InputBarContent(
+                    fieldState = rememberTextFieldState(),
+                    showPlaceholder = true,
+                    expansion = 0.dp,
+                    menuExpanded = false,
+                    onMenuExpandedChange = {},
+                    media = listOf(
+                        Uri.parse("content://media/picker/0/item/1"),
+                        Uri.parse("content://media/picker/0/item/2"),
+                    ),
+                )
+            }
+        }
+
+        composeTestRule.onAllNodesWithTag(MediaThumbnailTestTag, useUnmergedTree = true)[0].assertExists()
+        val thumbnailBottom = composeTestRule.onAllNodesWithTag(MediaThumbnailTestTag, useUnmergedTree = true)[0]
+            .fetchSemanticsNode().boundsInRoot.bottom
+        val placeholderTop = composeTestRule.onNodeWithText(context.getString(R.string.input_placeholder))
+            .fetchSemanticsNode().boundsInRoot.top
+        assertTrue(thumbnailBottom <= placeholderTop)
+    }
+
+    @Test
+    fun noThumbnailsAreShownWithoutPickedMedia() {
+        showInputBar()
+
+        composeTestRule.onAllNodesWithTag(MediaThumbnailTestTag, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun removeButtonPassesItsMediaToOnMediaRemove() {
+        val picked = Uri.parse("content://media/picker/0/item/1")
+        val removed = mutableListOf<Uri>()
+        composeTestRule.setContent {
+            AIChatTheme {
+                InputBarContent(
+                    fieldState = rememberTextFieldState(),
+                    showPlaceholder = true,
+                    expansion = 0.dp,
+                    menuExpanded = false,
+                    onMenuExpandedChange = {},
+                    media = listOf(picked),
+                    onMediaRemove = { removed += it },
+                )
+            }
+        }
+
+        composeTestRule.onAllNodesWithContentDescription(
+            context.getString(R.string.remove_media),
+            useUnmergedTree = true,
+        )[0].performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(listOf(picked), removed)
     }
 
     @Test

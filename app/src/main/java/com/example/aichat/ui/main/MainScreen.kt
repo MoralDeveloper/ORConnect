@@ -134,6 +134,7 @@ fun MainScreen(
         uiState = uiState,
         onInputChange = viewModel::onInputChange,
         onMediaSelected = viewModel::onMediaSelected,
+        onMediaRemove = viewModel::onMediaRemoved,
         onSend = viewModel::onSend,
         onAddModelsOpenChange = viewModel::onAddModelsOpenChange,
         onModelMenuOpenChange = viewModel::onModelMenuOpenChange,
@@ -205,6 +206,7 @@ fun MainContent(
     uiState: MainUiState,
     onInputChange: (String) -> Unit,
     onMediaSelected: (List<Uri>) -> Unit = {},
+    onMediaRemove: (Uri) -> Unit = {},
     onSend: () -> Unit,
     onAddModelsOpenChange: (Boolean) -> Unit,
     onModelMenuOpenChange: (Boolean) -> Unit,
@@ -276,7 +278,9 @@ fun MainContent(
                     onSend = onSend,
                     sendEnabled = !uiState.replying,
                     onChatSettingsClick = { onChatSettingsOpenChange(true) },
+                    media = uiState.pickedMedia,
                     onMediaSelected = onMediaSelected,
+                    onMediaRemove = onMediaRemove,
                     modifier = Modifier
                         .padding(start = InputBarSideInset, end = InputBarSideInset, bottom = InputBarBottomSpacing),
                 )
