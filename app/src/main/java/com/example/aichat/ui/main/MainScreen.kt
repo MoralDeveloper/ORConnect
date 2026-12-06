@@ -3,8 +3,6 @@ package com.example.aichat.ui.main
 import android.net.Uri
 import androidx.collection.intListOf
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -231,19 +229,14 @@ fun MainContent(
             modifier = Modifier.safeDrawingPadding(),
             horizontalPadding = 18.dp,
         ) {
-            // The conversation fades out and the intro fades in when a new chat starts. Other switches between the
-            // intro and a conversation, such as the first send, swap at once.
+            // Starting a new chat, sending the first message, or picking a chat from history crossfades the content. The
+            // chat id is part of the key so that switching between two chats fades too. It stays the same while a reply
+            // streams in, so the list does not animate during a reply.
             AnimatedContent(
                 targetState = uiState,
                 modifier = Modifier.fillMaxSize(),
-                contentKey = { it.showsIntro() },
-                transitionSpec = {
-                    if (targetState.showsIntro()) {
-                        fadeIn(effectsSpec) togetherWith fadeOut(effectsSpec)
-                    } else {
-                        EnterTransition.None togetherWith ExitTransition.None
-                    }
-                },
+                contentKey = { it.showsIntro() to it.currentChatId },
+                transitionSpec = { fadeIn(effectsSpec) togetherWith fadeOut(effectsSpec) },
                 label = "main content",
             ) { content ->
                 if (content.showsIntro()) {

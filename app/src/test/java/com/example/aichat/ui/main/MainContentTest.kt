@@ -256,43 +256,76 @@ class MainContentTest {
     @Test
     fun aNewChatFadesTheConversationOutAndTheIntroIn() {
         val subtitle = context.resources.getStringArray(R.array.intro_subtitles)[0]
-        var uiState by mutableStateOf(
+        val switchTo = setMain(
             MainUiState(subtitleSeed = 0, messages = listOf(ChatMessage(ChatRole.USER, "What is Kotlin?"))),
         )
-        composeTestRule.setContent {
-            AIChatTheme {
-                MainContent(
-                    uiState = uiState,
-                    onInputChange = {},
-                    onSend = {},
-                    onAddModelsOpenChange = {},
-                    onModelMenuOpenChange = {},
-                    onModelRemove = {},
-                    onChatsOpenChange = {},
-                    onNewChat = {},
-                    onOpenSettings = {},
-                )
-            }
-        }
         composeTestRule.onNodeWithText("What is Kotlin?").assertIsDisplayed()
 
-        // Pause the clock and step it in 50 ms frames. At 100 ms the intro has appeared and the conversation has not
-        // finished fading out.
-        composeTestRule.mainClock.autoAdvance = false
-        composeTestRule.runOnIdle { uiState = MainUiState(subtitleSeed = 0) }
-        repeat(2) {
-            composeTestRule.mainClock.advanceTimeBy(50)
-            composeTestRule.waitForIdle()
-        }
+        crossfadeTo(MainUiState(subtitleSeed = 0), switchTo)
+
         composeTestRule.onAllNodesWithText("What is Kotlin?").assertCountEquals(1)
         composeTestRule.onAllNodesWithText(subtitle).assertCountEquals(1)
-
-        composeTestRule.mainClock.autoAdvance = true
-        composeTestRule.waitForIdle()
+        finishCrossfade()
         composeTestRule.onNodeWithText(subtitle).assertIsDisplayed()
         composeTestRule.onAllNodesWithText("What is Kotlin?").assertCountEquals(0)
     }
 
+    @Test
+    fun theFirstSendFadesTheIntroOutAndTheConversationIn() {
+        val subtitle = context.resources.getStringArray(R.array.intro_subtitles)[0]
+        val switchTo = setMain(MainUiState(subtitleSeed = 0))
+        composeTestRule.onNodeWithText(subtitle).assertIsDisplayed()
+
+        crossfadeTo(
+            MainUiState(subtitleSeed = 0, messages = listOf(ChatMessage(ChatRole.USER, "What is Kotlin?"))),
+            switchTo,
+        )
+
+        composeTestRule.onAllNodesWithText("What is Kotlin?").assertCountEquals(1)
+        composeTestRule.onAllNodesWithText(subtitle).assertCountEquals(1)
+        finishCrossfade()
+        composeTestRule.onNodeWithText("What is Kotlin?").assertIsDisplayed()
+        composeTestRule.onAllNodesWithText(subtitle).assertCountEquals(0)
+    }
+
+    @Test
+    fun aChatPickedFromHistoryFadesTheOpenChatOut() {
+        val switchTo = setMain(
+            MainUiState(messages = listOf(ChatMessage(ChatRole.USER, "What is Kotlin?")), currentChatId = "kotlin"),
+        )
+        composeTestRule.onNodeWithText("What is Kotlin?").assertIsDisplayed()
+
+        crossfadeTo(
+            MainUiState(messages = listOf(ChatMessage(ChatRole.USER, "Explain coroutines")), currentChatId = "coroutines"),
+            switchTo,
+        )
+
+        composeTestRule.onAllNodesWithText("What is Kotlin?").assertCountEquals(1)
+        composeTestRule.onAllNodesWithText("Explain coroutines").assertCountEquals(1)
+        finishCrossfade()
+        composeTestRule.onNodeWithText("Explain coroutines").assertIsDisplayed()
+        composeTestRule.onAllNodesWithText("What is Kotlin?").assertCountEquals(0)
+    }
+
+    /**
+     * Switches the state with the clock paused and steps it 100 ms, so both the outgoing and incoming content are
+     * still on screen. Call [finishCrossfade] to let the transition complete.
+     */
+    private fun crossfadeTo(next: MainUiState, switchTo: (MainUiState) -> Unit) {
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.runOnIdle { switchTo(next) }
+        repeat(2) {
+            composeTestRule.mainClock.advanceTimeBy(50)
+            composeTestRule.waitForIdle()
+        }
+    }
+
+    private fun finishCrossfade() {
+        composeTestRule.mainClock.autoAdvance = true
+        composeTestRule.waitForIdle()
+    }
+
+    /** Sets the content and returns a function that changes the UI state it shows. */
     private fun setMain(
         uiState: MainUiState,
         onAddModelsOpenChange: (Boolean) -> Unit = {},
@@ -300,11 +333,12 @@ class MainContentTest {
         onModelRemove: () -> Unit = {},
         onChatsOpenChange: (Boolean) -> Unit = {},
         onNewChat: () -> Unit = {},
-    ) {
+    ): (MainUiState) -> Unit {
+        var state by mutableStateOf(uiState)
         composeTestRule.setContent {
             AIChatTheme {
                 MainContent(
-                    uiState = uiState,
+                    uiState = state,
                     onInputChange = {},
                     onSend = {},
                     onAddModelsOpenChange = onAddModelsOpenChange,
@@ -316,6 +350,7 @@ class MainContentTest {
                 )
             }
         }
+        return { state = it }
     }
 
     private fun boundsOf(text: String): Rect =
