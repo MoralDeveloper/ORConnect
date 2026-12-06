@@ -158,6 +158,26 @@ class AssistantReplySplitTest {
     }
 
     @Test
+    fun aGeneratedImageBlockIsItsOwnBlockAndIsNotJoinedToTheText() {
+        val image = GeneratedImage("data:image/png;base64,QUJD")
+        val fence = "```generated-image\n{\"url\":\"data:image/png;base64,QUJD\"}\n```"
+        assertEquals(
+            listOf(
+                ReplyBlock("Here:", hasMath = false),
+                ReplyBlock(fence, hasMath = false, image = image),
+                ReplyBlock("Done.", hasMath = false),
+            ),
+            groupReply(splitReply("Here:\n$fence\nDone.")),
+        )
+    }
+
+    @Test
+    fun anInvalidGeneratedImageBlockStaysACodeBlock() {
+        val fence = "```generated-image\n{\"url\":\"https://a.example/cat.png\"}\n```"
+        assertEquals(listOf(ReplyBlock(fence, hasMath = false)), splitReply(fence))
+    }
+
+    @Test
     fun aDateTimeStatusBlockIsItsOwnBlockAndIsNotJoinedToTheText() {
         val fence = "```datetime-status\n```"
         assertEquals(

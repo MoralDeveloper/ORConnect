@@ -26,6 +26,9 @@ internal sealed interface StreamEvent {
     /** Shell commands OpenRouter ran for the model, in the order they were run. */
     data class Shell(val commands: List<String>) : StreamEvent
 
+    /** An image the model generated, as a data URL such as `data:image/jpeg;base64,...`. */
+    data class Image(val dataUrl: String) : StreamEvent
+
     /** OpenRouter started its date and time tool for the model. It shows a status line, not the time itself. */
     data object DateTime : StreamEvent
 
@@ -65,7 +68,8 @@ internal fun parseStreamEvent(payload: String): StreamEvent {
         "response.output_text.annotation.added" ->
             citedUrlOf(event["annotation"])?.let { StreamEvent.Sources(listOf(it)) } ?: StreamEvent.Empty
         "response.output_item.added" -> dateTimeStartedOf(event["item"]) ?: StreamEvent.Empty
-        "response.output_item.done" -> functionCallOf(event["item"]) ?: shellCallOf(event["item"]) ?: StreamEvent.Empty
+        "response.output_item.done" ->
+            functionCallOf(event["item"]) ?: shellCallOf(event["item"]) ?: imageOf(event["item"]) ?: StreamEvent.Empty
         // The end of the response. OpenRouter also ends the stream with [DONE], which is handled above.
         "response.completed", "response.incomplete", "response.done" -> StreamEvent.Done
         "response.failed" -> {
@@ -109,6 +113,18 @@ private fun shellCallOf(element: JsonElement?): StreamEvent.Shell? {
     val action = item["action"] as? JsonObject ?: return null
     val commands = (action["commands"] as? JsonArray)?.mapNotNull { stringOf(it) }.orEmpty()
     return commands.takeIf { it.isNotEmpty() }?.let { StreamEvent.Shell(it) }
+}
+
+/**
+ * Reads a finished `image_generation_call` item, whose `result` is the image. OpenRouter gives it as a data URL; a bare
+ * base64 result is PNG data, and is given the same prefix. An item with no result, or another kind of item, gives null.
+ */
+private fun imageOf(element: JsonElement?): StreamEvent.Image? {
+    val item = element as? JsonObject ?: return null
+    if (stringOf(item["type"]) != "image_generation_call") return null
+    val result = stringOf(item["result"])?.takeIf { it.isNotBlank() } ?: return null
+    val dataUrl = if (result.startsWith("data:")) result else "data:image/png;base64,$result"
+    return StreamEvent.Image(dataUrl)
 }
 
 private fun stringOf(element: JsonElement?): String? = (element as? JsonPrimitive)?.takeIf { it.isString }?.content

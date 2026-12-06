@@ -151,6 +151,30 @@ class ServerSentEventsTest {
     }
 
     @Test
+    fun aFinishedImageItemGivesItsDataUrl() {
+        val payload = """{"type":"response.output_item.done","output_index":3,"item":{"id":"ig_1",""" +
+            """"type":"image_generation_call","status":"completed","result":"data:image/jpeg;base64,QUJD"}}"""
+
+        assertEquals(StreamEvent.Image("data:image/jpeg;base64,QUJD"), parseStreamEvent(payload))
+    }
+
+    @Test
+    fun aBareBase64ImageResultIsGivenAPngDataUrl() {
+        val payload = """{"type":"response.output_item.done","item":{"type":"image_generation_call","result":"QUJD"}}"""
+
+        assertEquals(StreamEvent.Image("data:image/png;base64,QUJD"), parseStreamEvent(payload))
+    }
+
+    @Test
+    fun anImageItemWithoutResultOrAStartedImageGivesNoEvent() {
+        val noResult = """{"type":"response.output_item.done","item":{"type":"image_generation_call","result":null}}"""
+        val started = """{"type":"response.output_item.added","item":{"type":"image_generation_call","result":null}}"""
+
+        assertEquals(StreamEvent.Empty, parseStreamEvent(noResult))
+        assertEquals(StreamEvent.Empty, parseStreamEvent(started))
+    }
+
+    @Test
     fun aCompletedResponseIsTheEndOfTheStream() {
         assertEquals(StreamEvent.Done, parseStreamEvent("""{"type":"response.completed","response":{"status":"completed"}}"""))
         assertEquals(StreamEvent.Done, parseStreamEvent("""{"type":"response.incomplete","response":{"status":"incomplete"}}"""))

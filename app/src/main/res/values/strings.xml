@@ -61,6 +61,7 @@
     <string name="web_search_max_results_range">Enter a number from 1 to %1$d</string>
     <string name="web_search_searched_for">Searched for</string>
     <string name="shell_prompt">shell</string>
+    <string name="generated_image_description">Generated image</string>
     <plurals name="web_search_results">
         <item quantity="one">%d result</item>
         <item quantity="other">%d results</item>

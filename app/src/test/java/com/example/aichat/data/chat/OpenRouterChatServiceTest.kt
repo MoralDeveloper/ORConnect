@@ -503,6 +503,46 @@ class OpenRouterChatServiceTest {
         assertEquals("\n\n```datetime-status\n```\n\nIt is noon.", output)
     }
 
+    @Test
+    fun aGeneratedImageIsShownAsABlockBeforeTheReplyText() {
+        val item = """{"type":"image_generation_call","status":"completed","result":"data:image/jpeg;base64,QUJD"}"""
+        enqueueStream(
+            event("""{"type":"response.output_item.done","item":$item}"""),
+            event(chunk("Here it is.")),
+            event("[DONE]"),
+        )
+
+        val output = streamAll().joinToString("")
+
+        assertEquals(
+            "\n\n```generated-image\n{\"url\":\"data:image/jpeg;base64,QUJD\"}\n```\n\nHere it is.",
+            output,
+        )
+    }
+
+    @Test
+    fun aGeneratedImageIsNotSentBackToTheModel() {
+        enqueueStream(event("[DONE]"))
+        val reply = "Here it is.\n\n```generated-image\n{\"url\":\"data:image/png;base64,QUJD\"}\n```\n\nWhat else?"
+
+        runBlocking {
+            service.streamReply(
+                apiKey = "sk-test",
+                model = "openai/gpt-4o",
+                messages = listOf(
+                    ChatMessage(ChatRole.USER, "Draw a dog"),
+                    ChatMessage(ChatRole.ASSISTANT, reply),
+                    ChatMessage(ChatRole.USER, "Thanks"),
+                ),
+            ).collect {}
+        }
+
+        val request = server.takeRequest()
+        assertFalse(requireNotNull(request.body).utf8().contains("QUJD"))
+        val input = bodyOf(request)["input"]!!.jsonArray.map { it.jsonObject }
+        assertEquals("Here it is.\n\nWhat else?", textOf(input[1]))
+    }
+
     /** The annotation events that cite the given URLs, as OpenRouter's web search sends them before the reply text. */
     private fun citationChunk(vararg urls: String): String = urls.joinToString("") { url ->
         event("""{"type":"response.output_text.annotation.added","annotation":{"type":"url_citation","url":"$url"}}""")

@@ -7,10 +7,13 @@ import com.example.aichat.data.settings.MinWebSearchResults
 import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.ui.reply.ChartSpec
 import com.example.aichat.ui.reply.DateTimeStatusInfo
+import com.example.aichat.ui.reply.GeneratedImage
+import com.example.aichat.ui.reply.GeneratedImageInfo
 import com.example.aichat.ui.reply.ShellCall
 import com.example.aichat.ui.reply.ShellCommandInfo
 import com.example.aichat.ui.reply.WebSearchStatus
 import com.example.aichat.ui.reply.toJson
+import com.example.aichat.ui.reply.withoutGeneratedImages
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
@@ -213,6 +216,10 @@ class OpenRouterChatService(
                         emitSourcesOnce()
                         emit(DateTimeStatusBlock)
                     }
+                    is StreamEvent.Image -> {
+                        emitSourcesOnce()
+                        emit(GeneratedImage(event.dataUrl).toBlock())
+                    }
                     StreamEvent.Done -> return@use
                     is StreamEvent.Failed -> throw ChatStreamException(event.message)
                 }
@@ -271,9 +278,10 @@ private fun inputOf(conversation: List<ChatMessage>): List<JsonElement> =
             ChatRole.SYSTEM -> listOf(inputMessage("system", message.content))
             ChatRole.USER -> listOf(inputMessage("user", message.content))
             ChatRole.ASSISTANT -> buildList<JsonElement> {
-                // A reply that only calls tools has no text to replay.
-                if (message.content.isNotEmpty() || message.toolCalls.isNullOrEmpty()) {
-                    add(assistantMessage(index, message.content))
+                // Image data is not replayed, and a reply that only calls tools has no text to replay.
+                val text = withoutGeneratedImages(message.content)
+                if (text.isNotEmpty() || message.toolCalls.isNullOrEmpty()) {
+                    add(assistantMessage(index, text))
                 }
                 message.toolCalls.orEmpty().forEach { call -> add(functionCall(call)) }
             }
@@ -372,6 +380,12 @@ private fun WebSearchStatus.toBlock(): String = "\n\n```web-search\n${toJson()}\
  * and is not sent back to the model, as the commands are already part of OpenRouter's response.
  */
 private fun ShellCall.toBlock(): String = "\n\n```$ShellCommandInfo\n${toJson()}\n```\n\n"
+
+/**
+ * The generated image as a fenced `generated-image` block, set apart by blank lines. The block is shown in the reply and
+ * stored with it, but its data is left out of the input sent back to the model.
+ */
+private fun GeneratedImage.toBlock(): String = "\n\n```$GeneratedImageInfo\n${toJson()}\n```\n\n"
 
 /** The date and time lookup as a fenced `datetime-status` block with no content. It is shown as a status line. */
 private const val DateTimeStatusBlock = "\n\n```$DateTimeStatusInfo\n```\n\n"
