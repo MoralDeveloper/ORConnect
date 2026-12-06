@@ -1,5 +1,6 @@
 package com.example.aichat.data.chat
 
+import com.example.aichat.data.OpenRouterAttribution
 import com.example.aichat.data.settings.DefaultWebSearchEngine
 import com.example.aichat.data.settings.DefaultWebSearchMaxResults
 import com.example.aichat.data.settings.MinWebSearchResults
@@ -142,6 +143,7 @@ class OpenRouterChatService(
         val request = Request.Builder()
             .url(endpoint)
             .header("Authorization", "Bearer $apiKey")
+            .apply { OpenRouterAttribution.headers.forEach { (name, value) -> header(name, value) } }
             .post(body.toRequestBody(JsonMediaType))
             .build()
         val call = client.newCall(request)

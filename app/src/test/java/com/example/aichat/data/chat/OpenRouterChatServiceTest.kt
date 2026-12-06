@@ -21,6 +21,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.example.aichat.data.OpenRouterAttribution
 import com.example.aichat.data.settings.DefaultWebSearchEngine
 import com.example.aichat.data.settings.DefaultWebSearchMaxResults
 import com.example.aichat.data.settings.WebSearchEngine
@@ -96,6 +97,8 @@ class OpenRouterChatServiceTest {
         assertEquals("POST", request.method)
         assertEquals("/api/v1/chat/completions", request.url.encodedPath)
         assertEquals("Bearer sk-test", request.headers["Authorization"])
+        assertEquals(OpenRouterAttribution.Referer, request.headers["HTTP-Referer"])
+        assertEquals(OpenRouterAttribution.Title, request.headers["X-OpenRouter-Title"])
         assertTrue(request.headers["Content-Type"].orEmpty().startsWith("application/json"))
 
         val body = Json.parseToJsonElement(requireNotNull(request.body).utf8()).jsonObject

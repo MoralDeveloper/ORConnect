@@ -1,5 +1,6 @@
 package com.example.aichat.data.models
 
+import com.example.aichat.data.OpenRouterAttribution
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -27,6 +28,7 @@ object HttpModelsTransport : ModelsTransport {
             connection.connectTimeout = ConnectTimeoutMillis
             connection.readTimeout = ReadTimeoutMillis
             connection.setRequestProperty("Accept", "application/json")
+            OpenRouterAttribution.headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
             if (bearerToken != null) {
                 connection.setRequestProperty("Authorization", "Bearer $bearerToken")
             }
