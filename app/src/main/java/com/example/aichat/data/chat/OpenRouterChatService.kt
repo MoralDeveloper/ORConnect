@@ -34,6 +34,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.io.EOFException
 import java.io.IOException
+import java.time.ZoneId
 
 @Serializable
 enum class ChatRole {
@@ -69,9 +70,9 @@ interface ChatService {
      * stream later fails. When [supportsTools] is true, the model may call the app's tools, and each graph it draws is
      * emitted as a fenced `chart` block in the text. When [webSearch] is true, OpenRouter's web search is offered to
      * the model. When [shell] is true, OpenRouter's shell server tool is offered to the model. When [datetime] is true,
-     * OpenRouter's date and time server tool is offered to the model. Throws
-     * [ChatStreamException] when the request is rejected or OpenRouter reports an error, and
-     * [ChatInterruptedException] when the connection ends before the stream is complete.
+     * OpenRouter's date and time server tool is offered to the model, reporting the time in [dateTimeZone], or in the
+     * device's zone when it is null. Throws [ChatStreamException] when the request is rejected or OpenRouter reports an
+     * error, and [ChatInterruptedException] when the connection ends before the stream is complete.
      */
     fun streamReply(
         apiKey: String,
@@ -83,6 +84,7 @@ interface ChatService {
         webSearchMaxResults: Int = DefaultWebSearchMaxResults,
         shell: Boolean = false,
         datetime: Boolean = false,
+        dateTimeZone: String? = null,
     ): Flow<String>
 }
 
@@ -114,13 +116,14 @@ class OpenRouterChatService(
         webSearchMaxResults: Int,
         shell: Boolean,
         datetime: Boolean,
+        dateTimeZone: String?,
     ): Flow<String> = flow {
         // The system prompt is sent as the instructions of each request only. It is not part of the conversation shown to the user.
         val instructions = if (supportsTools) SystemPrompt + "\n" + ToolSystemPrompt else SystemPrompt
         val conversation = messages.toMutableList()
         val searchTool = if (webSearch) webSearchTool(webSearchEngine, webSearchMaxResults) else null
         val shellTool = if (shell) shellTool() else null
-        val datetimeTool = if (datetime) datetimeTool() else null
+        val datetimeTool = if (datetime) datetimeTool(dateTimeZone ?: ZoneId.systemDefault().id) else null
         var toolRounds = 0
         while (true) {
             // Tools are offered until the round limit. After it, the model has to answer in text.
@@ -340,11 +343,14 @@ private fun shellTool(): JsonObject = buildJsonObject {
 }
 
 /**
- * OpenRouter's date and time server tool. It takes no parameters, and OpenRouter runs it itself, so the app runs no
- * call for it, as for the other server tools.
+ * OpenRouter's date and time server tool, reporting the time in [timeZone], an IANA zone id such as America/New_York.
+ * OpenRouter runs it itself, so the app runs no call for it, as for the other server tools.
  */
-private fun datetimeTool(): JsonObject = buildJsonObject {
+private fun datetimeTool(timeZone: String): JsonObject = buildJsonObject {
     put("type", "openrouter:datetime")
+    putJsonObject("parameters") {
+        put("timezone", timeZone)
+    }
 }
 
 /**

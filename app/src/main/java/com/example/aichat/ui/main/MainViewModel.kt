@@ -70,6 +70,10 @@ data class MainUiState(
     val shellEnabled: Boolean = false,
     /** Whether the date and time server tool is on. It is saved, so it stays on or off after the app restarts. */
     val datetimeEnabled: Boolean = false,
+    /** The time zone the date and time tool uses, or null for the device's zone. It is saved, like whether the tool is on. */
+    val dateTimeZone: String? = null,
+    /** Whether the time zone dialog is open. The arrow on the Date and time row opens it. */
+    val dateTimeSettingsOpen: Boolean = false,
     /**
      * Ids of the models whose provider endpoints run web search natively. The dialog checks the selected model when
      * it opens, and the Native engine is offered only for such a model.
@@ -117,6 +121,7 @@ class MainViewModel(
             webSearchMaxResults = settingsRepository.loadWebSearchMaxResults(),
             shellEnabled = settingsRepository.loadShellEnabled(),
             datetimeEnabled = settingsRepository.loadDateTimeEnabled(),
+            dateTimeZone = settingsRepository.loadDateTimeZone(),
         ),
     )
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
@@ -212,6 +217,7 @@ class MainViewModel(
                 webSearchMaxResults = settings.webSearchMaxResults,
                 shell = settings.shellEnabled,
                 datetime = settings.datetimeEnabled,
+                dateTimeZone = settings.dateTimeZone,
             ).collect { fragment ->
                 reply.append(fragment)
                 _uiState.update { state ->
@@ -274,6 +280,16 @@ class MainViewModel(
     fun onDateTimeChange(enabled: Boolean) {
         settingsRepository.saveDateTimeEnabled(enabled)
         _uiState.update { it.copy(datetimeEnabled = enabled) }
+    }
+
+    fun onDateTimeSettingsOpenChange(open: Boolean) {
+        _uiState.update { it.copy(dateTimeSettingsOpen = open) }
+    }
+
+    /** Saves [zone] as the time zone of the date and time tool. A null zone means the device's zone. */
+    fun onDateTimeZoneSelect(zone: String?) {
+        settingsRepository.saveDateTimeZone(zone)
+        _uiState.update { it.copy(dateTimeZone = zone) }
     }
 
     fun onWebSearchSettingsOpenChange(open: Boolean) {

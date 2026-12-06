@@ -28,6 +28,7 @@ import com.example.aichat.data.settings.DefaultWebSearchEngine
 import com.example.aichat.data.settings.DefaultWebSearchMaxResults
 import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.ui.reply.parseChartSpec
+import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
 class OpenRouterChatServiceTest {
@@ -328,14 +329,27 @@ class OpenRouterChatServiceTest {
     }
 
     @Test
-    fun withDateTimeTheOpenRouterDateTimeToolIsOfferedWithoutParameters() {
+    fun withDateTimeTheToolReportsTheChosenTimeZone() {
         enqueueStream(event(chunk("It is Monday.")), event("[DONE]"))
 
-        val output = streamAll(datetime = true).joinToString("")
+        val output = streamAll(datetime = true, dateTimeZone = "America/New_York").joinToString("")
 
         assertEquals("It is Monday.", output)
         val tools = bodyOf(server.takeRequest())["tools"]!!.jsonArray
-        assertEquals(listOf(Json.parseToJsonElement("""{"type":"openrouter:datetime"}""")), tools.toList())
+        assertEquals(
+            listOf(Json.parseToJsonElement("""{"type":"openrouter:datetime","parameters":{"timezone":"America/New_York"}}""")),
+            tools.toList(),
+        )
+    }
+
+    @Test
+    fun withDateTimeAndNoChosenTimeZoneTheToolReportsTheDeviceTimeZone() {
+        enqueueStream(event(chunk("It is Monday.")), event("[DONE]"))
+
+        streamAll(datetime = true)
+
+        val parameters = bodyOf(server.takeRequest())["tools"]!!.jsonArray.single().jsonObject["parameters"]!!.jsonObject
+        assertEquals(ZoneId.systemDefault().id, parameters["timezone"]?.jsonPrimitive?.contentOrNull)
     }
 
     @Test
@@ -522,9 +536,10 @@ class OpenRouterChatServiceTest {
         maxResults: Int = DefaultWebSearchMaxResults,
         shell: Boolean = false,
         datetime: Boolean = false,
+        dateTimeZone: String? = null,
     ): List<String> {
         val received = mutableListOf<String>()
-        streamInto(received, supportsTools, webSearch, engine, maxResults, shell, datetime)
+        streamInto(received, supportsTools, webSearch, engine, maxResults, shell, datetime, dateTimeZone)
         return received
     }
 
@@ -536,6 +551,7 @@ class OpenRouterChatServiceTest {
         maxResults: Int = DefaultWebSearchMaxResults,
         shell: Boolean = false,
         datetime: Boolean = false,
+        dateTimeZone: String? = null,
     ) {
         runBlocking {
             service.streamReply(
@@ -548,6 +564,7 @@ class OpenRouterChatServiceTest {
                 webSearchMaxResults = maxResults,
                 shell = shell,
                 datetime = datetime,
+                dateTimeZone = dateTimeZone,
             ).collect { received += it }
         }
     }

@@ -155,10 +155,11 @@ fun MainScreen(
             webSearchEnabled = uiState.webSearchEnabled,
             onWebSearchChange = viewModel::onWebSearchChange,
             onWebSearchSettingsClick = { viewModel.onWebSearchSettingsOpenChange(true) },
-            shellEnabled = uiState.shellEnabled,
-            onShellChange = viewModel::onShellChange,
             datetimeEnabled = uiState.datetimeEnabled,
             onDateTimeChange = viewModel::onDateTimeChange,
+            onDateTimeSettingsClick = { viewModel.onDateTimeSettingsOpenChange(true) },
+            shellEnabled = uiState.shellEnabled,
+            onShellChange = viewModel::onShellChange,
             onDismissRequest = { viewModel.onChatSettingsOpenChange(false) },
         )
     }
@@ -170,6 +171,13 @@ fun MainScreen(
             onEngineSelect = viewModel::onWebSearchEngineChange,
             onMaxResultsChange = viewModel::onWebSearchMaxResultsChange,
             onDismissRequest = { viewModel.onWebSearchSettingsOpenChange(false) },
+        )
+    }
+    if (uiState.dateTimeSettingsOpen) {
+        DateTimeZoneDialog(
+            selectedZone = uiState.dateTimeZone,
+            onZoneSelect = viewModel::onDateTimeZoneSelect,
+            onDismissRequest = { viewModel.onDateTimeSettingsOpenChange(false) },
         )
     }
     if (uiState.chatsOpen) {

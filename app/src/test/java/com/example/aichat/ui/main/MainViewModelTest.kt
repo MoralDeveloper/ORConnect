@@ -484,6 +484,51 @@ class MainViewModelTest {
     }
 
     @Test
+    fun theDateTimeZoneIsDeviceUntilOneIsChosenAndIsSentWithTheRequest() {
+        viewModel.onModelSelect(GPT)
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        assertNull(chatService.requests.single().dateTimeZone)
+
+        viewModel.onDateTimeZoneSelect("America/New_York")
+        viewModel.onInputChange("Again")
+        viewModel.onSend()
+
+        assertEquals("America/New_York", chatService.requests.last().dateTimeZone)
+        assertEquals("America/New_York", viewModel.uiState.value.dateTimeZone)
+    }
+
+    @Test
+    fun theDateTimeZoneChoiceIsSavedForTheNextLaunch() {
+        viewModel.onDateTimeZoneSelect("Europe/Paris")
+
+        val nextLaunch = newViewModel(SettingsRepository(preferences, testSecretCipher()))
+
+        assertEquals("Europe/Paris", nextLaunch.uiState.value.dateTimeZone)
+    }
+
+    @Test
+    fun choosingTheDeviceTimeZoneClearsTheSavedZone() {
+        viewModel.onDateTimeZoneSelect("Europe/Paris")
+
+        viewModel.onDateTimeZoneSelect(null)
+
+        assertNull(viewModel.uiState.value.dateTimeZone)
+        assertNull(newViewModel(SettingsRepository(preferences, testSecretCipher())).uiState.value.dateTimeZone)
+    }
+
+    @Test
+    fun theDateTimeSettingsDialogOpensAndCloses() {
+        assertFalse(viewModel.uiState.value.dateTimeSettingsOpen)
+
+        viewModel.onDateTimeSettingsOpenChange(true)
+        assertTrue(viewModel.uiState.value.dateTimeSettingsOpen)
+
+        viewModel.onDateTimeSettingsOpenChange(false)
+        assertFalse(viewModel.uiState.value.dateTimeSettingsOpen)
+    }
+
+    @Test
     fun webSearchChoiceIsSavedForTheNextLaunch() {
         viewModel.onWebSearchChange(true)
 
@@ -776,6 +821,7 @@ class MainViewModelTest {
             webSearchMaxResults: Int,
             shell: Boolean,
             datetime: Boolean,
+            dateTimeZone: String?,
         ): Flow<String> {
             requests += Request(
                 apiKey,
@@ -787,6 +833,7 @@ class MainViewModelTest {
                 webSearchMaxResults,
                 shell,
                 datetime,
+                dateTimeZone,
             )
             return reply
         }
@@ -801,6 +848,7 @@ class MainViewModelTest {
             val webSearchMaxResults: Int,
             val shell: Boolean,
             val datetime: Boolean,
+            val dateTimeZone: String?,
         )
     }
 

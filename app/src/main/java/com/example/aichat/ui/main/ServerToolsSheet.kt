@@ -54,10 +54,11 @@ fun ServerToolsSheet(
     webSearchEnabled: Boolean,
     onWebSearchChange: (Boolean) -> Unit,
     onWebSearchSettingsClick: () -> Unit,
-    shellEnabled: Boolean,
-    onShellChange: (Boolean) -> Unit,
     datetimeEnabled: Boolean,
     onDateTimeChange: (Boolean) -> Unit,
+    onDateTimeSettingsClick: () -> Unit,
+    shellEnabled: Boolean,
+    onShellChange: (Boolean) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
     ModalSideSheet(
@@ -68,29 +69,31 @@ fun ServerToolsSheet(
             webSearchEnabled = webSearchEnabled,
             onWebSearchChange = onWebSearchChange,
             onWebSearchSettingsClick = onWebSearchSettingsClick,
-            shellEnabled = shellEnabled,
-            onShellChange = onShellChange,
             datetimeEnabled = datetimeEnabled,
             onDateTimeChange = onDateTimeChange,
+            onDateTimeSettingsClick = onDateTimeSettingsClick,
+            shellEnabled = shellEnabled,
+            onShellChange = onShellChange,
         )
     }
 }
 
 /**
  * The rows of the server tools sheet. It holds no state, so previews and screenshot tests can show each state.
- * Tapping the Web Search row opens its settings. The switch changes the value, and the arrow also opens the settings.
- * Tapping the Shell or Date and time row turns its switch on or off. Those rows have no arrow, so their switches sit
- * further right, at the end where the Web Search arrow is.
+ * The Web Search and Date and time rows open their settings when tapped, and their arrows open them too. Their
+ * switches change the value. The Shell row turns its switch on or off when tapped. The Shell row has no arrow, so its
+ * switch sits further right, at the end where the arrows are.
  */
 @Composable
 internal fun ServerToolsContent(
     webSearchEnabled: Boolean,
     onWebSearchChange: (Boolean) -> Unit,
     onWebSearchSettingsClick: () -> Unit,
-    shellEnabled: Boolean,
-    onShellChange: (Boolean) -> Unit,
     datetimeEnabled: Boolean,
     onDateTimeChange: (Boolean) -> Unit,
+    onDateTimeSettingsClick: () -> Unit,
+    shellEnabled: Boolean,
+    onShellChange: (Boolean) -> Unit,
 ) {
     SwitchRow(
         headline = R.string.web_search,
@@ -98,7 +101,15 @@ internal fun ServerToolsContent(
         checked = webSearchEnabled,
         onCheckedChange = onWebSearchChange,
         onRowClick = onWebSearchSettingsClick,
-        onSettingsClick = onWebSearchSettingsClick,
+        settings = SwitchRowSettings(R.string.web_search_settings, onWebSearchSettingsClick),
+    )
+    SwitchRow(
+        headline = R.string.date_time,
+        icon = R.drawable.ic_clock,
+        checked = datetimeEnabled,
+        onCheckedChange = onDateTimeChange,
+        onRowClick = onDateTimeSettingsClick,
+        settings = SwitchRowSettings(R.string.date_time_settings, onDateTimeSettingsClick),
     )
     SwitchRow(
         headline = R.string.shell,
@@ -107,19 +118,14 @@ internal fun ServerToolsContent(
         onCheckedChange = onShellChange,
         onRowClick = { onShellChange(!shellEnabled) },
     )
-    SwitchRow(
-        headline = R.string.date_time,
-        icon = R.drawable.ic_clock,
-        checked = datetimeEnabled,
-        onCheckedChange = onDateTimeChange,
-        onRowClick = { onDateTimeChange(!datetimeEnabled) },
-    )
 }
 
+/** The arrow at the end of a row. Tapping it runs [onClick], and [description] is its label for screen readers. */
+private class SwitchRowSettings(@StringRes val description: Int, val onClick: () -> Unit)
 
 /**
  * A row with an icon and a label on the left, and a switch on the right. Tapping the row outside the switch runs
- * [onRowClick]. When [onSettingsClick] is set, the row also has an arrow that runs it. Only the switch and the row tap
+ * [onRowClick]. When [settings] is set, the row also has an arrow that runs its click. Only the switch and the row tap
  * change the value through [onCheckedChange]. Without an arrow, the space for it is kept empty.
  */
 @Composable
@@ -129,7 +135,7 @@ private fun SwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     onRowClick: () -> Unit,
-    onSettingsClick: (() -> Unit)? = null,
+    settings: SwitchRowSettings? = null,
 ) {
     val label = stringResource(headline)
     Row(
@@ -160,11 +166,11 @@ private fun SwitchRow(
             onCheckedChange = onCheckedChange,
             modifier = Modifier.semantics { contentDescription = label },
         )
-        if (onSettingsClick != null) {
-            IconButton(onClick = onSettingsClick) {
+        if (settings != null) {
+            IconButton(onClick = settings.onClick) {
                 Icon(
                     painter = painterResource(R.drawable.ic_chevron_right),
-                    contentDescription = stringResource(R.string.web_search_settings),
+                    contentDescription = stringResource(settings.description),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -184,13 +190,13 @@ private fun ServerToolsSheetPreview() {
                     webSearchEnabled = false,
                     onWebSearchChange = {},
                     onWebSearchSettingsClick = {},
-                    shellEnabled = false,
-                    onShellChange = {},
                     datetimeEnabled = false,
                     onDateTimeChange = {},
+                    onDateTimeSettingsClick = {},
+                    shellEnabled = false,
+                    onShellChange = {},
                 )
             }
         }
     }
 }
-

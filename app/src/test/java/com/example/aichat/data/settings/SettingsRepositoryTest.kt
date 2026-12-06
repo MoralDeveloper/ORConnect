@@ -230,6 +230,32 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun theDateTimeZoneIsTheDeviceZoneUntilOneIsSaved() {
+        assertNull(repository.loadDateTimeZone())
+    }
+
+    @Test
+    fun theDateTimeZoneChoiceIsKeptAcrossRepositories() {
+        repository.saveDateTimeZone("America/New_York")
+        assertEquals("America/New_York", SettingsRepository(preferences, testSecretCipher()).loadDateTimeZone())
+
+        repository.saveDateTimeZone(null)
+        assertNull(SettingsRepository(preferences, testSecretCipher()).loadDateTimeZone())
+    }
+
+    @Test
+    fun aSavedZoneThatIsNotAKnownZoneIsReadAsTheDeviceZone() {
+        preferences.edit { putString("datetime_timezone", "Mars/Olympus") }
+
+        assertNull(repository.loadDateTimeZone())
+    }
+
+    @Test
+    fun savingAZoneThatIsNotKnownIsRefused() {
+        assertThrows(IllegalArgumentException::class.java) { repository.saveDateTimeZone("Mars/Olympus") }
+    }
+
+    @Test
     fun theDateTimeChoiceIsKeptAcrossRepositories() {
         repository.saveDateTimeEnabled(true)
         assertTrue(SettingsRepository(preferences, testSecretCipher()).loadDateTimeEnabled())

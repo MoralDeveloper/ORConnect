@@ -10,6 +10,7 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import java.security.GeneralSecurityException
 import java.security.ProviderException
+import java.time.ZoneId
 
 /**
  * Saved app settings, in a private preferences file. The OpenRouter key is encrypted with [cipher] before it is
@@ -133,6 +134,23 @@ class SettingsRepository(
         preferences.edit { putBoolean(KeyDateTimeEnabled, enabled) }
     }
 
+    /**
+     * Returns the time zone the date and time tool uses, or null for the device's zone. A stored zone that is no longer
+     * a known zone id is treated as the device's zone.
+     */
+    fun loadDateTimeZone(): String? =
+        preferences.getString(KeyDateTimeZone, null)?.takeIf { it in ZoneId.getAvailableZoneIds() }
+
+    /** Saves [zone] as the time zone of the date and time tool, or the device's zone when it is null. */
+    fun saveDateTimeZone(zone: String?) {
+        if (zone == null) {
+            preferences.edit { remove(KeyDateTimeZone) }
+            return
+        }
+        require(zone in ZoneId.getAvailableZoneIds()) { "Unknown time zone: $zone" }
+        preferences.edit { putString(KeyDateTimeZone, zone) }
+    }
+
     /** Returns the list stored under [key], or an empty list when nothing is stored or it cannot be read. */
     private fun <T> loadList(key: String, itemSerializer: KSerializer<T>): List<T> {
         val stored = preferences.getString(key, null) ?: return emptyList()
@@ -162,5 +180,6 @@ class SettingsRepository(
         private const val KeyWebSearchMaxResults = "web_search_max_results"
         private const val KeyShellEnabled = "shell_enabled"
         private const val KeyDateTimeEnabled = "datetime_enabled"
+        private const val KeyDateTimeZone = "datetime_timezone"
     }
 }

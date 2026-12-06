@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performClick
 import com.example.aichat.R
 import com.example.aichat.ui.theme.AIChatTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -93,8 +94,10 @@ class ServerToolsSheetTest {
 
         composeTestRule.onNodeWithText(context.getString(R.string.shell)).assertIsDisplayed()
         shellSwitch().assertIsDisplayed()
-        // Only the Web Search row has a settings arrow.
+        // The Web Search and Date and time rows have settings arrows. The Shell row has none.
         composeTestRule.onAllNodesWithContentDescription(context.getString(R.string.web_search_settings))
+            .assertCountEquals(1)
+        composeTestRule.onAllNodesWithContentDescription(context.getString(R.string.date_time_settings))
             .assertCountEquals(1)
     }
 
@@ -143,15 +146,48 @@ class ServerToolsSheetTest {
     }
 
     @Test
-    fun theDateTimeRowShowsItsSwitchAndTappingItsLabelTurnsItOn() {
-        val requests = mutableListOf<Boolean>()
-        setSheet(datetimeEnabled = false, onDateTimeChange = { requests += it })
+    fun theDateTimeRowShowsItsSwitchAndTheRowIsAboveTheShellRow() {
+        setSheet()
 
         composeTestRule.onNodeWithText(context.getString(R.string.date_time)).assertIsDisplayed()
         dateTimeSwitch().assertIsOff()
+        val dateTimeTop = composeTestRule.onNodeWithText(context.getString(R.string.date_time))
+            .fetchSemanticsNode().positionInRoot.y
+        val shellTop = composeTestRule.onNodeWithText(context.getString(R.string.shell))
+            .fetchSemanticsNode().positionInRoot.y
+        assertTrue(dateTimeTop < shellTop)
+    }
+
+    @Test
+    fun tappingTheDateTimeLabelOpensItsSettingsWithoutChangingTheSwitch() {
+        val requests = mutableListOf<Boolean>()
+        var settingsOpened = 0
+        setSheet(
+            datetimeEnabled = false,
+            onDateTimeChange = { requests += it },
+            onDateTimeSettingsClick = { settingsOpened++ },
+        )
+
         composeTestRule.onNodeWithText(context.getString(R.string.date_time)).performClick()
 
-        assertEquals(listOf(true), requests)
+        assertEquals(1, settingsOpened)
+        assertEquals(emptyList<Boolean>(), requests)
+    }
+
+    @Test
+    fun theArrowAfterTheDateTimeSwitchOpensItsSettingsWithoutChangingTheSwitch() {
+        val requests = mutableListOf<Boolean>()
+        var settingsOpened = 0
+        setSheet(
+            datetimeEnabled = false,
+            onDateTimeChange = { requests += it },
+            onDateTimeSettingsClick = { settingsOpened++ },
+        )
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.date_time_settings)).performClick()
+
+        assertEquals(1, settingsOpened)
+        assertEquals(emptyList<Boolean>(), requests)
     }
 
     @Test
@@ -193,6 +229,7 @@ class ServerToolsSheetTest {
         onShellChange: (Boolean) -> Unit = {},
         datetimeEnabled: Boolean = false,
         onDateTimeChange: (Boolean) -> Unit = {},
+        onDateTimeSettingsClick: () -> Unit = {},
         onDismissRequest: () -> Unit = {},
     ) {
         composeTestRule.setContent {
@@ -205,6 +242,7 @@ class ServerToolsSheetTest {
                     onShellChange = onShellChange,
                     datetimeEnabled = datetimeEnabled,
                     onDateTimeChange = onDateTimeChange,
+                    onDateTimeSettingsClick = onDateTimeSettingsClick,
                     onDismissRequest = onDismissRequest,
                 )
             }

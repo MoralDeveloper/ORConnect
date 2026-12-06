@@ -72,6 +72,7 @@ private fun ServerToolsOnScreen(
                 onShellChange = {},
                 datetimeEnabled = datetimeEnabled,
                 onDateTimeChange = {},
+                onDateTimeSettingsClick = {},
             )
         }
     }
