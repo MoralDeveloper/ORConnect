@@ -317,7 +317,8 @@ class OpenRouterChatServiceTest {
             listOf(
                 Json.parseToJsonElement(
                     """{"type":"openrouter:shell","parameters":{"engine":"openrouter",""" +
-                        """"network_policy":{"type":"allowlist","allowed_domains":["*"]}}}""",
+                        """"environment":{"type":"container_auto",""" +
+                        """"network_policy":{"type":"allowlist","allowed_domains":["*"]}}}}""",
                 ),
             ),
             tools.toList(),

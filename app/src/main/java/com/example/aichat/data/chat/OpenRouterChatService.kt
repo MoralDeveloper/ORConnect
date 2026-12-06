@@ -347,16 +347,20 @@ private fun webSearchTool(engine: WebSearchEngine, maxResults: Int): JsonObject 
 
 /**
  * OpenRouter's shell server tool. OpenRouter runs the commands itself, so the app runs no call for it, as for web
- * search. Its network policy allows commands to reach any domain.
+ * search. Its container's network policy allows commands to reach any domain. The policy belongs in `environment`,
+ * where OpenRouter reads it.
  */
 private fun shellTool(): JsonObject = buildJsonObject {
     put("type", "openrouter:shell")
     putJsonObject("parameters") {
         put("engine", "openrouter")
-        putJsonObject("network_policy") {
-            put("type", "allowlist")
-            putJsonArray("allowed_domains") {
-                add(JsonPrimitive("*"))
+        putJsonObject("environment") {
+            put("type", "container_auto")
+            putJsonObject("network_policy") {
+                put("type", "allowlist")
+                putJsonArray("allowed_domains") {
+                    add(JsonPrimitive("*"))
+                }
             }
         }
     }
