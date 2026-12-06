@@ -225,6 +225,20 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun dateTimeIsOffUntilSaved() {
+        assertFalse(repository.loadDateTimeEnabled())
+    }
+
+    @Test
+    fun theDateTimeChoiceIsKeptAcrossRepositories() {
+        repository.saveDateTimeEnabled(true)
+        assertTrue(SettingsRepository(preferences, testSecretCipher()).loadDateTimeEnabled())
+
+        repository.saveDateTimeEnabled(false)
+        assertFalse(SettingsRepository(preferences, testSecretCipher()).loadDateTimeEnabled())
+    }
+
+    @Test
     fun webSearchUsesExaAndFiveResultsUntilSaved() {
         assertEquals(WebSearchEngine.Exa, repository.loadWebSearchEngine())
         assertEquals(5, repository.loadWebSearchMaxResults())

@@ -450,6 +450,40 @@ class MainViewModelTest {
     }
 
     @Test
+    fun theRequestAsksForDateTimeOnlyWhenItIsEnabled() {
+        viewModel.onModelSelect(GPT)
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        assertFalse(chatService.requests.single().datetime)
+
+        viewModel.onDateTimeChange(true)
+        viewModel.onInputChange("Again")
+        viewModel.onSend()
+
+        assertTrue(chatService.requests.last().datetime)
+    }
+
+    @Test
+    fun dateTimeIsOffInitiallyAndCanBeTurnedOnAndOff() {
+        assertFalse(viewModel.uiState.value.datetimeEnabled)
+
+        viewModel.onDateTimeChange(true)
+        assertTrue(viewModel.uiState.value.datetimeEnabled)
+
+        viewModel.onDateTimeChange(false)
+        assertFalse(viewModel.uiState.value.datetimeEnabled)
+    }
+
+    @Test
+    fun dateTimeChoiceIsSavedForTheNextLaunch() {
+        viewModel.onDateTimeChange(true)
+
+        val nextLaunch = newViewModel(SettingsRepository(preferences, testSecretCipher()))
+
+        assertTrue(nextLaunch.uiState.value.datetimeEnabled)
+    }
+
+    @Test
     fun webSearchChoiceIsSavedForTheNextLaunch() {
         viewModel.onWebSearchChange(true)
 
@@ -741,9 +775,18 @@ class MainViewModelTest {
             webSearchEngine: WebSearchEngine,
             webSearchMaxResults: Int,
             shell: Boolean,
+            datetime: Boolean,
         ): Flow<String> {
             requests += Request(
-                apiKey, model, messages, supportsTools, webSearch, webSearchEngine, webSearchMaxResults, shell,
+                apiKey,
+                model,
+                messages,
+                supportsTools,
+                webSearch,
+                webSearchEngine,
+                webSearchMaxResults,
+                shell,
+                datetime,
             )
             return reply
         }
@@ -757,6 +800,7 @@ class MainViewModelTest {
             val webSearchEngine: WebSearchEngine,
             val webSearchMaxResults: Int,
             val shell: Boolean,
+            val datetime: Boolean,
         )
     }
 

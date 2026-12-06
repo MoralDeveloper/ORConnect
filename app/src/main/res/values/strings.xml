@@ -45,6 +45,7 @@
     <string name="web_search">Web Search</string>
     <string name="web_search_settings">Web search settings</string>
     <string name="shell">Shell</string>
+    <string name="date_time">Date and time</string>
     <string name="web_search_engine">Search engine</string>
     <string name="web_search_engine_auto">Auto</string>
     <string name="web_search_engine_native">Native</string>

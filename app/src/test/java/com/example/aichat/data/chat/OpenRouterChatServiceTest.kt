@@ -328,6 +328,17 @@ class OpenRouterChatServiceTest {
     }
 
     @Test
+    fun withDateTimeTheOpenRouterDateTimeToolIsOfferedWithoutParameters() {
+        enqueueStream(event(chunk("It is Monday.")), event("[DONE]"))
+
+        val output = streamAll(datetime = true).joinToString("")
+
+        assertEquals("It is Monday.", output)
+        val tools = bodyOf(server.takeRequest())["tools"]!!.jsonArray
+        assertEquals(listOf(Json.parseToJsonElement("""{"type":"openrouter:datetime"}""")), tools.toList())
+    }
+
+    @Test
     fun theShellToolIsOfferedAlongsideTheSearchAndPlotTools() {
         enqueueStream(event(chunk("Hi.")), event("[DONE]"))
 
@@ -336,6 +347,19 @@ class OpenRouterChatServiceTest {
         val tools = bodyOf(server.takeRequest())["tools"]!!.jsonArray.map { it.jsonObject }
         assertEquals(
             listOf("function", "openrouter:web_search", "openrouter:shell"),
+            tools.map { it["type"]?.jsonPrimitive?.contentOrNull },
+        )
+    }
+
+    @Test
+    fun theDateTimeToolIsOfferedAfterTheOtherServerTools() {
+        enqueueStream(event(chunk("Hi.")), event("[DONE]"))
+
+        streamAll(supportsTools = true, webSearch = true, shell = true, datetime = true)
+
+        val tools = bodyOf(server.takeRequest())["tools"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(
+            listOf("function", "openrouter:web_search", "openrouter:shell", "openrouter:datetime"),
             tools.map { it["type"]?.jsonPrimitive?.contentOrNull },
         )
     }
@@ -497,9 +521,10 @@ class OpenRouterChatServiceTest {
         engine: WebSearchEngine = DefaultWebSearchEngine,
         maxResults: Int = DefaultWebSearchMaxResults,
         shell: Boolean = false,
+        datetime: Boolean = false,
     ): List<String> {
         val received = mutableListOf<String>()
-        streamInto(received, supportsTools, webSearch, engine, maxResults, shell)
+        streamInto(received, supportsTools, webSearch, engine, maxResults, shell, datetime)
         return received
     }
 
@@ -510,6 +535,7 @@ class OpenRouterChatServiceTest {
         engine: WebSearchEngine = DefaultWebSearchEngine,
         maxResults: Int = DefaultWebSearchMaxResults,
         shell: Boolean = false,
+        datetime: Boolean = false,
     ) {
         runBlocking {
             service.streamReply(
@@ -521,6 +547,7 @@ class OpenRouterChatServiceTest {
                 webSearchEngine = engine,
                 webSearchMaxResults = maxResults,
                 shell = shell,
+                datetime = datetime,
             ).collect { received += it }
         }
     }

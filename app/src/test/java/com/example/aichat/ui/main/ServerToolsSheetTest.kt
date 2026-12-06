@@ -143,6 +143,29 @@ class ServerToolsSheetTest {
     }
 
     @Test
+    fun theDateTimeRowShowsItsSwitchAndTappingItsLabelTurnsItOn() {
+        val requests = mutableListOf<Boolean>()
+        setSheet(datetimeEnabled = false, onDateTimeChange = { requests += it })
+
+        composeTestRule.onNodeWithText(context.getString(R.string.date_time)).assertIsDisplayed()
+        dateTimeSwitch().assertIsOff()
+        composeTestRule.onNodeWithText(context.getString(R.string.date_time)).performClick()
+
+        assertEquals(listOf(true), requests)
+    }
+
+    @Test
+    fun tappingTheDateTimeSwitchTurnsAnOnSwitchOff() {
+        val requests = mutableListOf<Boolean>()
+        setSheet(datetimeEnabled = true, onDateTimeChange = { requests += it })
+
+        dateTimeSwitch().assertIsOn()
+        dateTimeSwitch().performClick()
+
+        assertEquals(listOf(false), requests)
+    }
+
+    @Test
     fun theCloseButtonDismissesTheSheet() {
         var dismissals = 0
         setSheet(onDismissRequest = { dismissals++ })
@@ -159,12 +182,17 @@ class ServerToolsSheetTest {
     private fun shellSwitch() =
         composeTestRule.onNode(isToggleable() and hasContentDescription(context.getString(R.string.shell)))
 
+    private fun dateTimeSwitch() =
+        composeTestRule.onNode(isToggleable() and hasContentDescription(context.getString(R.string.date_time)))
+
     private fun setSheet(
         webSearchEnabled: Boolean = false,
         onWebSearchChange: (Boolean) -> Unit = {},
         onWebSearchSettingsClick: () -> Unit = {},
         shellEnabled: Boolean = false,
         onShellChange: (Boolean) -> Unit = {},
+        datetimeEnabled: Boolean = false,
+        onDateTimeChange: (Boolean) -> Unit = {},
         onDismissRequest: () -> Unit = {},
     ) {
         composeTestRule.setContent {
@@ -175,6 +203,8 @@ class ServerToolsSheetTest {
                     onWebSearchSettingsClick = onWebSearchSettingsClick,
                     shellEnabled = shellEnabled,
                     onShellChange = onShellChange,
+                    datetimeEnabled = datetimeEnabled,
+                    onDateTimeChange = onDateTimeChange,
                     onDismissRequest = onDismissRequest,
                 )
             }

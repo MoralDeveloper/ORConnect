@@ -68,6 +68,8 @@ data class MainUiState(
     val webSearchSettingsOpen: Boolean = false,
     /** Whether the shell server tool is on. It is saved, so it stays on or off after the app restarts. */
     val shellEnabled: Boolean = false,
+    /** Whether the date and time server tool is on. It is saved, so it stays on or off after the app restarts. */
+    val datetimeEnabled: Boolean = false,
     /**
      * Ids of the models whose provider endpoints run web search natively. The dialog checks the selected model when
      * it opens, and the Native engine is offered only for such a model.
@@ -114,6 +116,7 @@ class MainViewModel(
             webSearchEngine = settingsRepository.loadWebSearchEngine(),
             webSearchMaxResults = settingsRepository.loadWebSearchMaxResults(),
             shellEnabled = settingsRepository.loadShellEnabled(),
+            datetimeEnabled = settingsRepository.loadDateTimeEnabled(),
         ),
     )
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
@@ -208,6 +211,7 @@ class MainViewModel(
                 webSearchEngine = settings.webSearchEngine,
                 webSearchMaxResults = settings.webSearchMaxResults,
                 shell = settings.shellEnabled,
+                datetime = settings.datetimeEnabled,
             ).collect { fragment ->
                 reply.append(fragment)
                 _uiState.update { state ->
@@ -265,6 +269,11 @@ class MainViewModel(
     fun onShellChange(enabled: Boolean) {
         settingsRepository.saveShellEnabled(enabled)
         _uiState.update { it.copy(shellEnabled = enabled) }
+    }
+
+    fun onDateTimeChange(enabled: Boolean) {
+        settingsRepository.saveDateTimeEnabled(enabled)
+        _uiState.update { it.copy(datetimeEnabled = enabled) }
     }
 
     fun onWebSearchSettingsOpenChange(open: Boolean) {

@@ -157,6 +157,8 @@ fun MainScreen(
             onWebSearchSettingsClick = { viewModel.onWebSearchSettingsOpenChange(true) },
             shellEnabled = uiState.shellEnabled,
             onShellChange = viewModel::onShellChange,
+            datetimeEnabled = uiState.datetimeEnabled,
+            onDateTimeChange = viewModel::onDateTimeChange,
             onDismissRequest = { viewModel.onChatSettingsOpenChange(false) },
         )
     }

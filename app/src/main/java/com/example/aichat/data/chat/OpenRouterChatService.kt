@@ -68,7 +68,8 @@ interface ChatService {
      * Streams the reply to [messages] from [model] as text fragments. Fragments already emitted are kept when the
      * stream later fails. When [supportsTools] is true, the model may call the app's tools, and each graph it draws is
      * emitted as a fenced `chart` block in the text. When [webSearch] is true, OpenRouter's web search is offered to
-     * the model. When [shell] is true, OpenRouter's shell server tool is offered to the model. Throws
+     * the model. When [shell] is true, OpenRouter's shell server tool is offered to the model. When [datetime] is true,
+     * OpenRouter's date and time server tool is offered to the model. Throws
      * [ChatStreamException] when the request is rejected or OpenRouter reports an error, and
      * [ChatInterruptedException] when the connection ends before the stream is complete.
      */
@@ -81,6 +82,7 @@ interface ChatService {
         webSearchEngine: WebSearchEngine = DefaultWebSearchEngine,
         webSearchMaxResults: Int = DefaultWebSearchMaxResults,
         shell: Boolean = false,
+        datetime: Boolean = false,
     ): Flow<String>
 }
 
@@ -111,17 +113,25 @@ class OpenRouterChatService(
         webSearchEngine: WebSearchEngine,
         webSearchMaxResults: Int,
         shell: Boolean,
+        datetime: Boolean,
     ): Flow<String> = flow {
         // The system prompt is sent as the instructions of each request only. It is not part of the conversation shown to the user.
         val instructions = if (supportsTools) SystemPrompt + "\n" + ToolSystemPrompt else SystemPrompt
         val conversation = messages.toMutableList()
         val searchTool = if (webSearch) webSearchTool(webSearchEngine, webSearchMaxResults) else null
         val shellTool = if (shell) shellTool() else null
+        val datetimeTool = if (datetime) datetimeTool() else null
         var toolRounds = 0
         while (true) {
             // Tools are offered until the round limit. After it, the model has to answer in text.
             val offerTools = supportsTools && toolRounds < MaxToolRounds
-            val round = streamRound(apiKey, model, instructions, conversation, requestTools(offerTools, searchTool, shellTool))
+            val round = streamRound(
+                apiKey,
+                model,
+                instructions,
+                conversation,
+                requestTools(offerTools, searchTool, shellTool, datetimeTool),
+            )
             if (!offerTools || round.toolCalls.isEmpty()) return@flow
 
             toolRounds++
@@ -209,17 +219,19 @@ class OpenRouterChatService(
         errorMessageInJson(response.body.string()) ?: "HTTP ${response.code}"
 
     /**
-     * The `tools` of one round: the plot tool while it is offered, and the web search and shell tools when they are
-     * enabled.
+     * The `tools` of one round: the plot tool while it is offered, and the web search, shell, and date and time tools
+     * when they are enabled.
      */
     private fun requestTools(
         offerPlot: Boolean,
         webSearchTool: JsonObject?,
         shellTool: JsonObject?,
+        datetimeTool: JsonObject?,
     ): List<JsonElement>? = buildList {
         if (offerPlot) add(Json.encodeToJsonElement(ToolDefinition.serializer(), PlotFunctionsTool))
         if (webSearchTool != null) add(webSearchTool)
         if (shellTool != null) add(shellTool)
+        if (datetimeTool != null) add(datetimeTool)
     }.ifEmpty { null }
 
     @Serializable
@@ -325,6 +337,14 @@ private fun shellTool(): JsonObject = buildJsonObject {
     putJsonObject("parameters") {
         put("engine", "openrouter")
     }
+}
+
+/**
+ * OpenRouter's date and time server tool. It takes no parameters, and OpenRouter runs it itself, so the app runs no
+ * call for it, as for the other server tools.
+ */
+private fun datetimeTool(): JsonObject = buildJsonObject {
+    put("type", "openrouter:datetime")
 }
 
 /**

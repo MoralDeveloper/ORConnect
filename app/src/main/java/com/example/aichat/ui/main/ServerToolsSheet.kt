@@ -56,6 +56,8 @@ fun ServerToolsSheet(
     onWebSearchSettingsClick: () -> Unit,
     shellEnabled: Boolean,
     onShellChange: (Boolean) -> Unit,
+    datetimeEnabled: Boolean,
+    onDateTimeChange: (Boolean) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
     ModalSideSheet(
@@ -68,6 +70,8 @@ fun ServerToolsSheet(
             onWebSearchSettingsClick = onWebSearchSettingsClick,
             shellEnabled = shellEnabled,
             onShellChange = onShellChange,
+            datetimeEnabled = datetimeEnabled,
+            onDateTimeChange = onDateTimeChange,
         )
     }
 }
@@ -75,8 +79,8 @@ fun ServerToolsSheet(
 /**
  * The rows of the server tools sheet. It holds no state, so previews and screenshot tests can show each state.
  * Tapping the Web Search row opens its settings. The switch changes the value, and the arrow also opens the settings.
- * Tapping the Shell row turns its switch on or off. The Shell row has no arrow, so its switch sits further right, at
- * the end where the Web Search arrow is.
+ * Tapping the Shell or Date and time row turns its switch on or off. Those rows have no arrow, so their switches sit
+ * further right, at the end where the Web Search arrow is.
  */
 @Composable
 internal fun ServerToolsContent(
@@ -85,6 +89,8 @@ internal fun ServerToolsContent(
     onWebSearchSettingsClick: () -> Unit,
     shellEnabled: Boolean,
     onShellChange: (Boolean) -> Unit,
+    datetimeEnabled: Boolean,
+    onDateTimeChange: (Boolean) -> Unit,
 ) {
     SwitchRow(
         headline = R.string.web_search,
@@ -101,7 +107,15 @@ internal fun ServerToolsContent(
         onCheckedChange = onShellChange,
         onRowClick = { onShellChange(!shellEnabled) },
     )
+    SwitchRow(
+        headline = R.string.date_time,
+        icon = R.drawable.ic_clock,
+        checked = datetimeEnabled,
+        onCheckedChange = onDateTimeChange,
+        onRowClick = { onDateTimeChange(!datetimeEnabled) },
+    )
 }
+
 
 /**
  * A row with an icon and a label on the left, and a switch on the right. Tapping the row outside the switch runs
@@ -172,6 +186,8 @@ private fun ServerToolsSheetPreview() {
                     onWebSearchSettingsClick = {},
                     shellEnabled = false,
                     onShellChange = {},
+                    datetimeEnabled = false,
+                    onDateTimeChange = {},
                 )
             }
         }

@@ -126,6 +126,13 @@ class SettingsRepository(
         preferences.edit { putBoolean(KeyShellEnabled, enabled) }
     }
 
+    /** Returns whether the date and time server tool is on. It is off until the user turns it on. */
+    fun loadDateTimeEnabled(): Boolean = preferences.getBoolean(KeyDateTimeEnabled, false)
+
+    fun saveDateTimeEnabled(enabled: Boolean) {
+        preferences.edit { putBoolean(KeyDateTimeEnabled, enabled) }
+    }
+
     /** Returns the list stored under [key], or an empty list when nothing is stored or it cannot be read. */
     private fun <T> loadList(key: String, itemSerializer: KSerializer<T>): List<T> {
         val stored = preferences.getString(key, null) ?: return emptyList()
@@ -154,5 +161,6 @@ class SettingsRepository(
         private const val KeyWebSearchEngine = "web_search_engine"
         private const val KeyWebSearchMaxResults = "web_search_max_results"
         private const val KeyShellEnabled = "shell_enabled"
+        private const val KeyDateTimeEnabled = "datetime_enabled"
     }
 }
