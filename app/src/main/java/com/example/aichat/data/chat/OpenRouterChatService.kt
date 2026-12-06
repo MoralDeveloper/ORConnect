@@ -6,6 +6,7 @@ import com.example.aichat.data.settings.DefaultWebSearchMaxResults
 import com.example.aichat.data.settings.MinWebSearchResults
 import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.ui.reply.ChartSpec
+import com.example.aichat.ui.reply.DateTimeStatusInfo
 import com.example.aichat.ui.reply.ShellCall
 import com.example.aichat.ui.reply.ShellCommandInfo
 import com.example.aichat.ui.reply.WebSearchStatus
@@ -208,6 +209,10 @@ class OpenRouterChatService(
                         emitSourcesOnce()
                         emit(ShellCall(event.commands).toBlock())
                     }
+                    StreamEvent.DateTime -> {
+                        emitSourcesOnce()
+                        emit(DateTimeStatusBlock)
+                    }
                     StreamEvent.Done -> return@use
                     is StreamEvent.Failed -> throw ChatStreamException(event.message)
                 }
@@ -367,6 +372,9 @@ private fun WebSearchStatus.toBlock(): String = "\n\n```web-search\n${toJson()}\
  * and is not sent back to the model, as the commands are already part of OpenRouter's response.
  */
 private fun ShellCall.toBlock(): String = "\n\n```$ShellCommandInfo\n${toJson()}\n```\n\n"
+
+/** The date and time lookup as a fenced `datetime-status` block with no content. It is shown as a status line. */
+private const val DateTimeStatusBlock = "\n\n```$DateTimeStatusInfo\n```\n\n"
 
 private val Whitespace = Regex("\\s+")
 

@@ -136,6 +136,21 @@ class ServerSentEventsTest {
     }
 
     @Test
+    fun aStartedDateTimeItemGivesADateTimeEvent() {
+        val payload = """{"type":"response.output_item.added","output_index":0,""" +
+            """"item":{"id":"st_tmp_1","type":"openrouter:datetime","status":"in_progress"},"sequence_number":2}"""
+
+        assertEquals(StreamEvent.DateTime, parseStreamEvent(payload))
+    }
+
+    @Test
+    fun aStartedItemThatIsNotADateTimeLookupGivesNoEvent() {
+        val message = """{"type":"response.output_item.added","item":{"type":"message","role":"assistant"}}"""
+
+        assertEquals(StreamEvent.Empty, parseStreamEvent(message))
+    }
+
+    @Test
     fun aCompletedResponseIsTheEndOfTheStream() {
         assertEquals(StreamEvent.Done, parseStreamEvent("""{"type":"response.completed","response":{"status":"completed"}}"""))
         assertEquals(StreamEvent.Done, parseStreamEvent("""{"type":"response.incomplete","response":{"status":"incomplete"}}"""))

@@ -156,4 +156,17 @@ class AssistantReplySplitTest {
         val fence = "```shell-command\n{\"commands\":[]}\n```"
         assertEquals(listOf(ReplyBlock(fence, hasMath = false)), splitReply(fence))
     }
+
+    @Test
+    fun aDateTimeStatusBlockIsItsOwnBlockAndIsNotJoinedToTheText() {
+        val fence = "```datetime-status\n```"
+        assertEquals(
+            listOf(
+                ReplyBlock("Checking:", hasMath = false),
+                ReplyBlock(fence, hasMath = false, dateTime = true),
+                ReplyBlock("Done.", hasMath = false),
+            ),
+            groupReply(splitReply("Checking:\n$fence\nDone.")),
+        )
+    }
 }

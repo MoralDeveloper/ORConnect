@@ -26,6 +26,9 @@ internal sealed interface StreamEvent {
     /** Shell commands OpenRouter ran for the model, in the order they were run. */
     data class Shell(val commands: List<String>) : StreamEvent
 
+    /** OpenRouter started its date and time tool for the model. It shows a status line, not the time itself. */
+    data object DateTime : StreamEvent
+
     /** The stream is complete. */
     data object Done : StreamEvent
 
@@ -61,6 +64,7 @@ internal fun parseStreamEvent(payload: String): StreamEvent {
         "response.output_text.delta" -> stringOf(event["delta"])?.let { StreamEvent.Text(it) } ?: StreamEvent.Empty
         "response.output_text.annotation.added" ->
             citedUrlOf(event["annotation"])?.let { StreamEvent.Sources(listOf(it)) } ?: StreamEvent.Empty
+        "response.output_item.added" -> dateTimeStartedOf(event["item"]) ?: StreamEvent.Empty
         "response.output_item.done" -> functionCallOf(event["item"]) ?: shellCallOf(event["item"]) ?: StreamEvent.Empty
         // The end of the response. OpenRouter also ends the stream with [DONE], which is handled above.
         "response.completed", "response.incomplete", "response.done" -> StreamEvent.Done
@@ -108,6 +112,12 @@ private fun shellCallOf(element: JsonElement?): StreamEvent.Shell? {
 }
 
 private fun stringOf(element: JsonElement?): String? = (element as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+/** Reads a started `openrouter:datetime` item, which OpenRouter sends when it starts the date and time tool. */
+private fun dateTimeStartedOf(element: JsonElement?): StreamEvent.DateTime? {
+    val item = element as? JsonObject ?: return null
+    return StreamEvent.DateTime.takeIf { stringOf(item["type"]) == "openrouter:datetime" }
+}
 
 /** The message from an OpenRouter error body, such as `{"error": {"message": "..."}}`, or null if there is none. */
 internal fun errorMessageInJson(body: String): String? {

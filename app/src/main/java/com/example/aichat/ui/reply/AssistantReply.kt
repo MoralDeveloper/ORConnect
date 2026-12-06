@@ -74,6 +74,8 @@ fun AssistantReply(
                     ReplyWebSearch(search)
                 } else if (shell != null) {
                     ReplyShell(shell)
+                } else if (block.dateTime) {
+                    ReplyDateTime()
                 } else if (block.hasMath) {
                     MathText(text = block.text, style = style, color = color, immediate = inspection)
                 } else {
@@ -93,8 +95,9 @@ fun AssistantReply(
 
 /**
  * A run of lines of a reply. [hasMath] is true when the run contains formulas that [MathText] must draw. [chart] is set
- * when the run is a `chart` block whose JSON is valid, [search] when it is a `web-search` block whose JSON is valid, and
- * [shell] when it is a `shell-command` block whose JSON is valid. An invalid block stays an ordinary code block.
+ * when the run is a `chart` block whose JSON is valid, [search] when it is a `web-search` block whose JSON is valid,
+ * [shell] when it is a `shell-command` block whose JSON is valid, and [dateTime] when it is a `datetime-status` block.
+ * An invalid block stays an ordinary code block.
  */
 internal data class ReplyBlock(
     val text: String,
@@ -102,12 +105,14 @@ internal data class ReplyBlock(
     val chart: ChartSpec? = null,
     val search: WebSearchStatus? = null,
     val shell: ShellCall? = null,
+    val dateTime: Boolean = false,
 )
 
 /**
  * Joins adjacent blocks without math into one block, so the text between two formulas is one Markdown document.
  * Each Markdown document is laid out on its own, so drawing a run of text as several of them shows only the first.
- * A chart, a web search status or a shell command is never joined, because it is drawn on its own.
+ * A chart, a web search status, a shell command or a date and time status is never joined, because it is drawn on its
+ * own.
  */
 internal fun groupReply(blocks: List<ReplyBlock>): List<ReplyBlock> {
     val groups = mutableListOf<ReplyBlock>()
@@ -122,7 +127,7 @@ internal fun groupReply(blocks: List<ReplyBlock>): List<ReplyBlock> {
     return groups
 }
 
-private fun ReplyBlock.isText(): Boolean = chart == null && search == null && shell == null
+private fun ReplyBlock.isText(): Boolean = chart == null && search == null && shell == null && !dateTime
 
 /** An opening or closing code fence: three or more backticks or tildes, indented by at most three spaces. */
 private val FenceLine = Regex("""^ {0,3}(`{3,}|~{3,})(.*)$""")
@@ -148,7 +153,8 @@ internal fun splitReply(text: String): List<ReplyBlock> {
             val chart = if (info == ChartInfo) parseChartSpec(json) else null
             val search = if (info == WebSearchInfo) parseWebSearchStatus(json) else null
             val shell = if (info == ShellCommandInfo) parseShellCall(json) else null
-            blocks += ReplyBlock(body, hasMath, chart, search, shell)
+            val dateTime = info == DateTimeStatusInfo
+            blocks += ReplyBlock(body, hasMath, chart, search, shell, dateTime)
         }
         lines.clear()
     }

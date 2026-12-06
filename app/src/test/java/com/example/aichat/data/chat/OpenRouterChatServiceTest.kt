@@ -488,6 +488,21 @@ class OpenRouterChatServiceTest {
         assertEquals("\n\n```shell-command\n{\"commands\":[\"ls -la\",\"cat /etc/os-release\"]}\n```\n\nListed.", output)
     }
 
+    @Test
+    fun aDateTimeLookupIsShownAsAStatusBlockBeforeTheReplyText() {
+        enqueueStream(
+            event(
+                """{"type":"response.output_item.added","item":{"type":"openrouter:datetime","status":"in_progress"}}""",
+            ),
+            event(chunk("It is noon.")),
+            event("[DONE]"),
+        )
+
+        val output = streamAll(datetime = true, dateTimeZone = "America/New_York").joinToString("")
+
+        assertEquals("\n\n```datetime-status\n```\n\nIt is noon.", output)
+    }
+
     /** The annotation events that cite the given URLs, as OpenRouter's web search sends them before the reply text. */
     private fun citationChunk(vararg urls: String): String = urls.joinToString("") { url ->
         event("""{"type":"response.output_text.annotation.added","annotation":{"type":"url_citation","url":"$url"}}""")
