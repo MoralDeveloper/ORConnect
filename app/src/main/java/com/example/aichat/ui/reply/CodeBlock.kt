@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -50,6 +51,8 @@ internal val ReplyIndentedCode: MarkdownComponent = {
 
 @Composable
 private fun CodeWithHeader(code: String, language: String?, style: TextStyle) {
+    // Previews and screenshots highlight on the calling thread, so the capture never sees the plain text.
+    val inspection = LocalInspectionMode.current
     MarkdownCodeBackground(
         color = LocalMarkdownColors.current.codeBackground,
         shape = RoundedCornerShape(LocalMarkdownDimens.current.codeBackgroundCornerSize),
@@ -63,7 +66,7 @@ private fun CodeWithHeader(code: String, language: String?, style: TextStyle) {
             CompositionLocalProvider(
                 LocalMarkdownColors provides markdownColor(text = LocalMarkdownColors.current.text, codeBackground = Color.Transparent),
             ) {
-                MarkdownHighlightedCode(code = code, language = language, style = style)
+                MarkdownHighlightedCode(code = code, language = language, style = style, immediate = inspection)
             }
         }
     }
