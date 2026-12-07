@@ -61,6 +61,17 @@ internal fun ReplyImage(image: GeneratedImage, modifier: Modifier = Modifier, im
     }
 }
 
+/**
+ * Decodes [image] into the cache, so its first frame is an immediate cache hit. Call it off the
+ * main thread. An image that cannot be decoded is not cached, and [ReplyImage] draws nothing for
+ * it, as before.
+ */
+internal fun prewarmGeneratedImage(image: GeneratedImage) {
+    if (ImageBitmapCache[image.url] != null) return
+    val decoded = decodeGeneratedImage(image) ?: return
+    ImageBitmapCache.put(image.url, decoded)
+}
+
 /** Decodes the base64 payload of [image], or returns null when the payload is not an image the platform can read. */
 private fun decodeGeneratedImage(image: GeneratedImage): ImageBitmap? {
     val payload = image.base64Payload() ?: return null

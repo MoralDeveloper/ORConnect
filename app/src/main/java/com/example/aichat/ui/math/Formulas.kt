@@ -65,6 +65,18 @@ internal suspend fun layOutFormulaOffMainThread(context: Context, key: FormulaKe
 }
 
 /**
+ * Lays out the formulas in [keys] that are not cached yet and stores them, so the first composition
+ * of their reply finds them and draws them at once. Formulas are laid out one at a time. Call it
+ * off the main thread.
+ */
+internal suspend fun prewarmFormulas(context: Context, keys: List<FormulaKey>) {
+    for (key in keys) {
+        if (FormulaCache[key] != null) continue
+        FormulaCache.put(key, layOutFormulaOffMainThread(context, key))
+    }
+}
+
+/**
  * Lays out [keys] in the background and returns the results so far, so formulas appear as they are laid out.
  * Formulas are laid out one at a time, and each one is stored as soon as it finishes. A formula that is still
  * in flight is not started again when more keys arrive, and results are kept when [keys] change, so a streaming

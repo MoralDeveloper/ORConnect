@@ -1,5 +1,6 @@
 package com.example.aichat.ui.reply
 
+import android.content.Context
 import android.util.LruCache
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,7 +20,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
 import com.example.aichat.ui.math.MathSegment
 import com.example.aichat.ui.math.MathText
+import com.example.aichat.ui.math.formulaKeysOf
 import com.example.aichat.ui.math.parseMathSegments
+import com.example.aichat.ui.math.prewarmFormulas
 import com.mikepenz.markdown.compose.LocalMarkdownAlertIcons
 import com.mikepenz.markdown.compose.components.MarkdownComponents
 import com.mikepenz.markdown.compose.components.markdownComponents
@@ -115,12 +118,41 @@ fun AssistantReply(
     }
 }
 
+/**
+ * The parsed state of the Markdown in [text], from the cache or parsed now. It is safe to call off
+ * the main thread.
+ */
+internal fun cachedMarkdownState(text: String): State =
+    MarkdownStateCache[text] ?: parseMarkdown(text, flavour = ReplyMarkdownFlavour)
+        .also { MarkdownStateCache.put(text, it) }
+
+/**
+ * Fills the caches for the blocks of [text] on a background thread, so the reply is a cache hit
+ * when it enters composition instead of being parsed on the main thread. It splits and groups the
+ * reply and derives the formula keys the same way [AssistantReply] and [MathText] do, so the
+ * entries it writes are the ones composition reads. [argb] is the color the reply's text is drawn
+ * in. Blocks that are not cached, such as charts, are skipped.
+ */
+internal suspend fun prewarmReply(text: String, context: Context, argb: Int) {
+    withContext(Dispatchers.Default) {
+        for (block in groupReply(splitReply(text))) {
+            val image = block.image
+            when {
+                block.chart != null || block.search != null || block.shell != null ||
+                    block.dateTime -> Unit
+                image != null -> prewarmGeneratedImage(image)
+                block.hasMath ->
+                    prewarmFormulas(context, formulaKeysOf(parseMathSegments(block.text), argb))
+                else -> cachedMarkdownState(block.text)
+            }
+        }
+    }
+}
+
 @Composable
 private fun rememberReplyMarkdownState(text: String, immediate: Boolean): State {
     val holder = remember {
-        val initial = MarkdownStateCache[text]
-            ?: parseMarkdown(text, flavour = ReplyMarkdownFlavour).also { MarkdownStateCache.put(text, it) }
-        ReplyMarkdownHolder(state = initial, parsedText = text)
+        ReplyMarkdownHolder(state = cachedMarkdownState(text), parsedText = text)
     }
     if (holder.parsedText != text) {
         val cached = MarkdownStateCache[text]

@@ -50,6 +50,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,10 +58,12 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
@@ -84,7 +87,10 @@ import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.ui.components.AdaptiveContent
 import com.example.aichat.ui.reply.AssistantReply
+import com.example.aichat.ui.reply.prewarmReply
 import com.example.aichat.ui.theme.AIChatTheme
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 // Touch target for the header buttons. Matches the 48dp minimum touch target.
 private val HeaderButtonSize = 48.dp
@@ -252,6 +258,7 @@ fun MainContent(
                         Conversation(
                             messages = content.messages,
                             replyError = content.replyError,
+                            replying = content.replying,
                             topInset = headerHeight + MessageSpacing,
                             bottomInset = inputBarHeight + MessageSpacing,
                             modifier = Modifier.fillMaxSize(),
@@ -315,6 +322,7 @@ fun MainContent(
 private fun Conversation(
     messages: List<ChatMessage>,
     replyError: ReplyError?,
+    replying: Boolean,
     topInset: Dp,
     bottomInset: Dp,
     modifier: Modifier = Modifier,
@@ -355,6 +363,27 @@ private fun Conversation(
         // The bottom padding is measured after the first frame, so the end moves when it changes. Re-scrolling on
         // that change keeps the newest message clear of the input bar.
         if (lastIndex >= 0) listState.scrollToEnd(lastIndex, shouldFollow = { followNewest })
+    }
+    // The reply being streamed is the last message and its text changes with every fragment, so it
+    // is left out. Keying the pre-warm on the other messages keeps it from restarting, and
+    // re-splitting replies, on every fragment.
+    val settled = if (replying) messages.dropLast(1) else messages
+    val context = LocalContext.current.applicationContext
+    val replyColor = replyTextColor()
+    LaunchedEffect(settled, replyColor) {
+        // Parses and decodes the replies just outside the screen in the background, so they are
+        // ready when they scroll in. collectLatest cancels the work for an earlier position once
+        // the list has moved.
+        snapshotFlow { listState.visibleRange() }
+            .distinctUntilChanged()
+            .collectLatest { visible ->
+                for (index in prewarmIndices(visible, settled.size)) {
+                    val message = settled[index]
+                    if (message.role != ChatRole.USER) {
+                        prewarmReply(message.content, context, replyColor.toArgb())
+                    }
+                }
+            }
     }
     LazyColumn(
         modifier = modifier.fillMaxWidth().nestedScroll(followConnection),
@@ -402,6 +431,27 @@ private fun LazyListState.isNearBottom(thresholdPx: Int): Boolean {
     return gapToBottom <= thresholdPx
 }
 
+/** The indices of the items on screen, or [IntRange.EMPTY] when none is. */
+private fun LazyListState.visibleRange(): IntRange {
+    val visible = layoutInfo.visibleItemsInfo
+    return if (visible.isEmpty()) IntRange.EMPTY else visible.first().index..visible.last().index
+}
+
+/**
+ * The indices of the messages up to [PrewarmDistance] away from the on-screen [visible] range,
+ * nearest first, that are below [settledCount]. Messages on screen are composed anyway, so they are
+ * not listed.
+ */
+internal fun prewarmIndices(visible: IntRange, settledCount: Int): List<Int> {
+    if (visible.isEmpty()) return emptyList()
+    return (1..PrewarmDistance)
+        .flatMap { step -> listOf(visible.first - step, visible.last + step) }
+        .filter { it in 0 until settledCount }
+}
+
+// How many messages on each side of the screen are prepared in the background.
+private const val PrewarmDistance = 3
+
 // Larger than any screen, so one step reaches the end; the list stops at its end.
 private const val ScrollToEndStep = 10_000f
 
@@ -429,9 +479,21 @@ private fun MessageBubble(message: ChatMessage) {
             }
         }
     } else {
-        AssistantReply(text = message.content, style = style, color = textColor, modifier = Modifier.fillMaxWidth())
+        AssistantReply(
+            text = message.content,
+            style = style,
+            color = replyTextColor(),
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
+
+/**
+ * The color of the text in an assistant reply. The formula cache is keyed by this color, so the
+ * background pre-warm of the replies reads it as well.
+ */
+@Composable
+private fun replyTextColor(): Color = MaterialTheme.colorScheme.onSurface
 
 /** The words for a send problem. Failure details come from OpenRouter, so they are shown as they arrive. */
 @Composable
