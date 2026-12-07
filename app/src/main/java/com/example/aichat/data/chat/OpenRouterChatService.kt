@@ -110,6 +110,10 @@ class ChatInterruptedException : IOException("The stream ended before it was com
 class OpenRouterChatService(
     private val client: OkHttpClient,
     private val endpoint: String = DefaultEndpoint,
+    /** Receives the JSON body of each request before it is sent. It is not called by default. */
+    private val onRequest: (String) -> Unit = {},
+    /** Receives the raw JSON payload of each streamed `data:` event as it arrives. It is not called by default. */
+    private val onStreamPayload: (String) -> Unit = {},
 ) : ChatService {
 
     override fun streamReply(
@@ -169,6 +173,7 @@ class OpenRouterChatService(
             ResponsesRequest.serializer(),
             ResponsesRequest(model, instructions, inputOf(conversation), stream = true, tools = tools),
         )
+        onRequest(body)
         val request = Request.Builder()
             .url(endpoint)
             .header("Authorization", "Bearer $apiKey")
@@ -206,6 +211,7 @@ class OpenRouterChatService(
                     throw ChatInterruptedException()
                 }
                 val payload = dataPayloadOf(line) ?: continue
+                onStreamPayload(payload)
                 when (val event = parseStreamEvent(payload)) {
                     is StreamEvent.Text -> emitReplyText(event.text)
                     StreamEvent.Empty -> Unit

@@ -1,7 +1,9 @@
 package com.example.aichat
 
 import android.content.Context.MODE_PRIVATE
+import android.content.pm.ApplicationInfo
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -16,6 +18,16 @@ import java.io.File
 import kotlin.time.Duration.Companion.seconds
 
 private const val ChatHistoryFileName = "chats.json"
+private const val RequestLogTag = "OpenRouterRequest"
+private const val StreamLogTag = "OpenRouterStream"
+
+// Logcat drops lines longer than about 4000 bytes, so a long JSON is logged in pieces of this many characters.
+private const val LogChunk = 3000
+
+/** Logs a JSON string to logcat in pieces. Callers log only in debuggable builds, since the text holds the chat. */
+private fun logJson(tag: String, json: String) {
+    json.chunked(LogChunk).forEachIndexed { index, chunk -> Log.d(tag, "[$index] $chunk") }
+}
 
 class MainActivity : ComponentActivity() {
     private val settingsRepository by lazy {
@@ -25,8 +37,14 @@ class MainActivity : ComponentActivity() {
     private val chatHistoryRepository by lazy { ChatHistoryRepository(File(filesDir, ChatHistoryFileName)) }
     // A reply can pause for a long time between chunks, so the read timeout is longer than the default.
     private val chatService by lazy {
-        OpenRouterChatService(OkHttpClient.Builder().readTimeout(60.seconds).build())
+        OpenRouterChatService(
+            client = OkHttpClient.Builder().readTimeout(60.seconds).build(),
+            onRequest = { body -> if (isDebuggable()) logJson(RequestLogTag, body) },
+            onStreamPayload = { payload -> if (isDebuggable()) logJson(StreamLogTag, payload) },
+        )
     }
+
+    private fun isDebuggable(): Boolean = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
