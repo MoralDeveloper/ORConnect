@@ -491,7 +491,90 @@ class OpenRouterChatServiceTest {
 
         val output = streamAll(shell = true).joinToString("")
 
-        assertEquals("\n\n```shell-command\n{\"commands\":[\"ls -la\",\"cat /etc/os-release\"]}\n```\n\nListed.", output)
+        assertEquals("\n\n```shell-command\n{\"commands\":[\"ls -la\",\"cat /etc/os-release\"],\"item\":$item}\n```\n\nListed.", output)
+    }
+
+    @Test
+    fun aShellRunIsReplayedAsItsItemOnTheNextRequest() {
+        enqueueStream(event(chunk("Again.")), event("[DONE]"))
+
+        streamMessages(
+            listOf(
+                ChatMessage(ChatRole.USER, "List"),
+                ChatMessage(ChatRole.ASSISTANT, shellBlock(ShellItem) + "Listed."),
+                ChatMessage(ChatRole.USER, "Again"),
+            ),
+        )
+
+        val input = bodyOf(server.takeRequest())["input"]!!.jsonArray
+        assertEquals(
+            listOf(
+                Json.parseToJsonElement("""{"type":"message","role":"user","content":[{"type":"input_text","text":"List"}]}"""),
+                Json.parseToJsonElement(ShellItem),
+                Json.parseToJsonElement(
+                    """{"type":"message","role":"assistant","id":"msg_1_1","status":"completed",""" +
+                        """"content":[{"type":"output_text","text":"\n\nListed.","annotations":[]}]}""",
+                ),
+                Json.parseToJsonElement("""{"type":"message","role":"user","content":[{"type":"input_text","text":"Again"}]}"""),
+            ),
+            input.toList(),
+        )
+    }
+
+    @Test
+    fun aLaterShellRunUsesTheContainerOfTheLatestRun() {
+        enqueueStream(event(chunk("Again.")), event("[DONE]"))
+
+        streamMessages(
+            listOf(
+                ChatMessage(ChatRole.USER, "List"),
+                ChatMessage(ChatRole.ASSISTANT, shellBlock(ShellItem) + "Listed."),
+                ChatMessage(ChatRole.USER, "Again"),
+            ),
+        )
+
+        val tool = bodyOf(server.takeRequest())["tools"]!!.jsonArray.single().jsonObject
+        assertEquals(
+            Json.parseToJsonElement(
+                """{"type":"container_reference","container_id":"gen_abc",""" +
+                    """"network_policy":{"type":"allowlist","allowed_domains":["*"]}}""",
+            ),
+            tool["parameters"]!!.jsonObject["environment"],
+        )
+    }
+
+    @Test
+    fun aShellBlockWithoutItsItemIsReplayedAsText() {
+        enqueueStream(event(chunk("Again.")), event("[DONE]"))
+        val block = "\n\n```shell-command\n{\"commands\":[\"ls\"]}\n```\n\nListed."
+
+        streamMessages(
+            listOf(
+                ChatMessage(ChatRole.USER, "List"),
+                ChatMessage(ChatRole.ASSISTANT, block),
+                ChatMessage(ChatRole.USER, "Again"),
+            ),
+        )
+
+        val request = bodyOf(server.takeRequest())
+        val assistant = request["input"]!!.jsonArray[1].jsonObject
+        assertEquals("msg_1", assistant["id"]!!.jsonPrimitive.content)
+        assertEquals(block, textOf(assistant))
+        val environment = request["tools"]!!.jsonArray.single().jsonObject["parameters"]!!.jsonObject["environment"]
+        assertEquals("container_auto", environment!!.jsonObject["type"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun aShellRunIsReplayedWhenTheModelAlsoCallsATool() {
+        val shellEvent = event("""{"type":"response.output_item.done","item":$ShellItem}""")
+        enqueueStream(shellEvent, toolCallChunk("{}"), event("[DONE]"))
+        enqueueStream(event(chunk("Done.")), event("[DONE]"))
+
+        streamAll(supportsTools = true, shell = true)
+
+        bodyOf(server.takeRequest())
+        val input = bodyOf(server.takeRequest())["input"]!!.jsonArray
+        assertTrue(input.contains(Json.parseToJsonElement(ShellItem)))
     }
 
     @Test
@@ -557,6 +640,11 @@ class OpenRouterChatServiceTest {
     /** One complete event: a `data:` line followed by the blank line that ends it. */
     private fun event(payload: String) = "data: $payload\n\n"
 
+    /** A finished `openrouter:shell` item, as OpenRouter returns it: its output and the container it ran in. */
+    private val ShellItem = """{"type":"openrouter:shell","id":"st_1","status":"completed","action":{"commands":["ls"]},""" +
+        """"call_id":"c1","container_id":"gen_abc","arguments":"{\"commands\":[\"ls\"]}",""" +
+        """"output":[{"stdout":"a.txt\n","stderr":"","outcome":{"type":"exit","exit_code":0}}]}"""
+
     private fun chunk(content: String) = """{"type":"response.output_text.delta","delta":"$content"}"""
 
     /** A piece of the arguments of a function call that is still being streamed. */
@@ -576,6 +664,20 @@ class OpenRouterChatServiceTest {
 
     private fun bodyOf(request: mockwebserver3.RecordedRequest) =
         Json.parseToJsonElement(requireNotNull(request.body).utf8()).jsonObject
+
+    /** The shell run block the app writes for [item], as it is stored in the text of a reply. */
+    private fun shellBlock(item: String): String = "\n\n```shell-command\n{\"commands\":[\"ls\"],\"item\":$item}\n```\n\n"
+
+    private fun streamMessages(messages: List<ChatMessage>) {
+        runBlocking {
+            service.streamReply(
+                apiKey = "sk-test",
+                model = "openai/gpt-4o",
+                messages = messages,
+                shell = true,
+            ).collect {}
+        }
+    }
 
     private fun enqueueStream(
         vararg parts: String,

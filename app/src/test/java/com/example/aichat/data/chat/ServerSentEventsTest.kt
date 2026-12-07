@@ -1,5 +1,7 @@
 package com.example.aichat.data.chat
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -113,13 +115,17 @@ class ServerSentEventsTest {
     }
 
     @Test
-    fun aFinishedShellItemGivesItsCommandsInOrder() {
-        val payload = """{"type":"response.output_item.done","output_index":1,"item":{"type":"openrouter:shell",""" +
-            """"status":"completed","action":{"commands":["which git","timeout 60 git clone --depth 1 https://a.example/r"],""" +
-            """"timeout_ms":null,"max_output_length":null},"call_id":"toolu_1","output":[]}}"""
+    fun aFinishedShellItemGivesItsCommandsInOrderAndTheItemItself() {
+        val item = """{"type":"openrouter:shell","status":"completed",""" +
+            """"action":{"commands":["which git","timeout 60 git clone --depth 1 https://a.example/r"],""" +
+            """"timeout_ms":null,"max_output_length":null},"call_id":"toolu_1","output":[]}"""
+        val payload = """{"type":"response.output_item.done","output_index":1,"item":$item}"""
 
         assertEquals(
-            StreamEvent.Shell(listOf("which git", "timeout 60 git clone --depth 1 https://a.example/r")),
+            StreamEvent.Shell(
+                listOf("which git", "timeout 60 git clone --depth 1 https://a.example/r"),
+                Json.parseToJsonElement(item) as JsonObject,
+            ),
             parseStreamEvent(payload),
         )
     }

@@ -23,8 +23,11 @@ internal sealed interface StreamEvent {
     /** A web source the model cites, given by its URL. */
     data class Sources(val urls: List<String>) : StreamEvent
 
-    /** Shell commands OpenRouter ran for the model, in the order they were run. */
-    data class Shell(val commands: List<String>) : StreamEvent
+    /**
+     * Shell commands OpenRouter ran for the model, in the order they were run. [item] is the finished `openrouter:shell`
+     * output item, which holds each command's output and the container it ran in.
+     */
+    data class Shell(val commands: List<String>, val item: JsonObject) : StreamEvent
 
     /** An image the model generated, as a data URL such as `data:image/jpeg;base64,...`. */
     data class Image(val dataUrl: String) : StreamEvent
@@ -112,7 +115,7 @@ private fun shellCallOf(element: JsonElement?): StreamEvent.Shell? {
     if (stringOf(item["type"]) != "openrouter:shell") return null
     val action = item["action"] as? JsonObject ?: return null
     val commands = (action["commands"] as? JsonArray)?.mapNotNull { stringOf(it) }.orEmpty()
-    return commands.takeIf { it.isNotEmpty() }?.let { StreamEvent.Shell(it) }
+    return commands.takeIf { it.isNotEmpty() }?.let { StreamEvent.Shell(it, item) }
 }
 
 /**

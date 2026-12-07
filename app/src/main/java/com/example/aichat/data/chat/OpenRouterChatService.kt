@@ -29,6 +29,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
@@ -127,12 +128,13 @@ class OpenRouterChatService(
         val instructions = if (supportsTools) SystemPrompt + "\n" + ToolSystemPrompt else SystemPrompt
         val conversation = messages.toMutableList()
         val searchTool = if (webSearch) webSearchTool(webSearchEngine, webSearchMaxResults) else null
-        val shellTool = if (shell) shellTool() else null
         val datetimeTool = if (datetime) datetimeTool(dateTimeZone ?: ZoneId.systemDefault().id) else null
         var toolRounds = 0
         while (true) {
             // Tools are offered until the round limit. After it, the model has to answer in text.
             val offerTools = supportsTools && toolRounds < MaxToolRounds
+            // Shell runs reuse the container of the latest run in the conversation, so the files they saved are kept.
+            val shellTool = if (shell) shellTool(containerReferenceOf(conversation)) else null
             val round = streamRound(
                 apiKey,
                 model,
@@ -209,10 +211,7 @@ class OpenRouterChatService(
                     StreamEvent.Empty -> Unit
                     is StreamEvent.ToolCalls -> toolCalls += event.calls
                     is StreamEvent.Sources -> sources += event.urls
-                    is StreamEvent.Shell -> {
-                        emitSourcesOnce()
-                        emit(ShellCall(event.commands).toBlock())
-                    }
+                    is StreamEvent.Shell -> emitReplyText(ShellCall(event.commands, event.item).toBlock())
                     StreamEvent.DateTime -> {
                         emitSourcesOnce()
                         emit(DateTimeStatusBlock)
@@ -270,22 +269,15 @@ private class StreamedRound(val text: String, val toolCalls: List<ToolCall>)
 
 /**
  * The conversation as input items of the Responses API. The request is stateless, so every item is sent each time. A
- * user message is input text, and an assistant message is output text. The calls of an assistant message are function
- * calls, and the result of a call is a function call output.
+ * user message is input text, and an assistant message is output text, with its shell runs and function calls. The
+ * result of a call is a function call output.
  */
 private fun inputOf(conversation: List<ChatMessage>): List<JsonElement> =
     conversation.flatMapIndexed { index, message ->
         when (message.role) {
             ChatRole.SYSTEM -> listOf(inputMessage("system", message.content))
             ChatRole.USER -> listOf(inputMessage("user", message.content))
-            ChatRole.ASSISTANT -> buildList<JsonElement> {
-                // Image data is not replayed, and a reply that only calls tools has no text to replay.
-                val text = withoutGeneratedImages(message.content)
-                if (text.isNotEmpty() || message.toolCalls.isNullOrEmpty()) {
-                    add(assistantMessage(index, text))
-                }
-                message.toolCalls.orEmpty().forEach { call -> add(functionCall(call)) }
-            }
+            ChatRole.ASSISTANT -> assistantInputs(index, message)
             ChatRole.TOOL -> listOf(
                 buildJsonObject {
                     put("type", "function_call_output")
@@ -295,6 +287,53 @@ private fun inputOf(conversation: List<ChatMessage>): List<JsonElement> =
             )
         }
     }
+
+/**
+ * The input items of an assistant message. Each shell run is replayed as the `openrouter:shell` item OpenRouter returned
+ * for it, at its place in the text, so the model sees the commands it ran and their output. The run's block is left out
+ * of the text, as the item stands for it. Image data is not replayed, and a reply that only calls tools has no text.
+ */
+private fun assistantInputs(index: Int, message: ChatMessage): List<JsonElement> {
+    val text = withoutGeneratedImages(message.content)
+    val inputs = mutableListOf<JsonElement>()
+    var textStart = 0
+    for (block in ShellRunBlock.findAll(text)) {
+        val item = shellItemOf(block.groupValues[1]) ?: continue
+        val before = text.substring(textStart, block.range.first)
+        if (before.isNotBlank()) inputs += assistantMessage(assistantMessageId(index, inputs), before)
+        inputs += item
+        textStart = block.range.last + 1
+    }
+    val rest = text.substring(textStart)
+    if (rest.isNotEmpty() || (message.toolCalls.isNullOrEmpty() && inputs.isEmpty())) {
+        inputs += assistantMessage(assistantMessageId(index, inputs), rest)
+    }
+    message.toolCalls.orEmpty().forEach { call -> inputs += functionCall(call) }
+    return inputs
+}
+
+/** The id of an assistant message in the input. Each part of a message has its own id, so the ids are unique. */
+private fun assistantMessageId(index: Int, inputsSoFar: List<JsonElement>): String =
+    if (inputsSoFar.isEmpty()) "msg_$index" else "msg_${index}_${inputsSoFar.size}"
+
+/** The `openrouter:shell` items of the shell run blocks in [text], in the order they ran. */
+private fun shellRunsIn(text: String): List<JsonObject> =
+    ShellRunBlock.findAll(text).mapNotNull { shellItemOf(it.groupValues[1]) }.toList()
+
+/** The item in the JSON of a shell run block, or null when the block has none, as for a block written before items were kept. */
+private fun shellItemOf(json: String): JsonObject? =
+    (runCatching { Json.parseToJsonElement(json) }.getOrNull() as? JsonObject)?.get("item") as? JsonObject
+
+/**
+ * The container of the latest shell run in [conversation], as a `container_reference` id, or null when there is none or
+ * its id is not one the API accepts.
+ */
+private fun containerReferenceOf(conversation: List<ChatMessage>): String? =
+    conversation.asReversed().asSequence()
+        .filter { it.role == ChatRole.ASSISTANT }
+        .flatMap { shellRunsIn(it.content).asReversed() }
+        .mapNotNull { (it["container_id"] as? JsonPrimitive)?.contentOrNull }
+        .firstOrNull { ContainerIdPattern.matches(it) }
 
 private fun inputMessage(role: String, text: String): JsonObject = buildJsonObject {
     put("type", "message")
@@ -307,14 +346,11 @@ private fun inputMessage(role: String, text: String): JsonObject = buildJsonObje
     }
 }
 
-/**
- * An assistant message as the Responses API replays it. It needs an id and a status, which the stateless API does not
- * assign, so the id is the message's position in the conversation.
- */
-private fun assistantMessage(index: Int, text: String): JsonObject = buildJsonObject {
+/** An assistant message as the Responses API replays it. It needs an id and a status, which the stateless API does not assign. */
+private fun assistantMessage(id: String, text: String): JsonObject = buildJsonObject {
     put("type", "message")
     put("role", "assistant")
-    put("id", "msg_$index")
+    put("id", id)
     put("status", "completed")
     putJsonArray("content") {
         addJsonObject {
@@ -347,15 +383,20 @@ private fun webSearchTool(engine: WebSearchEngine, maxResults: Int): JsonObject 
 
 /**
  * OpenRouter's shell server tool. OpenRouter runs the commands itself, so the app runs no call for it, as for web
- * search. Its container's network policy allows commands to reach any domain. The policy belongs in `environment`,
- * where OpenRouter reads it.
+ * search. The commands run in the container [containerId] when there is one, and in a new container otherwise. The
+ * network policy is the same on every request, because a container keeps the policy it started with.
  */
-private fun shellTool(): JsonObject = buildJsonObject {
+private fun shellTool(containerId: String?): JsonObject = buildJsonObject {
     put("type", "openrouter:shell")
     putJsonObject("parameters") {
         put("engine", "openrouter")
         putJsonObject("environment") {
-            put("type", "container_auto")
+            if (containerId == null) {
+                put("type", "container_auto")
+            } else {
+                put("type", "container_reference")
+                put("container_id", containerId)
+            }
             putJsonObject("network_policy") {
                 put("type", "allowlist")
                 putJsonArray("allowed_domains") {
@@ -387,8 +428,8 @@ private fun ChartSpec.toChartBlock(): String = "\n\n```chart\n${toJson()}\n```\n
 private fun WebSearchStatus.toBlock(): String = "\n\n```web-search\n${toJson()}\n```\n\n"
 
 /**
- * The commands the model ran as a fenced `shell-command` block, set apart by blank lines. The block is shown in the reply
- * and is not sent back to the model, as the commands are already part of OpenRouter's response.
+ * The commands the model ran as a fenced `shell-command` block, set apart by blank lines. The block is shown in the reply,
+ * and its item is sent back to the model on later requests (see [assistantInputs]).
  */
 private fun ShellCall.toBlock(): String = "\n\n```$ShellCommandInfo\n${toJson()}\n```\n\n"
 
@@ -402,6 +443,12 @@ private fun GeneratedImage.toBlock(): String = "\n\n```$GeneratedImageInfo\n${to
 private const val DateTimeStatusBlock = "\n\n```$DateTimeStatusInfo\n```\n\n"
 
 private val Whitespace = Regex("\\s+")
+
+/** A shell run block as the app writes it: its info string, then its JSON on one line. Group 1 is the JSON. */
+private val ShellRunBlock = Regex("```$ShellCommandInfo\n(.*)\n```")
+
+/** The characters and length of a container id that the API accepts for `container_reference`. */
+private val ContainerIdPattern = Regex("[A-Za-z0-9_-]{1,40}")
 
 /**
  * The system prompt sent first in every request. It tells the model how to format replies for this app: Markdown,
