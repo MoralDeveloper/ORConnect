@@ -151,7 +151,9 @@ internal fun splitReply(text: String): List<ReplyBlock> {
     var openInfo = ""
     fun endBlock(code: Boolean, info: String = "") {
         if (lines.any { it.isNotBlank() }) {
-            val body = lines.joinToString("\n")
+            val raw = lines.joinToString("\n")
+            // The app does not render HTML, and the Markdown renderer drops HTML it does not know, so tags are shown as text.
+            val body = if (code) raw else escapeHtmlTags(raw)
             val hasMath = !code && parseMathSegments(body).any { it !is MathSegment.Text }
             // The JSON is the lines between the opening and closing fence.
             val json = lines.drop(1).dropLast(1).joinToString("\n")
@@ -192,3 +194,16 @@ internal fun splitReply(text: String): List<ReplyBlock> {
 
 private fun closes(closing: String, opening: String): Boolean =
     closing.first() == opening.first() && closing.length >= opening.length
+
+/**
+ * A code span, which is kept as it is, or an HTML tag such as `<div>`, `</p>` or `<details open>`, which is escaped. A
+ * tag already preceded by a backslash is left alone. Autolinks such as `<https://example.com>` do not match.
+ */
+private val CodeSpanOrHtmlTag = Regex("""(`+)[\s\S]*?\1|(?<!\\)</?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?/?>""")
+
+/**
+ * Escapes the HTML tags in [text] with a backslash, so the Markdown renderer shows them as text. Without the escape it
+ * drops them, and the reply shows nothing where the tag was. Code spans are not changed.
+ */
+internal fun escapeHtmlTags(text: String): String =
+    CodeSpanOrHtmlTag.replace(text) { match -> if (match.value.startsWith("<")) "\\" + match.value else match.value }

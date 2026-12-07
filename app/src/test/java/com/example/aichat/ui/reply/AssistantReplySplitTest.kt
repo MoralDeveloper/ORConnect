@@ -1,6 +1,12 @@
 package com.example.aichat.ui.reply
 
+import org.intellij.markdown.MarkdownElementTypes
+import org.intellij.markdown.MarkdownTokenTypes
+import org.intellij.markdown.ast.ASTNode
+import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
+import org.intellij.markdown.parser.MarkdownParser
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AssistantReplySplitTest {
@@ -188,5 +194,46 @@ class AssistantReplySplitTest {
             ),
             groupReply(splitReply("Checking:\n$fence\nDone.")),
         )
+    }
+
+    @Test
+    fun htmlTagsInTextAreEscapedSoTheyAreShown() {
+        assertEquals(
+            listOf(ReplyBlock("\\<div>Hello\\</div>", hasMath = false)),
+            splitReply("<div>Hello</div>"),
+        )
+    }
+
+    @Test
+    fun aTagInsideCodeIsNotEscaped() {
+        assertEquals(
+            listOf(ReplyBlock("Use `<div>` here.", hasMath = false)),
+            splitReply("Use `<div>` here."),
+        )
+        val fence = "```html\n<div>\n```"
+        assertEquals(listOf(ReplyBlock(fence, hasMath = false)), splitReply(fence))
+    }
+
+    @Test
+    fun anAutolinkAndAnAlreadyEscapedTagAreNotChanged() {
+        assertEquals(
+            listOf(ReplyBlock("See <https://example.com> and \\<b>.", hasMath = false)),
+            splitReply("See <https://example.com> and \\<b>."),
+        )
+    }
+
+    @Test
+    fun anEscapedTagParsesAsTextAndNotAsHtml() {
+        val parser = MarkdownParser(GFMFlavourDescriptor())
+        val raw = parser.buildMarkdownTreeFromString("<div>Hello</div>")
+        val escaped = parser.buildMarkdownTreeFromString(escapeHtmlTags("<div>Hello</div>"))
+        assertTrue(raw.allNodes().any { it.type == MarkdownElementTypes.HTML_BLOCK })
+        assertTrue(escaped.allNodes().none { it.type == MarkdownElementTypes.HTML_BLOCK })
+        assertTrue(escaped.allNodes().none { it.type == MarkdownTokenTypes.HTML_TAG })
+    }
+
+    private fun ASTNode.allNodes(): Sequence<ASTNode> = sequence {
+        yield(this@allNodes)
+        children.forEach { yieldAll(it.allNodes()) }
     }
 }
