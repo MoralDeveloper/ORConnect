@@ -1,5 +1,6 @@
 package com.example.aichat.ui.math
 
+import android.util.LruCache
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import io.ratex.DisplayItem
@@ -128,6 +129,31 @@ class FormulasTest {
         composeTestRule.waitUntil { b in results }
 
         assertEquals(listOf(a, b), layout.started)
+    }
+
+    @Test
+    fun aCachedFormulaAppearsImmediatelyWhenReenteringComposition() {
+        val a = inline("x^2")
+        val cache = LruCache<FormulaKey, FormulaResult>(8)
+        val shown = mutableStateOf(true)
+        var latestResults: Map<FormulaKey, FormulaResult> = emptyMap()
+        layout.finish(a)
+        composeTestRule.setContent {
+            if (shown.value) {
+                latestResults = rememberFormulas(listOf(a), cache = cache) { key -> layout.layOut(key) }
+            }
+        }
+        composeTestRule.waitUntil { a in latestResults }
+
+        composeTestRule.runOnUiThread { shown.value = false }
+        composeTestRule.waitForIdle()
+        latestResults = emptyMap()
+
+        composeTestRule.runOnUiThread { shown.value = true }
+        composeTestRule.waitForIdle()
+
+        assertTrue(a in latestResults)
+        assertEquals(listOf(a), layout.started)
     }
 
     private fun inline(latex: String) = FormulaKey(latex, displayMode = false, color = black)

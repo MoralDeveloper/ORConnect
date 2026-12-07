@@ -1,9 +1,17 @@
 package com.example.aichat.ui.reply
 
+import android.util.LruCache
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -21,8 +29,13 @@ import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.elements.MarkdownCheckBox
 import com.mikepenz.markdown.m3.markdownColor
 import com.mikepenz.markdown.m3.markdownTypography
+import com.mikepenz.markdown.model.State
 import com.mikepenz.markdown.model.markdownExtendedSpans
-import com.mikepenz.markdown.model.rememberMarkdownState
+import com.mikepenz.markdown.model.parseMarkdown
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.withContext
+import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
 
 private val ReplyComponents: MarkdownComponents = markdownComponents(
     checkbox = { MarkdownCheckBox(it.content, it.node, it.typography.text) },
@@ -43,13 +56,18 @@ private val ReplyInlineCodeSpans: @Composable () -> ExtendedSpans = {
     }
 }
 
+private const val MaxCachedMarkdownStates = 256
+private val ReplyMarkdownFlavour = GFMFlavourDescriptor()
+private val MarkdownStateCache = LruCache<String, State>(MaxCachedMarkdownStates)
+
 /**
  * An assistant reply. A block that contains math is drawn by [MathText], which draws its formulas. Every other block
  * is drawn as Markdown, and its code is highlighted. Blocks are separated by blank lines, and a fenced code block
  * is always one block, so the "$" signs in code are never read as math.
  *
- * In a preview or screenshot render ([LocalInspectionMode]), the Markdown is parsed and the formulas are laid out on
- * the calling thread, so the capture shows the finished result. The app lays them out in the background.
+ * Markdown blocks are parsed immediately when entering composition if not already cached so list items always measure at
+ * their real height, and cached across scroll disposal. Updates while streaming parse in the background while keeping
+ * the previous parsed state visible.
  */
 @Composable
 fun AssistantReply(
@@ -82,11 +100,12 @@ fun AssistantReply(
                 } else if (block.hasMath) {
                     MathText(text = block.text, style = style, color = color, immediate = inspection)
                 } else {
-                    val state = rememberMarkdownState(block.text, immediate = inspection, retainState = true)
+                    val state = rememberReplyMarkdownState(block.text, immediate = inspection)
                     Markdown(
-                        state,
+                        state = state,
                         colors = colors,
                         typography = markdownTypography(text = style, paragraph = style),
+                        modifier = Modifier.fillMaxWidth(),
                         extendedSpans = extendedSpans,
                         components = ReplyComponents,
                     )
@@ -94,6 +113,48 @@ fun AssistantReply(
             }
         }
     }
+}
+
+@Composable
+private fun rememberReplyMarkdownState(text: String, immediate: Boolean): State {
+    val holder = remember {
+        val initial = MarkdownStateCache[text]
+            ?: parseMarkdown(text, flavour = ReplyMarkdownFlavour).also { MarkdownStateCache.put(text, it) }
+        ReplyMarkdownHolder(state = initial, parsedText = text)
+    }
+    if (holder.parsedText != text) {
+        val cached = MarkdownStateCache[text]
+        if (cached != null) {
+            holder.state = cached
+            holder.parsedText = text
+        } else if (immediate) {
+            val parsed = parseMarkdown(text, flavour = ReplyMarkdownFlavour)
+            MarkdownStateCache.put(text, parsed)
+            holder.state = parsed
+            holder.parsedText = text
+        }
+    }
+    val currentText by rememberUpdatedState(text)
+    if (!immediate) {
+        LaunchedEffect(holder) {
+            snapshotFlow { currentText }
+                .conflate()
+                .collect { next ->
+                    if (holder.parsedText == next) return@collect
+                    val parsed = MarkdownStateCache[next]
+                        ?: withContext(Dispatchers.Default) {
+                            parseMarkdown(next, flavour = ReplyMarkdownFlavour)
+                        }.also { MarkdownStateCache.put(next, it) }
+                    holder.state = parsed
+                    holder.parsedText = next
+                }
+        }
+    }
+    return holder.state
+}
+
+private class ReplyMarkdownHolder(state: State, var parsedText: String) {
+    var state by mutableStateOf(state)
 }
 
 /**

@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -18,6 +19,10 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import com.example.aichat.R
 import com.example.aichat.data.chat.ChatMessage
@@ -166,8 +171,6 @@ class MainContentTest {
         )
 
         composeTestRule.onNodeWithText("What is Kotlin?").assertIsDisplayed()
-        // The reply is Markdown, which is parsed in the background, so it appears a moment after the first frame.
-        composeTestRule.waitUntilExactlyOneExists(hasText("A programming language."))
         composeTestRule.onNodeWithText("A programming language.").assertIsDisplayed()
         composeTestRule.onAllNodesWithText(subtitle).assertCountEquals(0)
     }
@@ -305,6 +308,123 @@ class MainContentTest {
         finishCrossfade()
         composeTestRule.onNodeWithText("Explain coroutines").assertIsDisplayed()
         composeTestRule.onAllNodesWithText("What is Kotlin?").assertCountEquals(0)
+    }
+
+    @Test
+    fun openingALongConversationLandsAtTheNewestMessage() {
+        val messages = longMarkdownConversation(pairs = 10)
+        setMain(MainUiState(messages = messages, currentChatId = "long-open"))
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Reply 9 tail").assertIsDisplayed()
+    }
+
+    @Test
+    fun scrollingDownFastThenScrollingUpDoesNotJumpToTheTop() {
+        val messages = longMarkdownConversation(pairs = 12)
+        setMain(MainUiState(messages = messages, currentChatId = "long-up"))
+        composeTestRule.waitForIdle()
+
+        val list = composeTestRule.onAllNodes(hasScrollAction())[0]
+        list.performScrollToIndex(0)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Prompt 0").assertIsDisplayed()
+
+        // Scroll down fast to near the end so earlier messages leave the viewport, then fling up once.
+        repeat(8) {
+            list.performTouchInput { swipeUp(startY = bottom * 0.7f, endY = bottom * 0.25f, durationMillis = 80) }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onAllNodesWithText("Prompt 0").assertCountEquals(0)
+
+        list.performTouchInput { swipeDown(startY = bottom * 0.25f, endY = bottom * 0.7f, durationMillis = 120) }
+        composeTestRule.waitForIdle()
+
+        // One moderate upward fling from near the bottom of a 12-pair chat must not jump straight to Prompt 0.
+        composeTestRule.onAllNodesWithText("Prompt 0").assertCountEquals(0)
+    }
+
+    @Test
+    fun scrollingDownFromTheTopMovesPastEarlierUserMessages() {
+        val messages = buildList {
+            add(ChatMessage(ChatRole.USER, "Prompt 0"))
+            add(ChatMessage(ChatRole.ASSISTANT, "Short intro reply."))
+            addAll(longMarkdownConversation(pairs = 12, startIndex = 1))
+        }
+        setMain(MainUiState(messages = messages, currentChatId = "long-down"))
+        composeTestRule.waitForIdle()
+
+        val list = composeTestRule.onAllNodes(hasScrollAction())[0]
+        list.performScrollToIndex(0)
+        composeTestRule.waitForIdle()
+
+        list.performTouchInput { swipeUp(startY = bottom * 0.7f, endY = bottom * 0.2f, durationMillis = 60) }
+        composeTestRule.waitForIdle()
+
+        // Prompt 0 and Prompt 1 must have scrolled off top; the fling must not stall at Prompt 1 before Reply 1 expands.
+        composeTestRule.onAllNodesWithText("Prompt 0").assertCountEquals(0)
+        composeTestRule.onAllNodesWithText("Prompt 1").assertCountEquals(0)
+    }
+
+    @Test
+    fun anUnseenReplyMeasuresOnItsFirstFrame() {
+        composeTestRule.mainClock.autoAdvance = false
+        setMain(
+            MainUiState(
+                messages = listOf(
+                    ChatMessage(ChatRole.USER, "Question"),
+                    ChatMessage(ChatRole.ASSISTANT, "Fresh **first-frame** markdown answer."),
+                ),
+                currentChatId = "first-frame",
+            ),
+        )
+        composeTestRule.mainClock.advanceTimeByFrame()
+
+        composeTestRule.onNodeWithText("Fresh first-frame markdown answer.").assertIsDisplayed()
+        composeTestRule.mainClock.autoAdvance = true
+    }
+
+    @Test
+    fun aStreamingReplyUpdatesAsNewChunksArrive() {
+        val update = setMain(
+            MainUiState(
+                messages = listOf(
+                    ChatMessage(ChatRole.USER, "Stream"),
+                    ChatMessage(ChatRole.ASSISTANT, "Chunk one"),
+                ),
+                replying = true,
+                currentChatId = "streaming",
+            ),
+        )
+        composeTestRule.onNodeWithText("Chunk one").assertIsDisplayed()
+
+        composeTestRule.runOnIdle {
+            update(
+                MainUiState(
+                    messages = listOf(
+                        ChatMessage(ChatRole.USER, "Stream"),
+                        ChatMessage(ChatRole.ASSISTANT, "Chunk one\n\nChunk two"),
+                    ),
+                    replying = true,
+                    currentChatId = "streaming",
+                ),
+            )
+        }
+        composeTestRule.waitUntilExactlyOneExists(hasText("Chunk two"))
+        composeTestRule.onNodeWithText("Chunk one").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Chunk two").assertIsDisplayed()
+    }
+
+    private fun longMarkdownConversation(pairs: Int, startIndex: Int = 0): List<ChatMessage> = buildList {
+        repeat(pairs) { offset ->
+            val index = startIndex + offset
+            add(ChatMessage(ChatRole.USER, "Prompt $index"))
+            val body = (1..8).joinToString("\n\n") { paragraph ->
+                "Reply $index paragraph $paragraph with **Markdown** details about topic $index " +
+                    "and enough words to wrap across multiple lines on screen."
+            }
+            add(ChatMessage(ChatRole.ASSISTANT, "$body\n\nReply $index tail"))
+        }
     }
 
     /**

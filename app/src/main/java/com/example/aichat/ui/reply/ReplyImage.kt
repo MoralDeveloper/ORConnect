@@ -1,6 +1,7 @@
 package com.example.aichat.ui.reply
 
 import android.graphics.BitmapFactory
+import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -20,18 +21,31 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Base64
 
+private const val MaxCachedImageKilobytes = 16 * 1024
+
+private val ImageBitmapCache = object : LruCache<String, ImageBitmap>(MaxCachedImageKilobytes) {
+    override fun sizeOf(key: String, value: ImageBitmap): Int =
+        ((value.width.toLong() * value.height * 4) / 1024).toInt().coerceAtLeast(1)
+}
+
 /**
  * An image the model generated, drawn at the width of the reply and at its own proportions. The image is decoded in the
  * background, so the reply does not stall. With [immediate], it is decoded on the calling thread, for previews and
- * screenshots, which capture the finished image. Nothing is drawn when the image cannot be decoded.
+ * screenshots, which capture the finished image. Decoded bitmaps are cached so scrolling keeps their height. Nothing
+ * is drawn when the image cannot be decoded.
  */
 @Composable
 internal fun ReplyImage(image: GeneratedImage, modifier: Modifier = Modifier, immediate: Boolean = false) {
-    val bitmap: ImageBitmap? = if (immediate) {
-        remember(image.url) { decodeGeneratedImage(image) }
-    } else {
-        produceState<ImageBitmap?>(initialValue = null, image.url) {
-            value = withContext(Dispatchers.Default) { decodeGeneratedImage(image) }
+    val cached = ImageBitmapCache[image.url]
+    val bitmap: ImageBitmap? = when {
+        cached != null -> cached
+        immediate -> remember(image.url) {
+            decodeGeneratedImage(image)?.also { ImageBitmapCache.put(image.url, it) }
+        }
+        else -> produceState<ImageBitmap?>(initialValue = null, image.url) {
+            val decoded = withContext(Dispatchers.Default) { decodeGeneratedImage(image) }
+            if (decoded != null) ImageBitmapCache.put(image.url, decoded)
+            value = decoded
         }.value
     }
     bitmap?.let {
