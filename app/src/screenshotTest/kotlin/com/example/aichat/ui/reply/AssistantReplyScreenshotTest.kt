@@ -60,6 +60,28 @@ fun AssistantReplyCheckboxesAndInlineCode() {
     AIChatTheme { ReplyPreview(CheckboxesAndInlineCode) }
 }
 
+// A tag on its own line, which the Markdown renderer used to drop, so the reply showed nothing.
+private const val LoneHtmlTag = "<div>"
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 360, heightDp = 120)
+@Composable
+fun AssistantReplyLoneHtmlTag() {
+    AIChatTheme { ReplyPreview(LoneHtmlTag) }
+}
+
+private const val HtmlTagsInReply = "Wrap it in <div>...</div> and mark <b>bold</b> text.\n\n" +
+    "<div>\nA block of HTML.\n</div>\n\n" +
+    "<details>\n<summary>More</summary>\nHidden text.\n</details>\n\n" +
+    "Code keeps its tags: `<div>` and\n\n```html\n<div>Kept</div>\n```"
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 360, heightDp = 640)
+@Composable
+fun AssistantReplyHtmlTags() {
+    AIChatTheme { ReplyPreview(HtmlTagsInReply) }
+}
+
 // The model is filled before the first frame, so the screenshot does not depend on Vico's asynchronous transaction.
 private val ColumnChart = ChartSpec(
     type = ChartType.COLUMN,

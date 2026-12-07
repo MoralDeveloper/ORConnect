@@ -196,14 +196,24 @@ private fun closes(closing: String, opening: String): Boolean =
     closing.first() == opening.first() && closing.length >= opening.length
 
 /**
- * A code span, which is kept as it is, or an HTML tag such as `<div>`, `</p>` or `<details open>`, which is escaped. A
- * tag already preceded by a backslash is left alone. Autolinks such as `<https://example.com>` do not match.
+ * A code span, which is kept, or an HTML tag such as `<div>`, `</p>` or `<details open>`, which is escaped. A tag
+ * already preceded by a backslash is left alone. Autolinks such as `<https://example.com>` do not match.
  */
 private val CodeSpanOrHtmlTag = Regex("""(`+)[\s\S]*?\1|(?<!\\)</?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?/?>""")
 
+/** A `<` that starts a tag name. Inside a code span it is followed by a zero-width space so the tag is not lexed. */
+private val TagStartInCode = Regex("<(?=/?[A-Za-z])")
+
 /**
  * Escapes the HTML tags in [text] with a backslash, so the Markdown renderer shows them as text. Without the escape it
- * drops them, and the reply shows nothing where the tag was. Code spans are not changed.
+ * drops them, and the reply shows nothing where the tag was. The renderer also drops HTML inside a code span, so the
+ * `<` of a tag in a code span is followed by a zero-width space, which keeps the glyphs and leaves the code visible.
  */
 internal fun escapeHtmlTags(text: String): String =
-    CodeSpanOrHtmlTag.replace(text) { match -> if (match.value.startsWith("<")) "\\" + match.value else match.value }
+    CodeSpanOrHtmlTag.replace(text) { match ->
+        when {
+            match.value.startsWith("`") -> match.value.replace(TagStartInCode, "<\u200B")
+            match.value.startsWith("<") -> "\\" + match.value
+            else -> match.value
+        }
+    }

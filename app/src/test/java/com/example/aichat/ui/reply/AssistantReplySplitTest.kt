@@ -205,13 +205,20 @@ class AssistantReplySplitTest {
     }
 
     @Test
-    fun aTagInsideCodeIsNotEscaped() {
+    fun aTagInsideCodeIsNotEscapedButItsLessThanIsFollowedByAZeroWidthSpace() {
         assertEquals(
-            listOf(ReplyBlock("Use `<div>` here.", hasMath = false)),
+            listOf(ReplyBlock("Use `<\u200Bdiv>` here.", hasMath = false)),
             splitReply("Use `<div>` here."),
         )
         val fence = "```html\n<div>\n```"
         assertEquals(listOf(ReplyBlock(fence, hasMath = false)), splitReply(fence))
+    }
+
+    @Test
+    fun aTagInsideCodeParsesAsTextNotAsHtml() {
+        val parser = MarkdownParser(GFMFlavourDescriptor())
+        val escaped = parser.buildMarkdownTreeFromString(escapeHtmlTags("Use `<div>` here."))
+        assertTrue(escaped.allNodes().none { it.type == MarkdownTokenTypes.HTML_TAG })
     }
 
     @Test
