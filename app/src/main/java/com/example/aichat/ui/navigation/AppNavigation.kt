@@ -9,7 +9,9 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import android.net.Uri
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
@@ -21,6 +23,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.example.aichat.data.chat.ChatHistoryRepository
 import com.example.aichat.data.chat.ChatService
+import com.example.aichat.data.chat.readImageDataUrl
 import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.ui.main.MainScreen
@@ -35,6 +38,7 @@ fun AppNavigation(
     chatHistoryRepository: ChatHistoryRepository,
 ) {
     val context = LocalContext.current
+    val encodeImage: (Uri) -> String? = remember(context) { { uri -> context.contentResolver.readImageDataUrl(uri) } }
     val backStack = rememberNavBackStack(MainRoute)
     val slideTransition = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
 
@@ -68,6 +72,7 @@ fun AppNavigation(
                         settingsRepository = settingsRepository,
                         chatService = chatService,
                         chatHistoryRepository = chatHistoryRepository,
+                        encodeImage = encodeImage,
                         onOpenSettings = { backStack.add(SettingsRoute) },
                     )
                 }

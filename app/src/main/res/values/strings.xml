@@ -76,6 +76,8 @@
     <string name="reply_error_no_key">Add your OpenRouter key in Settings</string>
     <string name="reply_error_interrupted">Reply interrupted</string>
     <string name="reply_error_failed">Couldn\'t get a reply: %1$s</string>
+    <string name="reply_error_images_not_supported">This model can\'t read images. Pick another model or remove the images.</string>
+    <string name="reply_error_unsupported_image">Only JPEG, PNG, WebP, and GIF images can be sent. Remove the other files.</string>
     <string-array name="intro_subtitles">
         <item>Any new ideas to explore?</item>
         <item>What should we build today?</item>

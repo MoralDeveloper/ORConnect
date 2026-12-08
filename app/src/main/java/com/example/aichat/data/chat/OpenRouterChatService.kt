@@ -60,6 +60,8 @@ data class ChatMessage(
     val content: String,
     @SerialName("tool_calls") val toolCalls: List<ToolCall>? = null,
     @SerialName("tool_call_id") val toolCallId: String? = null,
+    /** Pictures sent with a user message, as base64 data URLs. They are kept so later requests show them to the model again. */
+    val images: List<String> = emptyList(),
 )
 
 /** A call the model made to a tool, such as plot_functions, with its arguments as JSON text. */
@@ -282,7 +284,7 @@ private fun inputOf(conversation: List<ChatMessage>): List<JsonElement> =
     conversation.flatMapIndexed { index, message ->
         when (message.role) {
             ChatRole.SYSTEM -> listOf(inputMessage("system", message.content))
-            ChatRole.USER -> listOf(inputMessage("user", message.content))
+            ChatRole.USER -> listOf(userMessage(message))
             ChatRole.ASSISTANT -> assistantInputs(index, message)
             ChatRole.TOOL -> listOf(
                 buildJsonObject {
@@ -340,6 +342,28 @@ private fun containerReferenceOf(conversation: List<ChatMessage>): String? =
         .flatMap { shellRunsIn(it.content).asReversed() }
         .mapNotNull { (it["container_id"] as? JsonPrimitive)?.contentOrNull }
         .firstOrNull { ContainerIdPattern.matches(it) }
+
+/**
+ * A user message as input content: its text first, then each picture as an input image with automatic detail, as the
+ * docs advise for images.
+ */
+private fun userMessage(message: ChatMessage): JsonObject = buildJsonObject {
+    put("type", "message")
+    put("role", "user")
+    putJsonArray("content") {
+        addJsonObject {
+            put("type", "input_text")
+            put("text", message.content)
+        }
+        message.images.forEach { dataUrl ->
+            addJsonObject {
+                put("type", "input_image")
+                put("image_url", dataUrl)
+                put("detail", "auto")
+            }
+        }
+    }
+}
 
 private fun inputMessage(role: String, text: String): JsonObject = buildJsonObject {
     put("type", "message")

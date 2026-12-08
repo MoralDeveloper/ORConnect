@@ -134,9 +134,10 @@ fun MainScreen(
     settingsRepository: SettingsRepository,
     chatService: ChatService,
     chatHistoryRepository: ChatHistoryRepository,
+    encodeImage: (Uri) -> String?,
     onOpenSettings: () -> Unit,
     viewModel: MainViewModel = viewModel {
-        MainViewModel(settingsRepository, chatService, chatHistoryRepository, modelsRepository)
+        MainViewModel(settingsRepository, chatService, chatHistoryRepository, modelsRepository, encodeImage)
     },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -502,6 +503,8 @@ private fun ReplyError.message(): String = when (this) {
     ReplyError.MissingApiKey -> stringResource(R.string.reply_error_no_key)
     ReplyError.Interrupted -> stringResource(R.string.reply_error_interrupted)
     is ReplyError.Failed -> stringResource(R.string.reply_error_failed, detail)
+    ReplyError.ImagesNotSupported -> stringResource(R.string.reply_error_images_not_supported)
+    ReplyError.UnreadableImage -> stringResource(R.string.reply_error_unsupported_image)
 }
 
 /** True when the intro shows instead of the conversation: no message and no send problem to report. */

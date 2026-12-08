@@ -199,6 +199,20 @@ class MainContentTest {
     }
 
     @Test
+    fun imagesSentToAModelThatCannotReadThemAreReported() {
+        setMain(MainUiState(replyError = ReplyError.ImagesNotSupported))
+
+        composeTestRule.onNodeWithText(context.getString(R.string.reply_error_images_not_supported)).assertIsDisplayed()
+    }
+
+    @Test
+    fun anUnreadableImageIsReported() {
+        setMain(MainUiState(replyError = ReplyError.UnreadableImage))
+
+        composeTestRule.onNodeWithText(context.getString(R.string.reply_error_unsupported_image)).assertIsDisplayed()
+    }
+
+    @Test
     fun anInterruptedReplyIsReported() {
         setMain(
             MainUiState(

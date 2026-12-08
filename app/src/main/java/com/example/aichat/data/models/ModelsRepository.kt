@@ -25,6 +25,9 @@ data class OpenRouterModel(
 
     /** True when the model accepts audio as input. */
     val supportsAudioInput: Boolean get() = AudioModality in architecture.inputModalities
+
+    /** True when the model accepts images as input, so pictures can be sent with a message. */
+    val supportsImageInput: Boolean get() = ImageModality in architecture.inputModalities
 }
 
 /** The input types a model reads, such as `text`, `image`, `audio`, or `file`. */
@@ -35,6 +38,7 @@ data class ModelArchitecture(
 
 private const val TOOLS_PARAMETER = "tools"
 private const val AudioModality = "audio"
+private const val ImageModality = "image"
 
 /** The `native_tools` key that marks an endpoint which runs web search itself. */
 private const val NativeWebSearchTool = "openrouter:web_search"

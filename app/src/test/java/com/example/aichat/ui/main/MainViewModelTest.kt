@@ -9,6 +9,7 @@ import com.example.aichat.data.chat.ChatRole
 import com.example.aichat.data.chat.ChatService
 import com.example.aichat.data.chat.ChatStreamException
 import com.example.aichat.data.models.ModelsRepository
+import com.example.aichat.data.models.ModelArchitecture
 import com.example.aichat.data.models.ModelsTransport
 import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.data.settings.MaxWebSearchResults
@@ -56,11 +57,13 @@ class MainViewModelTest {
         settingsRepository: SettingsRepository = settings,
         random: Random = Random.Default,
         modelsTransport: ModelsTransport = CatalogTransport(EmptyCatalog),
+        encodeImage: (Uri) -> String? = { uri -> "data:image/png;base64,${uri.lastPathSegment}" },
     ) = MainViewModel(
         settingsRepository,
         chatService,
         ChatHistoryRepository(chatFile),
         ModelsRepository(settingsRepository, modelsTransport),
+        encodeImage,
         random,
         Dispatchers.Unconfined,
     )
@@ -360,6 +363,56 @@ class MainViewModelTest {
         val state = viewModel.uiState.value
         assertEquals(ReplyError.MissingApiKey, state.replyError)
         assertEquals("Hi", state.inputText)
+        assertTrue(chatService.requests.isEmpty())
+    }
+
+    @Test
+    fun pickedImagesAreSentAsDataUrlsAfterTheTextInTheUserMessage() {
+        viewModel.onModelSelect(VISION)
+        val first = Uri.parse("content://media/picker/0/item/1")
+        val second = Uri.parse("content://media/picker/0/item/2")
+        viewModel.onMediaSelected(listOf(first, second))
+
+        viewModel.onInputChange("What is this?")
+        viewModel.onSend()
+
+        val sent = chatService.requests.single().messages.single()
+        assertEquals("What is this?", sent.content)
+        assertEquals(listOf("data:image/png;base64,1", "data:image/png;base64,2"), sent.images)
+        assertTrue(viewModel.uiState.value.pickedMedia.isEmpty())
+    }
+
+    @Test
+    fun pickedImagesAreNotSentToAModelThatCannotReadThem() {
+        viewModel.onModelSelect(GPT)
+        viewModel.onMediaSelected(listOf(Uri.parse("content://media/picker/0/item/1")))
+
+        viewModel.onInputChange("What is this?")
+        viewModel.onSend()
+
+        val state = viewModel.uiState.value
+        assertEquals(ReplyError.ImagesNotSupported, state.replyError)
+        assertEquals("What is this?", state.inputText)
+        assertEquals(1, state.pickedMedia.size)
+        assertTrue(chatService.requests.isEmpty())
+    }
+
+    @Test
+    fun anUnreadableImageKeepsTheTextAndThePickedItemsAndSendsNothing() {
+        val unreadable = Uri.parse("content://media/picker/0/item/9")
+        viewModel = newViewModel(encodeImage = { null })
+        viewModel.onModelSelect(VISION)
+        viewModel.onMediaSelected(listOf(unreadable))
+
+        viewModel.onInputChange("What is this?")
+        viewModel.onSend()
+
+        val state = viewModel.uiState.value
+        assertEquals(ReplyError.UnreadableImage, state.replyError)
+        assertEquals("What is this?", state.inputText)
+        assertEquals(listOf(unreadable), state.pickedMedia)
+        assertTrue(state.messages.isEmpty())
+        assertFalse(state.replying)
         assertTrue(chatService.requests.isEmpty())
     }
 
@@ -917,6 +970,11 @@ class MainViewModelTest {
 
     private companion object {
         val GPT = OpenRouterModel("openai/gpt-4o", "OpenAI: GPT-4o")
+        val VISION = OpenRouterModel(
+            "google/gemini-3-flash-preview",
+            "Google: Gemini 3 Flash",
+            architecture = ModelArchitecture(listOf("text", "image")),
+        )
         val CLAUDE = OpenRouterModel("anthropic/claude-sonnet-4.5", "Anthropic: Claude Sonnet 4.5")
         val USER_HI = ChatMessage(ChatRole.USER, "Hi")
         const val EmptyCatalog = """{"data": []}"""

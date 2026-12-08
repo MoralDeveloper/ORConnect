@@ -185,6 +185,98 @@ fun MainScreenReplyFailedPortrait() {
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
+fun MainScreenImagesNotSupportedPortrait() {
+    AIChatTheme {
+        MainContent(
+            uiState = MainUiState(
+                inputText = "What is this?",
+                replyError = ReplyError.ImagesNotSupported,
+                selectedModel = AddModelsSamples.models.first(),
+            ),
+            onInputChange = {},
+            onSend = {},
+            onAddModelsOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelRemove = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
+            onOpenSettings = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun MainScreenImagesNotSupportedLandscape() {
+    AIChatTheme {
+        MainContent(
+            uiState = MainUiState(
+                inputText = "What is this?",
+                replyError = ReplyError.ImagesNotSupported,
+                selectedModel = AddModelsSamples.models.first(),
+            ),
+            onInputChange = {},
+            onSend = {},
+            onAddModelsOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelRemove = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
+            onOpenSettings = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun MainScreenUnreadableImagePortrait() {
+    AIChatTheme {
+        MainContent(
+            uiState = MainUiState(
+                inputText = "What is this?",
+                replyError = ReplyError.UnreadableImage,
+                selectedModel = AddModelsSamples.models.first(),
+            ),
+            onInputChange = {},
+            onSend = {},
+            onAddModelsOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelRemove = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
+            onOpenSettings = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun MainScreenUnreadableImageLandscape() {
+    AIChatTheme {
+        MainContent(
+            uiState = MainUiState(
+                inputText = "What is this?",
+                replyError = ReplyError.UnreadableImage,
+                selectedModel = AddModelsSamples.models.first(),
+            ),
+            onInputChange = {},
+            onSend = {},
+            onAddModelsOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelRemove = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
+            onOpenSettings = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
 fun MainScreenLongConversationPortrait() {
     AIChatTheme {
         MainContent(

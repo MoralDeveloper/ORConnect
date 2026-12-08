@@ -43,6 +43,12 @@ sealed interface ReplyError {
 
     /** OpenRouter rejected the request or reported an error. [detail] is its message. */
     data class Failed(val detail: String) : ReplyError
+
+    /** The selected model cannot read images. The text and the picked items are kept. */
+    data object ImagesNotSupported : ReplyError
+
+    /** A picked item is not a JPEG, PNG, WebP, or GIF, or cannot be read. The text and the picked items are kept. */
+    data object UnreadableImage : ReplyError
 }
 
 data class MainUiState(
@@ -110,6 +116,8 @@ class MainViewModel(
     private val chatService: ChatService,
     private val chatHistoryRepository: ChatHistoryRepository,
     private val modelsRepository: ModelsRepository,
+    // Reads a picked item and returns it as a data URL, or null when it cannot be sent.
+    private val encodeImage: (Uri) -> String?,
     random: Random = Random.Default,
     // Loads and saves run here. One thread runs them in the order they were started, so a save never overtakes
     // an earlier one.
@@ -190,23 +198,43 @@ class MainViewModel(
             _uiState.update { it.copy(replyError = problem) }
             return
         }
+        val media = state.pickedMedia
+        if (media.isNotEmpty() && !model.supportsImageInput) {
+            _uiState.update { it.copy(replyError = ReplyError.ImagesNotSupported) }
+            return
+        }
 
         val chatId = state.currentChatId ?: UUID.randomUUID().toString()
-        val history = state.messages + ChatMessage(ChatRole.USER, text)
-        _uiState.update {
-            it.copy(
-                inputText = "",
-                messages = history + ChatMessage(ChatRole.ASSISTANT, ""),
-                currentChatId = chatId,
-                replying = true,
-                replyError = null,
-            )
-        }
+        // Replying is set first, so a second send cannot start while the picked files are read.
+        _uiState.update { it.copy(replying = true, replyError = null) }
         viewModelScope.launch {
+            val images = encodeImages(media)
+            if (images == null) {
+                // Nothing was sent, so the text and the picked items stay in the input for another try.
+                _uiState.update { it.copy(replying = false, replyError = ReplyError.UnreadableImage) }
+                return@launch
+            }
+            val history = state.messages + ChatMessage(ChatRole.USER, text, images = images)
+            _uiState.update {
+                it.copy(
+                    inputText = "",
+                    pickedMedia = emptyList(),
+                    messages = history + ChatMessage(ChatRole.ASSISTANT, ""),
+                    currentChatId = chatId,
+                )
+            }
             saveChat(chatId, history)
             streamReply(apiKey, model.id, model.supportsTools, state, history)
             saveChat(chatId, _uiState.value.messages)
         }
+    }
+
+    /**
+     * Encodes each picked item as a data URL, in the order picked. Returns null when one of them cannot be sent. Runs on
+     * the storage thread, as the files are read in full.
+     */
+    private suspend fun encodeImages(media: List<Uri>): List<String>? = withContext(storageDispatcher) {
+        media.map { encodeImage(it) ?: return@withContext null }
     }
 
     /** Streams the reply into the last message. A failure keeps the text received before it. */

@@ -130,6 +130,45 @@ class OpenRouterChatServiceTest {
     }
 
     @Test
+    fun aUserMessageWithImagesSendsTheTextThenEachImageAsAnInputImage() {
+        enqueueStream(event("[DONE]"))
+        val first = "data:image/png;base64,AAAA"
+        val second = "data:image/jpeg;base64,BBBB"
+
+        runBlocking {
+            service.streamReply(
+                apiKey = "sk-test",
+                model = "google/gemini-3-flash-preview",
+                messages = listOf(ChatMessage(ChatRole.USER, "What is this?", images = listOf(first, second))),
+            ).collect {}
+        }
+
+        val input = bodyOf(server.takeRequest())["input"]!!.jsonArray.single().jsonObject
+        assertEquals("user", input["role"]?.jsonPrimitive?.contentOrNull)
+        val parts = input["content"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(listOf("input_text", "input_image", "input_image"), parts.map { it["type"]?.jsonPrimitive?.contentOrNull })
+        assertEquals("What is this?", parts[0]["text"]?.jsonPrimitive?.contentOrNull)
+        assertEquals(listOf(first, second), parts.drop(1).map { it["image_url"]?.jsonPrimitive?.contentOrNull })
+        assertEquals(listOf("auto", "auto"), parts.drop(1).map { it["detail"]?.jsonPrimitive?.contentOrNull })
+    }
+
+    @Test
+    fun aUserMessageWithoutImagesKeepsItsTextOnlyContent() {
+        enqueueStream(event("[DONE]"))
+
+        runBlocking {
+            service.streamReply(
+                apiKey = "sk-test",
+                model = "openai/gpt-4o",
+                messages = listOf(ChatMessage(ChatRole.USER, "Hi")),
+            ).collect {}
+        }
+
+        val input = bodyOf(server.takeRequest())["input"]!!.jsonArray.single().jsonObject
+        assertEquals(listOf("input_text"), input["content"]!!.jsonArray.map { it.jsonObject["type"]?.jsonPrimitive?.contentOrNull })
+    }
+
+    @Test
     fun sendsTheSystemPromptAsTheInstructions() {
         enqueueStream(event("[DONE]"))
 
