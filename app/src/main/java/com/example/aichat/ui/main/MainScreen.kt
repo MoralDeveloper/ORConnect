@@ -120,7 +120,7 @@ private val InputBarSideInset = 25.dp
 
 // Space between messages, and the widest a message bubble may grow before it wraps.
 private val MessageSpacing = 12.dp
-internal val MaxBubbleWidth = 480.dp
+private val MaxBubbleWidth = 480.dp
 
 // Space between the pictures of a user message and the text bubble below them.
 private val MessageImagesGap = 8.dp

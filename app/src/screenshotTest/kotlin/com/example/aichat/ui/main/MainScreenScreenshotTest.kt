@@ -369,3 +369,33 @@ fun MainScreenSentImageLandscape() {
         )
     }
 }
+
+// 60x120 (1:2) sample, so it reaches the 300x600 dp limit exactly.
+private const val SampleTallImageUrl =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADwAAAB4CAIAAAAhVwZfAAABb0lEQVR4nOXZwY3bQBQE0VJhg/FpwvHBkWwIG8tG4rMicgSWOSOKVNHvSuD/RmMkApzbj1+/qZEgCZIgCZIgCZIgCZIgCZIgCZIgCZIgCZIgCZIgCZIgCZIgCZIgCZIgCZIgCZKgj33H3T9//u3R+Prea8ttl0+9D7K+Iv3tydBTcfeKvh56Oe7z0T0xMatzPDHx8jTPTbw209MTL0z2HRLPzvdNEk9tSb7GfZ+at++6aNP3A2veuPGiTfdC3w8/G1v2XrHp9yRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBnh1gxR+LzVY7APFn/gAAAABJRU5ErkJggg=="
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun MainScreenSentTallImagePortrait() {
+    prewarmSentImage(SampleTallImageUrl)
+    AIChatTheme {
+        MainContent(
+            uiState = MainUiState(
+                messages = listOf(
+                    ChatMessage(ChatRole.USER, "Read this page.", images = listOf(SampleTallImageUrl)),
+                    ChatMessage(ChatRole.ASSISTANT, "It is a tall image of a blue background."),
+                ),
+                selectedModel = AddModelsSamples.models.first(),
+            ),
+            onInputChange = {},
+            onSend = {},
+            onAddModelsOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelRemove = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
+            onOpenSettings = {},
+        )
+    }
+}

@@ -7,23 +7,30 @@ import org.junit.Test
 class SentImagesTest {
 
     @Test
-    fun aWidePictureFillsTheBubbleWidthAndKeepsItsProportions() {
-        val size = fittedSize(pixelWidth = 4000, pixelHeight = 1000, maxWidth = 480.dp, maxHeight = 240.dp)
+    fun aWidePictureFillsTheWidthLimitAndKeepsItsProportions() {
+        val size = fittedSize(pixelWidth = 4000, pixelHeight = 1000, maxWidth = 300.dp, maxHeight = 600.dp)
 
-        assertEquals(480.dp to 120.dp, size)
+        assertEquals(300.dp to 75.dp, size)
     }
 
     @Test
-    fun aTallPictureFillsTheMaximumHeightAndIsNarrowed() {
-        val size = fittedSize(pixelWidth = 100, pixelHeight = 400, maxWidth = 480.dp, maxHeight = 240.dp)
+    fun aTallPictureFillsTheHeightLimitAndIsNarrowed() {
+        val size = fittedSize(pixelWidth = 100, pixelHeight = 400, maxWidth = 300.dp, maxHeight = 600.dp)
 
-        assertEquals(60.dp to 240.dp, size)
+        assertEquals(150.dp to 600.dp, size)
     }
 
     @Test
-    fun aPictureSmallerThanTheLimitsIsScaledUpToTheMaximumHeight() {
-        val size = fittedSize(pixelWidth = 96, pixelHeight = 96, maxWidth = 480.dp, maxHeight = 240.dp)
+    fun aPictureWithTheLimitsProportionsFillsBothLimits() {
+        val size = fittedSize(pixelWidth = 1, pixelHeight = 2, maxWidth = 300.dp, maxHeight = 600.dp)
 
-        assertEquals(240.dp to 240.dp, size)
+        assertEquals(300.dp to 600.dp, size)
+    }
+
+    @Test
+    fun aPictureSmallerThanTheLimitsIsScaledUpToTheWidthLimit() {
+        val size = fittedSize(pixelWidth = 96, pixelHeight = 96, maxWidth = 300.dp, maxHeight = 600.dp)
+
+        assertEquals(300.dp to 300.dp, size)
     }
 }

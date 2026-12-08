@@ -30,8 +30,9 @@ import kotlin.math.max
 // Space between the pictures of one message, and between the pictures and the text bubble below them.
 private val SentImagesGap = 8.dp
 
-// The tallest a picture may be in a message. A wider picture is narrowed to the bubble width instead.
-private val SentImageMaxHeight = 240.dp
+// The largest box a picture may take in a message. A picture keeps its proportions and is scaled down to fit the box.
+private val SentImageMaxWidth = 300.dp
+private val SentImageMaxHeight = 600.dp
 
 // Pictures are decoded no larger than this on their longer side. It is more than the bubble shows at screen density.
 private const val SentImageDecodeSize = 1024
@@ -61,7 +62,7 @@ internal fun SentImages(dataUrls: List<String>, modifier: Modifier = Modifier) {
 }
 
 /**
- * One picture, fitted within the bubble width and [SentImageMaxHeight]. It is an empty tile while it is decoded, and it
+ * One picture, fitted within [SentImageMaxWidth] by [SentImageMaxHeight]. It is an empty tile while it is decoded, and it
  * stays an empty tile when the data cannot be decoded.
  */
 @Composable
@@ -76,12 +77,12 @@ private fun SentImage(dataUrl: String) {
     if (image == null) {
         Box(
             modifier = Modifier
-                .size(SentImageMaxHeight)
+                .size(SentImageMaxWidth)
                 .clip(shape)
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
         )
     } else {
-        val (width, height) = fittedSize(image.width, image.height, MaxBubbleWidth, SentImageMaxHeight)
+        val (width, height) = fittedSize(image.width, image.height, SentImageMaxWidth, SentImageMaxHeight)
         Image(
             bitmap = image,
             contentDescription = stringResource(R.string.sent_image_description),
