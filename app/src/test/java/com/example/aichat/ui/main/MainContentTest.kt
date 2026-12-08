@@ -46,6 +46,10 @@ class MainContentTest {
     private val context = RuntimeEnvironment.getApplication()
     private val gpt = OpenRouterModel("openai/gpt-4o", "OpenAI: GPT-4o")
 
+    /** A 1 by 1 PNG, as a data URL. */
+    private val sampleImage =
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+
     @Test
     fun openingTheMenuDoesNotMoveTheTitleOrSubtitle() {
         val subtitle = context.resources.getStringArray(R.array.intro_subtitles)[0]
@@ -173,6 +177,34 @@ class MainContentTest {
         composeTestRule.onNodeWithText("What is Kotlin?").assertIsDisplayed()
         composeTestRule.onNodeWithText("A programming language.").assertIsDisplayed()
         composeTestRule.onAllNodesWithText(subtitle).assertCountEquals(0)
+    }
+
+    @Test
+    fun aSentImageShowsAboveItsTextAtTheEndOfTheBubble() {
+        val imageDescription = context.getString(R.string.sent_image_description)
+        setMain(
+            MainUiState(
+                messages = listOf(ChatMessage(ChatRole.USER, "What do you see?", images = listOf(sampleImage))),
+            ),
+        )
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodesWithContentDescription(imageDescription).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val image = composeTestRule.onNodeWithContentDescription(imageDescription).fetchSemanticsNode().boundsInRoot
+        val text = boundsOf("What do you see?")
+        // The text node leaves out the bubble's horizontal padding, so the bubble's end is that padding further on.
+        val bubbleEnd = text.right + 16 * context.resources.displayMetrics.density
+        assertTrue(image.bottom <= text.top)
+        assertEquals(bubbleEnd, image.right, 1f)
+    }
+
+    @Test
+    fun aMessageWithoutImagesShowsNoSentImage() {
+        val imageDescription = context.getString(R.string.sent_image_description)
+        setMain(MainUiState(messages = listOf(ChatMessage(ChatRole.USER, "Hello"))))
+
+        composeTestRule.onAllNodesWithContentDescription(imageDescription).assertCountEquals(0)
     }
 
     @Test

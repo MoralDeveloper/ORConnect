@@ -120,7 +120,10 @@ private val InputBarSideInset = 25.dp
 
 // Space between messages, and the widest a message bubble may grow before it wraps.
 private val MessageSpacing = 12.dp
-private val MaxBubbleWidth = 480.dp
+internal val MaxBubbleWidth = 480.dp
+
+// Space between the pictures of a user message and the text bubble below them.
+private val MessageImagesGap = 8.dp
 
 // Opens the model menu centered under the model button, or above it when there is no room below.
 private val ModelMenuAnchor = MenuAnchorPosition.Custom(
@@ -459,24 +462,35 @@ private const val ScrollToEndStep = 10_000f
 // How far from the bottom the user can be and still have the list follow a streaming reply.
 private val FollowBottomThreshold = 48.dp
 
-/** A user message in a rounded bubble on the right. The assistant's reply is on the left and is drawn as [AssistantReply]. */
+/**
+ * A user message on the right: its pictures stacked above a rounded bubble with its text. The assistant's reply is on
+ * the left and is drawn as [AssistantReply].
+ */
 @Composable
 private fun MessageBubble(message: ChatMessage) {
     val style = MaterialTheme.typography.bodyLarge
     val textColor = MaterialTheme.colorScheme.onSurface
     if (message.role == ChatRole.USER) {
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-            Surface(
+            Column(
                 modifier = Modifier.widthIn(max = MaxBubbleWidth),
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(MessageImagesGap),
             ) {
-                Text(
-                    text = message.content,
-                    style = style,
-                    color = textColor,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                )
+                if (message.images.isNotEmpty()) SentImages(message.images)
+                if (message.content.isNotEmpty()) {
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ) {
+                        Text(
+                            text = message.content,
+                            style = style,
+                            color = textColor,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        )
+                    }
+                }
             }
         }
     } else {

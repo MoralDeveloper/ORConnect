@@ -12,7 +12,7 @@ import com.android.tools.screenshot.PreviewTest
 import com.example.aichat.ui.theme.AIChatTheme
 
 /** A small 96 by 64 PNG: a yellow disc on blue. */
-private const val SampleImageUrl =
+internal const val SampleImageUrl =
     "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAMAAADS6oI8AAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAAnUExURTNmzDZnylF1tX2LlK6jcNi5UPXHO//MM6agdlV3ss+0VzpqxmJ+qRC2X9kAAAAHdElNRQfqDAYGMyvHysBbAAAAJXRFWHRkYXRlOmNyZWF0ZQAyMDI2LTEyLTA2VDA2OjUxOjQzKzAwOjAwt/1k5wAAACV0RVh0ZGF0ZTptb2RpZnkAMjAyNi0xMi0wNlQwNjo1MTo0MyswMDowMMag3FsAAAAodEVYdGRhdGU6dGltZXN0YW1wADIwMjYtMTItMDZUMDY6NTE6NDMrMDA6MDCRtf2EAAAAxklEQVRYw+2XWw7DMAgE4+cSJ/c/b3+rqqmRYaNWZQ7AyGBs2LYgCIKfIuVSW0dvteTkHz4LnpHsG34feGXsfuEPwTvk8MoOrvDJ04lrTnJ8D0PGZ6xZOjDDWGmZCsR2/zHH1A9DIRjECpvrLCrBehUSdCRuhgw5KkpBWRVUpaCuCppS0FYFXSnoqwJo+doT0GtAv0X0PqB3Mv0tor+m/P+A/qPx/2T6VMGfi+iTHX825U/X/P2Av+Hwd7Qbtswb9uQgCP6ZB1GwJPiMqAhIAAAAAElFTkSuQmCC"
 
 @PreviewTest

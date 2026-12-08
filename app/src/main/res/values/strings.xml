@@ -64,6 +64,7 @@
     <string name="web_search_searched_for">Searched for</string>
     <string name="shell_prompt">shell</string>
     <string name="generated_image_description">Generated image</string>
+    <string name="sent_image_description">Sent image</string>
     <plurals name="web_search_results">
         <item quantity="one">%d result</item>
         <item quantity="other">%d results</item>
