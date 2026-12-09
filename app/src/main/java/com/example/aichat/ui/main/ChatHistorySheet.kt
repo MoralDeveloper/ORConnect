@@ -1,7 +1,6 @@
 package com.example.aichat.ui.main
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,11 +17,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -205,51 +203,47 @@ private fun ChatRow(
     onLongClick: () -> Unit,
 ) {
     val shape = MaterialTheme.shapes.large
-    val contentColor = if (selected) {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSurface
-    }
-    // Only the selected chat has a fill. Other rows sit directly on the sheet, with no background of their own.
-    Box(
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
             .alpha(if (enabled) 1f else DisabledRowAlpha)
             .clip(shape)
-            .then(
-                if (selected) {
-                    Modifier.background(MaterialTheme.colorScheme.secondaryContainer)
-                } else {
-                    Modifier
-                },
-            )
             .combinedClickable(
                 enabled = enabled,
                 role = Role.Button,
                 onClick = onClick,
                 onLongClick = onLongClick,
             ),
+        shape = shape,
+        color = if (selected) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        contentColor = if (selected) {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
     ) {
-        CompositionLocalProvider(LocalContentColor provides contentColor) {
-            Row(
-                modifier = Modifier.padding(horizontal = RowHorizontalPadding, vertical = RowVerticalPadding),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+        Row(
+            modifier = Modifier.padding(horizontal = RowHorizontalPadding, vertical = RowVerticalPadding),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (pinned) {
+                Spacer(Modifier.width(PinIconGap))
+                Icon(
+                    painter = painterResource(R.drawable.ic_push_pin),
+                    contentDescription = stringResource(R.string.pinned_chat),
+                    modifier = Modifier.size(PinIconSize),
                 )
-                if (pinned) {
-                    Spacer(Modifier.width(PinIconGap))
-                    Icon(
-                        painter = painterResource(R.drawable.ic_push_pin),
-                        contentDescription = stringResource(R.string.pinned_chat),
-                        modifier = Modifier.size(PinIconSize),
-                    )
-                }
             }
         }
     }
