@@ -79,8 +79,10 @@ interface ChatService {
      * emitted as a fenced `chart` block in the text. When [webSearch] is true, OpenRouter's web search is offered to
      * the model. When [shell] is true, OpenRouter's shell server tool is offered to the model. When [datetime] is true,
      * OpenRouter's date and time server tool is offered to the model, reporting the time in [dateTimeZone], or in the
-     * device's zone when it is null. Throws [ChatStreamException] when the request is rejected or OpenRouter reports an
-     * error, and [ChatInterruptedException] when the connection ends before the stream is complete.
+     * device's zone when it is null. When [nameChat] and [supportsTools] are both true, the model is offered the
+     * set_chat_title tool until it gives a title, and that title is passed to [onChatTitle]. Throws
+     * [ChatStreamException] when the request is rejected or OpenRouter reports an error, and [ChatInterruptedException]
+     * when the connection ends before the stream is complete.
      */
     fun streamReply(
         apiKey: String,
@@ -93,6 +95,8 @@ interface ChatService {
         shell: Boolean = false,
         datetime: Boolean = false,
         dateTimeZone: String? = null,
+        nameChat: Boolean = false,
+        onChatTitle: (String) -> Unit = {},
     ): Flow<String>
 }
 
@@ -129,6 +133,8 @@ class OpenRouterChatService(
         shell: Boolean,
         datetime: Boolean,
         dateTimeZone: String?,
+        nameChat: Boolean,
+        onChatTitle: (String) -> Unit,
     ): Flow<String> = flow {
         // The system prompt is sent as the instructions of each request only. It is not part of the conversation shown to the user.
         val instructions = if (supportsTools) SystemPrompt + "\n" + ToolSystemPrompt else SystemPrompt
@@ -136,9 +142,12 @@ class OpenRouterChatService(
         val searchTool = if (webSearch) webSearchTool(webSearchEngine, webSearchMaxResults) else null
         val datetimeTool = if (datetime) datetimeTool(dateTimeZone ?: ZoneId.systemDefault().id) else null
         var toolRounds = 0
+        var named = false
         while (true) {
             // Tools are offered until the round limit. After it, the model has to answer in text.
             val offerTools = supportsTools && toolRounds < MaxToolRounds
+            // The title tool is offered with the other function tools, until the chat has a title.
+            val offerName = offerTools && nameChat && !named
             // Shell runs reuse the container of the latest run in the conversation, so the files they saved are kept.
             val shellTool = if (shell) shellTool(containerReferenceOf(conversation)) else null
             val round = streamRound(
@@ -146,7 +155,7 @@ class OpenRouterChatService(
                 model,
                 instructions,
                 conversation,
-                requestTools(offerTools, searchTool, shellTool, datetimeTool),
+                requestTools(offerTools, offerName, searchTool, shellTool, datetimeTool),
             )
             if (!offerTools || round.toolCalls.isEmpty()) return@flow
 
@@ -155,10 +164,17 @@ class OpenRouterChatService(
             round.toolCalls.forEach { call ->
                 val result = runToolCall(call)
                 result.chart?.let { emit(it.toChartBlock()) }
+                if (offerName && !named) {
+                    result.title?.let { title ->
+                        named = true
+                        onChatTitle(title)
+                    }
+                }
                 conversation += ChatMessage(ChatRole.TOOL, result.content, toolCallId = call.id)
             }
         }
     }.flowOn(Dispatchers.IO)
+
 
     /**
      * Streams one request and emits its text as it arrives. Returns the text of the whole round and the calls it made.
@@ -242,16 +258,18 @@ class OpenRouterChatService(
         errorMessageInJson(response.body.string()) ?: "HTTP ${response.code}"
 
     /**
-     * The `tools` of one round: the plot tool while it is offered, and the web search, shell, and date and time tools
-     * when they are enabled.
+     * The `tools` of one round: the plot and chat title tools while they are offered, and the web search, shell, and
+     * date and time tools when they are enabled.
      */
     private fun requestTools(
         offerPlot: Boolean,
+        offerName: Boolean,
         webSearchTool: JsonObject?,
         shellTool: JsonObject?,
         datetimeTool: JsonObject?,
     ): List<JsonElement>? = buildList {
         if (offerPlot) add(Json.encodeToJsonElement(ToolDefinition.serializer(), PlotFunctionsTool))
+        if (offerName) add(Json.encodeToJsonElement(ToolDefinition.serializer(), SetChatTitleTool))
         if (webSearchTool != null) add(webSearchTool)
         if (shellTool != null) add(shellTool)
         if (datetimeTool != null) add(datetimeTool)

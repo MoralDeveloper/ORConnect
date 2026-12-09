@@ -22,8 +22,11 @@ internal class ToolDefinition(
     val parameters: JsonElement,
 )
 
-/** What a tool call produced: the text the model reads back, and the chart the user sees when the call drew one. */
-internal class ToolResult(val content: String, val chart: ChartSpec? = null)
+/**
+ * What a tool call produced: the text the model reads back, the chart the user sees when the call drew one, and the
+ * chat title the call gave.
+ */
+internal class ToolResult(val content: String, val chart: ChartSpec? = null, val title: String? = null)
 
 /** The system prompt sentence that describes the tools. It is added only for models that can call them. */
 internal val ToolSystemPrompt: String = """
@@ -44,7 +47,10 @@ internal val PlotFunctionsTool = ToolDefinition(
 /** Runs one call from the model. A call that fails returns the error as its content, so that the model can correct it. */
 internal fun runToolCall(call: ToolCall): ToolResult = when (call.function.name) {
     PlotFunctionsName -> runPlotFunctions(call.function.arguments)
-    else -> ToolResult("Error: unknown tool \"${call.function.name}\". Only $PlotFunctionsName is available.")
+    SetChatTitleName -> runSetChatTitle(call.function.arguments)
+    else -> ToolResult(
+        "Error: unknown tool \"${call.function.name}\". Only $PlotFunctionsName and $SetChatTitleName are available.",
+    )
 }
 
 private fun runPlotFunctions(arguments: String): ToolResult {

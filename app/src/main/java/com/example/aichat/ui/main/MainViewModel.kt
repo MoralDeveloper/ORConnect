@@ -9,6 +9,7 @@ import com.example.aichat.data.chat.ChatMessage
 import com.example.aichat.data.chat.ChatRole
 import com.example.aichat.data.chat.ChatService
 import com.example.aichat.data.chat.SavedChat
+import com.example.aichat.data.chat.shortTitle
 import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.data.settings.DefaultWebSearchEngine
@@ -107,9 +108,6 @@ data class MainUiState(
     val nativeWebSearchAvailable: Boolean
         get() = selectedModel?.let { it.id in nativeWebSearchModelIds } == true
 }
-
-/** Longest chat title in characters, before it is cut short with an ellipsis. */
-private const val MaxTitleLength = 60
 
 class MainViewModel(
     private val settingsRepository: SettingsRepository,
@@ -224,8 +222,8 @@ class MainViewModel(
                 )
             }
             saveChat(chatId, history)
-            streamReply(apiKey, model.id, model.supportsTools, state, history)
-            saveChat(chatId, _uiState.value.messages)
+            val namedTitle = streamReply(apiKey, model.id, model.supportsTools, state, history)
+            saveChat(chatId, _uiState.value.messages, namedTitle)
         }
     }
 
@@ -237,16 +235,21 @@ class MainViewModel(
         media.map { encodeImage(it) ?: return@withContext null }
     }
 
-    /** Streams the reply into the last message. A failure keeps the text received before it. */
+    /**
+     * Streams the reply into the last message. A failure keeps the text received before it. Returns the title the model
+     * gave the chat with its set_chat_title tool, or null when it gave none. The model is offered the tool only in the
+     * first message of a chat.
+     */
     private suspend fun streamReply(
         apiKey: String,
         modelId: String,
         supportsTools: Boolean,
         settings: MainUiState,
         history: List<ChatMessage>,
-    ) {
+    ): String? {
         val reply = StringBuilder()
         var problem: ReplyError? = null
+        var namedTitle: String? = null
         try {
             chatService.streamReply(
                 apiKey = apiKey,
@@ -259,6 +262,8 @@ class MainViewModel(
                 shell = settings.shellEnabled,
                 datetime = settings.datetimeEnabled,
                 dateTimeZone = settings.dateTimeZone,
+                nameChat = history.count { it.role == ChatRole.USER } == 1,
+                onChatTitle = { namedTitle = it },
             ).collect { fragment ->
                 reply.append(fragment)
                 _uiState.update { state ->
@@ -276,15 +281,17 @@ class MainViewModel(
             val messages = if (reply.isEmpty()) state.messages.dropLast(1) else state.messages
             state.copy(messages = messages, replying = false, replyError = problem)
         }
+        return namedTitle
     }
 
     /**
      * Saves [messages] as chat [chatId] and moves it to the top of the chat list. A chat keeps the title it has in the
-     * list, so a renamed chat keeps its new name. A chat that cannot be written stays in the conversation, but it is
-     * not listed in the chat history.
+     * list, so a renamed chat keeps its new name. A new chat is first saved with the first message as its title. The
+     * title the model gave in its reply ([namedTitle]) replaces that one. A chat that cannot be written stays in the
+     * conversation, but it is not listed in the chat history.
      */
-    private suspend fun saveChat(chatId: String, messages: List<ChatMessage>) {
-        val title = _uiState.value.chats.firstOrNull { it.id == chatId }?.title ?: chatTitle(messages)
+    private suspend fun saveChat(chatId: String, messages: List<ChatMessage>, namedTitle: String? = null) {
+        val title = namedTitle ?: _uiState.value.chats.firstOrNull { it.id == chatId }?.title ?: chatTitle(messages)
         val chat = SavedChat(id = chatId, title = title, messages = messages)
         val chats = try {
             withContext(storageDispatcher) { chatHistoryRepository.saveChat(chat) }
@@ -457,13 +464,9 @@ class MainViewModel(
     }
 }
 
-/** The first message the user sent, on one line and cut to [MaxTitleLength] characters. */
-internal fun chatTitle(messages: List<ChatMessage>): String {
-    val firstMessage = messages.firstOrNull { it.role == ChatRole.USER }?.content.orEmpty()
-    val oneLine = firstMessage.trim().replace(Regex("\\s+"), " ")
-    return if (oneLine.length <= MaxTitleLength) {
-        oneLine
-    } else {
-        oneLine.take(MaxTitleLength - 1).trimEnd() + "…"
-    }
-}
+/**
+ * The title of a chat that the model did not name: the first message the user sent, on one line and shortened. The chat
+ * title tool replaces it when the model calls it.
+ */
+internal fun chatTitle(messages: List<ChatMessage>): String =
+    shortTitle(messages.firstOrNull { it.role == ChatRole.USER }?.content.orEmpty())

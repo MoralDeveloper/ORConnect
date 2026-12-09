@@ -757,6 +757,44 @@ class MainViewModelTest {
     }
 
     @Test
+    fun theTitleTheModelGivesTheFirstMessageOfAChatIsSavedAsItsTitle() {
+        viewModel.onModelSelect(GPT_WITH_TOOLS)
+        chatService.titleToName = "Trip budget"
+
+        viewModel.onInputChange("How much does a week in Lisbon cost?")
+        viewModel.onSend()
+
+        assertTrue(chatService.requests.single().nameChat)
+        assertEquals("Trip budget", viewModel.uiState.value.chats.single().title)
+    }
+
+    @Test
+    fun aFollowUpIsNotOfferedTheChatTitleToolAndKeepsTheTitleFromTheFirstMessage() {
+        viewModel.onModelSelect(GPT_WITH_TOOLS)
+        chatService.titleToName = "Trip budget"
+        viewModel.onInputChange("How much does a week in Lisbon cost?")
+        viewModel.onSend()
+
+        chatService.titleToName = "Something else"
+        viewModel.onInputChange("And in Porto?")
+        viewModel.onSend()
+
+        assertEquals(listOf(true, false), chatService.requests.map { it.nameChat })
+        assertEquals("Trip budget", viewModel.uiState.value.chats.single().title)
+    }
+
+    @Test
+    fun aModelWithoutToolSupportKeepsTheFirstMessageAsTheTitle() {
+        viewModel.onModelSelect(GPT)
+        chatService.titleToName = "Trip budget"
+
+        viewModel.onInputChange("Hi there")
+        viewModel.onSend()
+
+        assertEquals("Hi there", viewModel.uiState.value.chats.single().title)
+    }
+
+    @Test
     fun savedChatsAreLoadedOnTheNextLaunch() {
         viewModel.onModelSelect(GPT)
         chatService.reply = flowOf("Hello")
@@ -988,6 +1026,9 @@ class MainViewModelTest {
 
     private class FakeChatService : ChatService {
         var reply: Flow<String> = flowOf("Hello")
+
+        /** The title the model gives with its chat title tool. It is passed on only to models that support tools. */
+        var titleToName: String? = null
         val requests = mutableListOf<Request>()
 
         override fun streamReply(
@@ -1001,6 +1042,8 @@ class MainViewModelTest {
             shell: Boolean,
             datetime: Boolean,
             dateTimeZone: String?,
+            nameChat: Boolean,
+            onChatTitle: (String) -> Unit,
         ): Flow<String> {
             requests += Request(
                 apiKey,
@@ -1013,7 +1056,9 @@ class MainViewModelTest {
                 shell,
                 datetime,
                 dateTimeZone,
+                nameChat,
             )
+            if (nameChat && supportsTools) titleToName?.let(onChatTitle)
             return reply
         }
 
@@ -1028,6 +1073,7 @@ class MainViewModelTest {
             val shell: Boolean,
             val datetime: Boolean,
             val dateTimeZone: String?,
+            val nameChat: Boolean,
         )
     }
 
@@ -1054,6 +1100,7 @@ class MainViewModelTest {
 
     private companion object {
         val GPT = OpenRouterModel("openai/gpt-4o", "OpenAI: GPT-4o")
+        val GPT_WITH_TOOLS = OpenRouterModel("openai/gpt-4o", "OpenAI: GPT-4o", listOf("tools"))
         val VISION = OpenRouterModel(
             "google/gemini-3-flash-preview",
             "Google: Gemini 3 Flash",
