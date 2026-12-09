@@ -878,6 +878,90 @@ class MainViewModelTest {
     }
 
     @Test
+    fun aRenamedChatKeepsItsTitleWhenItIsSavedAgain() {
+        viewModel.onModelSelect(GPT)
+        chatService.reply = flowOf("Hello")
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        val chatId = viewModel.uiState.value.chats.single().id
+
+        viewModel.onChatRename(chatId, "  Mine  ")
+        viewModel.onInputChange("More")
+        viewModel.onSend()
+
+        assertEquals("Mine", viewModel.uiState.value.chats.single().title)
+    }
+
+    @Test
+    fun aBlankNameDoesNotRenameTheChat() {
+        viewModel.onModelSelect(GPT)
+        chatService.reply = flowOf("Hello")
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        val chatId = viewModel.uiState.value.chats.single().id
+
+        viewModel.onChatRename(chatId, "   ")
+
+        assertEquals("Hi", viewModel.uiState.value.chats.single().title)
+    }
+
+    @Test
+    fun pinningAChatListsItFirst() {
+        viewModel.onModelSelect(GPT)
+        chatService.reply = flowOf("Hello")
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        val firstId = viewModel.uiState.value.chats.single().id
+        viewModel.onNewChat()
+        viewModel.onInputChange("Other")
+        viewModel.onSend()
+        assertEquals(firstId, viewModel.uiState.value.chats.last().id)
+
+        viewModel.onChatPinChange(firstId, true)
+
+        val chats = viewModel.uiState.value.chats
+        assertEquals(firstId, chats.first().id)
+        assertTrue(chats.first().pinned)
+    }
+
+    @Test
+    fun deletingTheOpenChatClearsTheConversation() {
+        viewModel.onModelSelect(GPT)
+        chatService.reply = flowOf("Hello")
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        val chatId = viewModel.uiState.value.chats.single().id
+
+        viewModel.onChatDelete(chatId)
+
+        val state = viewModel.uiState.value
+        assertTrue(state.chats.isEmpty())
+        assertTrue(state.messages.isEmpty())
+        assertNull(state.currentChatId)
+        assertTrue(newViewModel().uiState.value.chats.isEmpty())
+    }
+
+    @Test
+    fun deletingAnotherChatKeepsTheOpenConversation() {
+        viewModel.onModelSelect(GPT)
+        chatService.reply = flowOf("Hello")
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        val deletedId = viewModel.uiState.value.chats.single().id
+        viewModel.onNewChat()
+        viewModel.onInputChange("Other")
+        viewModel.onSend()
+        val openId = viewModel.uiState.value.currentChatId
+
+        viewModel.onChatDelete(deletedId)
+
+        val state = viewModel.uiState.value
+        assertEquals(listOf(openId), state.chats.map { it.id })
+        assertEquals(openId, state.currentChatId)
+        assertEquals("Other", state.messages.first().content)
+    }
+
+    @Test
     fun aSendThatIsNotMadeDoesNotCreateAChat() {
         viewModel.onInputChange("Hi")
         viewModel.onSend()

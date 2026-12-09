@@ -204,6 +204,9 @@ fun MainScreen(
             actionsEnabled = !uiState.replying,
             onNewChat = viewModel::onNewChat,
             onChatSelect = viewModel::onChatSelect,
+            onChatPinChange = viewModel::onChatPinChange,
+            onChatRename = viewModel::onChatRename,
+            onChatDelete = viewModel::onChatDelete,
             onDismissRequest = { viewModel.onChatsOpenChange(false) },
         )
     }

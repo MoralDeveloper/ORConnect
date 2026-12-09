@@ -1,13 +1,17 @@
 package com.example.aichat.ui.main
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -17,12 +21,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -42,17 +53,20 @@ private val RowGap = 4.dp
 // Space between the icon and the label of the new chat button.
 private val ButtonIconGap = 8.dp
 
-// Padding inside a chat row.
+// Padding inside a chat row, and the size of the pin shown on a pinned chat.
 private val RowHorizontalPadding = 16.dp
 private val RowVerticalPadding = 12.dp
+private val PinIconSize = 16.dp
+private val PinIconGap = 8.dp
 
 // Opacity of the chat rows while a reply streams in. Matches the disabled content opacity in Material.
 private const val DisabledRowAlpha = 0.38f
 
 /**
  * The chat history side sheet, opened from the menu button on the left. It starts a new chat and lists the saved
- * chats, most recently updated first. Choosing a chat opens it in the conversation and closes the sheet. Both
- * actions are turned off while [actionsEnabled] is false, which is while a reply streams in.
+ * chats, pinned chats first, then most recently updated first. Choosing a chat opens it in the conversation and closes
+ * the sheet. Holding a chat opens its actions sheet, where it can be pinned, renamed, or deleted. The actions are
+ * turned off while [actionsEnabled] is false, which is while a reply streams in.
  */
 @Composable
 fun ChatHistorySheet(
@@ -61,8 +75,16 @@ fun ChatHistorySheet(
     actionsEnabled: Boolean,
     onNewChat: () -> Unit,
     onChatSelect: (String) -> Unit,
+    onChatPinChange: (String, Boolean) -> Unit,
+    onChatRename: (String, String) -> Unit,
+    onChatDelete: (String) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
+    // The chat whose actions sheet is open, and the chat being renamed. Each is looked up in [chats], so the sheet
+    // closes by itself when its chat is deleted.
+    var actionsChatId by rememberSaveable { mutableStateOf<String?>(null) }
+    var renameChatId by rememberSaveable { mutableStateOf<String?>(null) }
+
     ModalSideSheet(
         headline = stringResource(R.string.chats),
         onDismissRequest = onDismissRequest,
@@ -80,13 +102,44 @@ fun ChatHistorySheet(
                 onChatSelect(chatId)
                 closeSheet()
             },
+            onChatLongClick = { chatId -> actionsChatId = chatId },
+        )
+    }
+
+    chats.firstOrNull { it.id == actionsChatId }?.let { chat ->
+        ChatActionsSheet(
+            pinned = chat.pinned,
+            onPinClick = {
+                onChatPinChange(chat.id, !chat.pinned)
+                actionsChatId = null
+            },
+            onRenameClick = {
+                renameChatId = chat.id
+                actionsChatId = null
+            },
+            onDeleteClick = {
+                onChatDelete(chat.id)
+                actionsChatId = null
+            },
+            onDismissRequest = { actionsChatId = null },
+        )
+    }
+    chats.firstOrNull { it.id == renameChatId }?.let { chat ->
+        RenameChatDialog(
+            initialTitle = chat.title,
+            onRenameClick = { title ->
+                onChatRename(chat.id, title)
+                renameChatId = null
+            },
+            onDismissRequest = { renameChatId = null },
         )
     }
 }
 
 /**
  * The new chat button and the chat list for the sheet. It holds no state, so previews and screenshot tests can show
- * each state. The chat in [currentChatId] is highlighted.
+ * each state. The chat in [currentChatId] is highlighted, and a pinned chat shows a pin. Holding a chat calls
+ * [onChatLongClick] with its id, unless [actionsEnabled] is false.
  */
 @Composable
 internal fun ColumnScope.ChatHistoryContent(
@@ -95,6 +148,7 @@ internal fun ColumnScope.ChatHistoryContent(
     actionsEnabled: Boolean,
     onNewChatClick: () -> Unit,
     onChatClick: (String) -> Unit,
+    onChatLongClick: (String) -> Unit,
 ) {
     FilledTonalButton(
         onClick = onNewChatClick,
@@ -123,22 +177,44 @@ internal fun ColumnScope.ChatHistoryContent(
             items(chats, key = { it.id }) { chat ->
                 ChatRow(
                     title = chat.title,
+                    pinned = chat.pinned,
                     selected = chat.id == currentChatId,
                     enabled = actionsEnabled,
                     onClick = { onChatClick(chat.id) },
+                    onLongClick = { onChatLongClick(chat.id) },
                 )
             }
         }
     }
 }
 
+/**
+ * One saved chat. A tap runs [onClick] and a hold runs [onLongClick]. Both are off while [enabled] is false. The row is
+ * clipped to its shape before the click handling, so the ripple stays inside the rounded corners.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ChatRow(title: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun ChatRow(
+    title: String,
+    pinned: Boolean,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val shape = MaterialTheme.shapes.large
     Surface(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.fillMaxWidth().alpha(if (enabled) 1f else DisabledRowAlpha),
-        shape = MaterialTheme.shapes.large,
+        modifier = Modifier
+            .fillMaxWidth()
+            .alpha(if (enabled) 1f else DisabledRowAlpha)
+            .clip(shape)
+            .combinedClickable(
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+                onLongClick = onLongClick,
+            ),
+        shape = shape,
         color = if (selected) {
             MaterialTheme.colorScheme.secondaryContainer
         } else {
@@ -150,13 +226,26 @@ private fun ChatRow(title: String, selected: Boolean, enabled: Boolean, onClick:
             MaterialTheme.colorScheme.onSurface
         },
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        Row(
             modifier = Modifier.padding(horizontal = RowHorizontalPadding, vertical = RowVerticalPadding),
-        )
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            if (pinned) {
+                Spacer(Modifier.width(PinIconGap))
+                Icon(
+                    painter = painterResource(R.drawable.ic_push_pin),
+                    contentDescription = stringResource(R.string.pinned_chat),
+                    modifier = Modifier.size(PinIconSize),
+                )
+            }
+        }
     }
 }
 
@@ -200,6 +289,7 @@ private fun ChatHistoryContentPreview() {
                     actionsEnabled = true,
                     onNewChatClick = {},
                     onChatClick = {},
+                    onChatLongClick = {},
                 )
             }
         }

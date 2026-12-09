@@ -279,11 +279,13 @@ class MainViewModel(
     }
 
     /**
-     * Saves [messages] as chat [chatId] and moves it to the top of the chat list. A chat that cannot be written
-     * stays in the conversation, but it is not listed in the chat history.
+     * Saves [messages] as chat [chatId] and moves it to the top of the chat list. A chat keeps the title it has in the
+     * list, so a renamed chat keeps its new name. A chat that cannot be written stays in the conversation, but it is
+     * not listed in the chat history.
      */
     private suspend fun saveChat(chatId: String, messages: List<ChatMessage>) {
-        val chat = SavedChat(id = chatId, title = chatTitle(messages), messages = messages)
+        val title = _uiState.value.chats.firstOrNull { it.id == chatId }?.title ?: chatTitle(messages)
+        val chat = SavedChat(id = chatId, title = title, messages = messages)
         val chats = try {
             withContext(storageDispatcher) { chatHistoryRepository.saveChat(chat) }
         } catch (failure: IOException) {
@@ -389,6 +391,57 @@ class MainViewModel(
         if (state.replying) return
         val chat = state.chats.firstOrNull { it.id == chatId } ?: return
         _uiState.update { it.copy(messages = chat.messages, currentChatId = chat.id, replyError = null) }
+    }
+
+    /** Pins the saved chat [chatId], or unpins it when [pinned] is false. Ignored while a reply is streaming in. */
+    fun onChatPinChange(chatId: String, pinned: Boolean) {
+        if (_uiState.value.replying) return
+        changeSavedChats { it.setChatPinned(chatId, pinned) }
+    }
+
+    /**
+     * Renames the saved chat [chatId] to [title]. Blank titles are ignored, as is any change while a reply streams in.
+     */
+    fun onChatRename(chatId: String, title: String) {
+        val trimmed = title.trim()
+        if (_uiState.value.replying || trimmed.isEmpty()) return
+        changeSavedChats { it.renameChat(chatId, trimmed) }
+    }
+
+    /**
+     * Deletes the saved chat [chatId]. When it is the open conversation, the conversation is cleared. Ignored while a
+     * reply is streaming in.
+     */
+    fun onChatDelete(chatId: String) {
+        if (_uiState.value.replying) return
+        viewModelScope.launch {
+            val chats = try {
+                withContext(storageDispatcher) { chatHistoryRepository.deleteChat(chatId) }
+            } catch (failure: IOException) {
+                return@launch
+            }
+            _uiState.update { state ->
+                if (state.currentChatId == chatId) {
+                    state.copy(chats = chats, messages = emptyList(), currentChatId = null, replyError = null)
+                } else {
+                    state.copy(chats = chats)
+                }
+            }
+        }
+    }
+
+    /**
+     * Runs [change] on the storage thread and lists the chats it returns. A change that cannot be written is dropped.
+     */
+    private fun changeSavedChats(change: (ChatHistoryRepository) -> List<SavedChat>) {
+        viewModelScope.launch {
+            val chats = try {
+                withContext(storageDispatcher) { change(chatHistoryRepository) }
+            } catch (failure: IOException) {
+                return@launch
+            }
+            _uiState.update { it.copy(chats = chats) }
+        }
     }
 
     /** Selects [model] as the model that answers chat messages, replacing any model selected before. */

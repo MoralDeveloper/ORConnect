@@ -1,10 +1,16 @@
 package com.example.aichat.ui.main
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import com.example.aichat.R
 import com.example.aichat.data.chat.SavedChat
 import com.example.aichat.ui.theme.AIChatTheme
@@ -74,11 +80,90 @@ class ChatHistorySheetTest {
         composeTestRule.onNodeWithText(chats.first().title).assertIsNotEnabled()
     }
 
+    @Test
+    fun holdingAChatOpensItsActionsWithoutShare() {
+        setSheet()
+
+        composeTestRule.onNodeWithText(chats[1].title).performTouchInput { longClick() }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText(context.getString(R.string.pin_chat)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.rename_chat)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.delete_chat)).assertIsDisplayed()
+        composeTestRule.onAllNodesWithText("Share conversation").assertCountEquals(0)
+    }
+
+    @Test
+    fun aPinnedChatOffersUnpin() {
+        setSheet(chats = chats.map { it.copy(pinned = true) })
+
+        composeTestRule.onNodeWithText(chats[1].title).performTouchInput { longClick() }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText(context.getString(R.string.unpin_chat)).assertIsDisplayed()
+    }
+
+    @Test
+    fun pinningFromTheActionsSendsTheChatAndClosesThem() {
+        var pinned: Pair<String, Boolean>? = null
+        setSheet(onChatPinChange = { id, value -> pinned = id to value })
+
+        composeTestRule.onNodeWithText(chats[1].title).performTouchInput { longClick() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText(context.getString(R.string.pin_chat)).performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(chats[1].id to true, pinned)
+        composeTestRule.onAllNodesWithText(context.getString(R.string.delete_chat)).assertCountEquals(0)
+    }
+
+    @Test
+    fun deletingFromTheActionsDeletesTheChat() {
+        var deletedId: String? = null
+        setSheet(onChatDelete = { deletedId = it })
+
+        composeTestRule.onNodeWithText(chats[1].title).performTouchInput { longClick() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText(context.getString(R.string.delete_chat)).performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(chats[1].id, deletedId)
+    }
+
+    @Test
+    fun renamingOpensADialogWithTheTitleAndSendsTheNewOne() {
+        var renamed: Pair<String, String>? = null
+        setSheet(onChatRename = { id, title -> renamed = id to title })
+
+        composeTestRule.onNodeWithText(chats[1].title).performTouchInput { longClick() }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText(context.getString(R.string.rename_chat)).performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNode(hasSetTextAction()).performTextReplacement("  Trip plans  ")
+        composeTestRule.onNodeWithText(context.getString(R.string.save)).performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(chats[1].id to "Trip plans", renamed)
+    }
+
+    @Test
+    fun holdingAChatDoesNothingWhileAReplyStreamsIn() {
+        setSheet(actionsEnabled = false)
+
+        composeTestRule.onNodeWithText(chats[1].title).performTouchInput { longClick() }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onAllNodesWithText(context.getString(R.string.pin_chat)).assertCountEquals(0)
+    }
+
     private fun setSheet(
         chats: List<SavedChat> = this.chats,
         actionsEnabled: Boolean = true,
         onNewChat: () -> Unit = {},
         onChatSelect: (String) -> Unit = {},
+        onChatPinChange: (String, Boolean) -> Unit = { _, _ -> },
+        onChatRename: (String, String) -> Unit = { _, _ -> },
+        onChatDelete: (String) -> Unit = {},
         onDismissRequest: () -> Unit = {},
     ) {
         composeTestRule.setContent {
@@ -89,6 +174,9 @@ class ChatHistorySheetTest {
                     actionsEnabled = actionsEnabled,
                     onNewChat = onNewChat,
                     onChatSelect = onChatSelect,
+                    onChatPinChange = onChatPinChange,
+                    onChatRename = onChatRename,
+                    onChatDelete = onChatDelete,
                     onDismissRequest = onDismissRequest,
                 )
             }

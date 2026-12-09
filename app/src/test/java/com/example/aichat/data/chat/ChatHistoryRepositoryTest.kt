@@ -87,5 +87,69 @@ class ChatHistoryRepositoryTest {
         assertTrue(file.isDirectory)
     }
 
+    @Test
+    fun aPinnedChatIsListedBeforeTheOthers() {
+        val repository = ChatHistoryRepository(file)
+        repository.saveChat(chat("first"))
+        repository.saveChat(chat("second"))
+
+        val pinned = repository.setChatPinned("first", true)
+        repository.saveChat(chat("third"))
+
+        assertEquals(listOf("first", "second"), pinned.map { it.id })
+        assertEquals(listOf("first", "third", "second"), repository.loadChats().map { it.id })
+        assertTrue(repository.loadChats().first().pinned)
+    }
+
+    @Test
+    fun unpinningAChatMovesItToTheTopOfTheUnpinnedChats() {
+        val repository = ChatHistoryRepository(file)
+        repository.saveChat(chat("first"))
+        repository.saveChat(chat("second"))
+        repository.setChatPinned("first", true)
+
+        val unpinned = repository.setChatPinned("first", false)
+
+        assertEquals(listOf("first", "second"), unpinned.map { it.id })
+        assertEquals(false, repository.loadChats().first().pinned)
+    }
+
+    @Test
+    fun savingAPinnedChatAgainKeepsItPinned() {
+        val repository = ChatHistoryRepository(file)
+        repository.saveChat(chat("first"))
+        repository.saveChat(chat("second"))
+        repository.setChatPinned("first", true)
+
+        repository.saveChat(chat("second"))
+
+        assertEquals(listOf("first", "second"), repository.loadChats().map { it.id })
+        assertTrue(repository.loadChats().first().pinned)
+    }
+
+    @Test
+    fun renamingAChatKeepsItsPlaceInTheList() {
+        val repository = ChatHistoryRepository(file)
+        repository.saveChat(chat("first"))
+        repository.saveChat(chat("second"))
+
+        val renamed = repository.renameChat("first", "Renamed")
+
+        assertEquals(listOf("second", "first"), renamed.map { it.id })
+        assertEquals("Renamed", repository.loadChats().last().title)
+    }
+
+    @Test
+    fun deletingAChatRemovesOnlyThatChat() {
+        val repository = ChatHistoryRepository(file)
+        repository.saveChat(chat("first"))
+        repository.saveChat(chat("second"))
+
+        val remaining = repository.deleteChat("first")
+
+        assertEquals(listOf("second"), remaining.map { it.id })
+        assertEquals(remaining, repository.loadChats())
+    }
+
     private fun chat(id: String) = SavedChat(id, "Title $id", listOf(ChatMessage(ChatRole.USER, id)))
 }
