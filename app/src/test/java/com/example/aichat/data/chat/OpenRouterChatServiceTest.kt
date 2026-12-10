@@ -335,6 +335,7 @@ class OpenRouterChatServiceTest {
             listOf("plot_functions", "set_chat_title"),
             first["tools"]!!.jsonArray.map { it.jsonObject["name"]?.jsonPrimitive?.contentOrNull },
         )
+        assertTrue(first["instructions"]!!.jsonPrimitive.content.contains(SetChatTitleInstruction))
         // The second request sends the result back, and the title tool is not offered again.
         val second = bodyOf(server.takeRequest())
         val result = second["input"]!!.jsonArray.last().jsonObject
@@ -344,6 +345,8 @@ class OpenRouterChatServiceTest {
             listOf("plot_functions"),
             second["tools"]!!.jsonArray.map { it.jsonObject["name"]?.jsonPrimitive?.contentOrNull },
         )
+        // Once the chat has a title, the system prompt is the same as for a chat that is not being named.
+        assertEquals(SystemPrompt + "\n" + ToolSystemPrompt, second["instructions"]?.jsonPrimitive?.contentOrNull)
     }
 
     @Test

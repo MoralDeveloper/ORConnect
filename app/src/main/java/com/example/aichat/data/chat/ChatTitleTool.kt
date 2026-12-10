@@ -9,8 +9,15 @@ internal const val MaxTitleLength = 60
 internal const val SetChatTitleName = "set_chat_title"
 
 /**
- * The function tool that names the chat. It is offered in the first reply of a chat, to a model that can call tools,
- * until the model gives a title.
+ * The system prompt sentence that asks for the title. It is added only to the requests that offer the title tool, so the
+ * system prompt is the same as before once the chat has a title.
+ */
+internal const val SetChatTitleInstruction = "In this reply, first call the set_chat_title tool to give the chat a " +
+    "short title of 3 to 6 words, then answer."
+
+/**
+ * The function tool that names the chat. It is offered in the first reply of a chat, to a model that can call
+ * tools, until the model gives a title.
  */
 internal val SetChatTitleTool = ToolDefinition(
     type = "function",

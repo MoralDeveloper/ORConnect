@@ -137,7 +137,7 @@ class OpenRouterChatService(
         onChatTitle: (String) -> Unit,
     ): Flow<String> = flow {
         // The system prompt is sent as the instructions of each request only. It is not part of the conversation shown to the user.
-        val instructions = if (supportsTools) SystemPrompt + "\n" + ToolSystemPrompt else SystemPrompt
+        val baseInstructions = if (supportsTools) SystemPrompt + "\n" + ToolSystemPrompt else SystemPrompt
         val conversation = messages.toMutableList()
         val searchTool = if (webSearch) webSearchTool(webSearchEngine, webSearchMaxResults) else null
         val datetimeTool = if (datetime) datetimeTool(dateTimeZone ?: ZoneId.systemDefault().id) else null
@@ -148,6 +148,8 @@ class OpenRouterChatService(
             val offerTools = supportsTools && toolRounds < MaxToolRounds
             // The title tool is offered with the other function tools, until the chat has a title.
             val offerName = offerTools && nameChat && !named
+            // The system prompt asks for the title only in the requests that offer the title tool.
+            val instructions = if (offerName) baseInstructions + "\n" + SetChatTitleInstruction else baseInstructions
             // Shell runs reuse the container of the latest run in the conversation, so the files they saved are kept.
             val shellTool = if (shell) shellTool(containerReferenceOf(conversation)) else null
             val round = streamRound(
