@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
@@ -269,10 +270,11 @@ class MainContentTest {
     }
 
     @Test
-    fun theSendButtonIsOffWhileAReplyStreamsIn() {
+    fun theSendButtonTurnsIntoAStopButtonWhileAReplyStreamsIn() {
         setMain(MainUiState(inputText = "Next question", replying = true))
 
-        composeTestRule.onNodeWithContentDescription(context.getString(R.string.send)).assertIsNotEnabled()
+        composeTestRule.onAllNodesWithContentDescription(context.getString(R.string.send)).assertCountEquals(0)
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.stop)).assertIsEnabled()
     }
 
     @Test
@@ -410,6 +412,37 @@ class MainContentTest {
         // Prompt 0 and Prompt 1 must have scrolled off top; the fling must not stall at Prompt 1 before Reply 1 expands.
         composeTestRule.onAllNodesWithText("Prompt 0").assertCountEquals(0)
         composeTestRule.onAllNodesWithText("Prompt 1").assertCountEquals(0)
+    }
+
+    @Test
+    fun sendingFromAScrolledUpListScrollsToTheNewMessage() {
+        val messages = longMarkdownConversation(pairs = 12)
+        val update = setMain(MainUiState(messages = messages, currentChatId = "send-from-up"))
+        composeTestRule.waitForIdle()
+
+        // Swipes toward older messages, as the user does, so the list stops following the newest message.
+        val list = composeTestRule.onAllNodes(hasScrollAction())[0]
+        repeat(8) {
+            list.performTouchInput { swipeDown(startY = bottom * 0.25f, endY = bottom * 0.7f, durationMillis = 80) }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onAllNodesWithText("Reply 11 tail").assertCountEquals(0)
+
+        composeTestRule.runOnIdle {
+            update(
+                MainUiState(
+                    messages = messages + listOf(
+                        ChatMessage(ChatRole.USER, "Send from up"),
+                        ChatMessage(ChatRole.ASSISTANT, ""),
+                    ),
+                    replying = true,
+                    currentChatId = "send-from-up",
+                ),
+            )
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("Send from up").assertIsDisplayed()
     }
 
     @Test

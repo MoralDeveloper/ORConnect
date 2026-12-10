@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,8 +48,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -89,8 +92,10 @@ import com.example.aichat.ui.components.AdaptiveContent
 import com.example.aichat.ui.reply.AssistantReply
 import com.example.aichat.ui.reply.prewarmReply
 import com.example.aichat.ui.theme.AIChatTheme
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 
 // Touch target for the header buttons. Matches the 48dp minimum touch target.
 private val HeaderButtonSize = 48.dp
@@ -326,8 +331,9 @@ fun MainContent(
 /**
  * The conversation, oldest message at the top and newest at the bottom. While a reply streams in, the list follows
  * the newest text as long as the user is within [FollowBottomThreshold] of the bottom, so a user who scrolled up
- * keeps their place. A send problem shows below the last message. [topInset] and [bottomInset] keep the messages
- * clear of the header and the input bar.
+ * keeps their place. Sending a message animates the list to the newest message, even from further up. A send
+ * problem shows below the last message. [topInset] and [bottomInset] keep the messages clear of the header and the
+ * input bar.
  */
 @Composable
 private fun Conversation(
@@ -370,10 +376,25 @@ private fun Conversation(
         }
     }
     val lastIndex = messages.size + (if (replyError != null) 1 else 0) - 1
+    // The number of messages the list has seen. A send appends the user's message, which is how a send is recognized.
+    var seenCount by remember { mutableIntStateOf(messages.size) }
+    val scope = rememberCoroutineScope()
+    // The animated scroll that follows a send. It runs in its own job, because the effect below restarts with every
+    // streamed fragment and would otherwise cut the animation short.
+    var sendScroll by remember { mutableStateOf<Job?>(null) }
     LaunchedEffect(messages, replyError, bottomInset) {
-        // The bottom padding is measured after the first frame, so the end moves when it changes. Re-scrolling on
-        // that change keeps the newest message clear of the input bar.
-        if (lastIndex >= 0) listState.scrollToEnd(lastIndex, shouldFollow = { followNewest })
+        val sent = messages.size > seenCount && messages[seenCount].role == ChatRole.USER
+        seenCount = messages.size
+        if (lastIndex < 0) return@LaunchedEffect
+        if (sent) {
+            // A send scrolls to the newest message even when the user had scrolled away from the bottom.
+            followNewest = true
+            sendScroll = scope.launch { listState.animateScrollToEnd(lastIndex) }
+        } else if (sendScroll?.isActive != true) {
+            // The bottom padding is measured after the first frame, so the end moves when it changes. Re-scrolling
+            // on that change keeps the newest message clear of the input bar.
+            listState.scrollToEnd(lastIndex, shouldFollow = { followNewest })
+        }
     }
     // The reply being streamed is the last message and its text changes with every fragment, so it
     // is left out. Keying the pre-warm on the other messages keeps it from restarting, and
@@ -431,6 +452,18 @@ private suspend fun LazyListState.scrollToEnd(lastIndex: Int, shouldFollow: () -
     if (!shouldFollow()) return
     scrollToItem(lastIndex)
     while (shouldFollow() && canScrollForward) scrollBy(ScrollToEndStep)
+}
+
+/**
+ * Animates to the end of the list. The animation reaches the top of the last item, and then moves on by the part
+ * of that item that is still below the viewport, so the end of a tall last item is in view too.
+ */
+private suspend fun LazyListState.animateScrollToEnd(lastIndex: Int) {
+    animateScrollToItem(lastIndex)
+    val info = layoutInfo
+    val last = info.visibleItemsInfo.lastOrNull { it.index == lastIndex } ?: return
+    val hiddenPx = last.offset + last.size - (info.viewportEndOffset - info.afterContentPadding)
+    if (hiddenPx > 0) animateScrollBy(hiddenPx.toFloat())
 }
 
 /** True when the last item ends within [thresholdPx] of the bottom of the list, not counting the bottom padding. */
