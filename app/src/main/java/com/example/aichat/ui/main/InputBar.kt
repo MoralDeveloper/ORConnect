@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
 import androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo
 import androidx.annotation.DrawableRes
@@ -76,6 +77,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.aichat.R
+import com.example.aichat.data.chat.SupportedFileMimeTypes
 import com.example.aichat.ui.theme.AIChatTheme
 import kotlinx.coroutines.flow.drop
 
@@ -132,10 +134,11 @@ private val InputBarImeSettleTolerance = 24.dp
  * [onSend] runs when the send button is tapped. [sendEnabled] turns the send button off, for example while a
  * reply is still streaming in. [onChatSettingsClick] runs when "Chat settings" is picked from the plus menu.
  *
- * Picking "Gallery" from the plus menu opens the system photo picker for any images and videos. The chosen items
- * are passed to [onMediaSelected], and [media] is shown as thumbnails above the text field. Each thumbnail's remove
- * button passes its item to [onMediaRemove]. Nothing is passed to [onMediaSelected] when the picker is cancelled.
- */
+  * Picking "Gallery" from the plus menu opens the system photo picker for any images and videos. Picking "Files"
+  * opens the system document picker, which offers only the file types OpenRouter reads. The chosen items are passed
+  * to [onMediaSelected], and [media] is shown as thumbnails above the text field. Each thumbnail's remove button
+  * passes its item to [onMediaRemove]. Nothing is passed to [onMediaSelected] when the picker is cancelled.
+  */
 @Composable
 fun InputBar(
     text: String,
@@ -150,6 +153,9 @@ fun InputBar(
     imeInsets: WindowInsets = WindowInsets.ime,
 ) {
     val pickMedia = rememberLauncherForActivityResult(PickMultipleVisualMedia()) { uris ->
+        if (uris.isNotEmpty()) onMediaSelected(uris)
+    }
+    val pickFiles = rememberLauncherForActivityResult(OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) onMediaSelected(uris)
     }
 
@@ -239,6 +245,7 @@ fun InputBar(
         onMenuExpandedChange = { menuExpanded = it },
         onChatSettingsClick = onChatSettingsClick,
         onGalleryClick = { pickMedia.launch(PickVisualMediaRequest(ImageAndVideo)) },
+        onFilesClick = { pickFiles.launch(SupportedFileMimeTypes.toTypedArray()) },
         media = media,
         onMediaRemove = onMediaRemove,
         modifier = modifier,
@@ -267,7 +274,7 @@ fun InputBar(
  * tests can pin the width, the media and the menu. [media] is shown as thumbnails above the text field.
  * [fieldModifier] is applied to the text field, [onMenuExpandedChange] is called by the plus button, and
  * [onBarClick] runs when the bar is tapped. [onChatSettingsClick] runs when "Chat settings" is picked from the plus
- * menu, and [onGalleryClick] runs when "Gallery" is picked. [showSend] swaps the primary button from voice mode to
+   * menu, [onGalleryClick] runs when "Gallery" is picked, and [onFilesClick] runs when "Files" is picked. [showSend] swaps the primary button from voice mode to
  * send, which calls [onSend] when [sendEnabled] is true.
  */
 @Composable
@@ -284,6 +291,7 @@ internal fun InputBarContent(
     onBarClick: () -> Unit = {},
     onChatSettingsClick: () -> Unit = {},
     onGalleryClick: () -> Unit = {},
+    onFilesClick: () -> Unit = {},
     showSend: Boolean = false,
     sendEnabled: Boolean = true,
     onSend: () -> Unit = {},
@@ -326,7 +334,10 @@ internal fun InputBarContent(
             InputBarMenuItem(
                 label = R.string.files,
                 icon = R.drawable.ic_folder,
-                onClick = { onMenuExpandedChange(false) },
+                onClick = {
+                    onMenuExpandedChange(false)
+                    onFilesClick()
+                },
             )
             InputBarMenuItem(
                 label = R.string.chat_settings,
