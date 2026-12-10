@@ -267,6 +267,49 @@ class MainViewModelTest {
     }
 
     @Test
+    fun stoppingKeepsTheTextReceivedSoFarAndSavesTheChat() {
+        viewModel.onModelSelect(GPT)
+        chatService.reply = flow {
+            emit("Hel")
+            awaitCancellation()
+        }
+
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        assertTrue(viewModel.uiState.value.replying)
+
+        viewModel.onStopReply()
+
+        val state = viewModel.uiState.value
+        assertEquals(listOf(USER_HI, ChatMessage(ChatRole.ASSISTANT, "Hel")), state.messages)
+        assertFalse(state.replying)
+        assertNull(state.replyError)
+        assertEquals(state.messages, state.chats.single().messages)
+    }
+
+    @Test
+    fun stoppingBeforeAnyTextArrivesLeavesNoEmptyReply() {
+        viewModel.onModelSelect(GPT)
+        chatService.reply = flow { awaitCancellation() }
+
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        viewModel.onStopReply()
+
+        val state = viewModel.uiState.value
+        assertEquals(listOf(USER_HI), state.messages)
+        assertFalse(state.replying)
+    }
+
+    @Test
+    fun stoppingWhenNoReplyIsStreamingDoesNothing() {
+        viewModel.onStopReply()
+
+        assertEquals(emptyList<ChatMessage>(), viewModel.uiState.value.messages)
+        assertFalse(viewModel.uiState.value.replying)
+    }
+
+    @Test
     fun theRequestGoesToTheSelectedModelWithTheSavedKey() {
         viewModel.onModelSelect(CLAUDE)
 

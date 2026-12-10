@@ -117,6 +117,27 @@ fun InputBarSendDisabledScreenshot() {
     }
 }
 
+// While a reply streams in, the primary button is a red stop button in place of the send button.
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 120)
+@Composable
+fun InputBarStreamingScreenshot() {
+    AIChatTheme {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 43.dp, vertical = 16.dp)) {
+                InputBarContent(
+                    fieldState = rememberTextFieldState(),
+                    showPlaceholder = true,
+                    expansion = InputBarFocusedExpansion,
+                    menuExpanded = false,
+                    onMenuExpandedChange = {},
+                    streaming = true,
+                )
+            }
+        }
+    }
+}
+
 // Picked media sits in a row above the text field. The sample URIs cannot be read, so the tiles stay empty here.
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 200)

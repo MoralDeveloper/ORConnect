@@ -20,6 +20,8 @@ import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.data.settings.WebSearchEngine
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -135,6 +137,9 @@ class MainViewModel(
     )
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
+    // The coroutine that sends the message and streams the reply. It is cancelled by [onStopReply].
+    private var replyJob: Job? = null
+
     init {
         viewModelScope.launch {
             val chats = withContext(storageDispatcher) { chatHistoryRepository.loadChats() }
@@ -205,26 +210,38 @@ class MainViewModel(
         val chatId = state.currentChatId ?: UUID.randomUUID().toString()
         // Replying is set first, so a second send cannot start while the picked files are read.
         _uiState.update { it.copy(replying = true, replyError = null) }
-        viewModelScope.launch {
-            val images = encodeImages(media)
-            if (images == null) {
-                // Nothing was sent, so the text and the picked items stay in the input for another try.
-                _uiState.update { it.copy(replying = false, replyError = ReplyError.UnreadableImage) }
-                return@launch
+        replyJob = viewModelScope.launch {
+            try {
+                val images = encodeImages(media)
+                if (images == null) {
+                    // Nothing was sent, so the text and the picked items stay in the input for another try.
+                    _uiState.update { it.copy(replyError = ReplyError.UnreadableImage) }
+                    return@launch
+                }
+                val history = state.messages + ChatMessage(ChatRole.USER, text, images = images)
+                _uiState.update {
+                    it.copy(
+                        inputText = "",
+                        pickedMedia = emptyList(),
+                        messages = history + ChatMessage(ChatRole.ASSISTANT, ""),
+                        currentChatId = chatId,
+                    )
+                }
+                saveChat(chatId, history)
+                streamReply(apiKey, model.id, model.supportsTools, state, history, chatId)
+            } finally {
+                // Also runs when the reply is stopped while the picked files are read or the reply streams in.
+                _uiState.update { it.copy(replying = false) }
             }
-            val history = state.messages + ChatMessage(ChatRole.USER, text, images = images)
-            _uiState.update {
-                it.copy(
-                    inputText = "",
-                    pickedMedia = emptyList(),
-                    messages = history + ChatMessage(ChatRole.ASSISTANT, ""),
-                    currentChatId = chatId,
-                )
-            }
-            saveChat(chatId, history)
-            val namedTitle = streamReply(apiKey, model.id, model.supportsTools, state, history)
-            saveChat(chatId, _uiState.value.messages, namedTitle)
         }
+    }
+
+    /**
+     * Stops the reply that is streaming in. The text received so far stays in the conversation and is saved, as if
+     * the reply had ended there. Does nothing when no reply is streaming in.
+     */
+    fun onStopReply() {
+        replyJob?.cancel()
     }
 
     /**
@@ -236,9 +253,9 @@ class MainViewModel(
     }
 
     /**
-     * Streams the reply into the last message. A failure keeps the text received before it. Returns the title the model
-     * gave the chat with its set_chat_title tool, or null when it gave none. The model is offered the tool only in the
-     * first message of a chat.
+     * Streams the reply into the last message and saves the chat as [chatId] when the reply ends or is stopped. A
+     * failure keeps the text received before it. The model is offered the chat title tool only in the first message of
+     * a chat, and the title it gives is saved with the chat.
      */
     private suspend fun streamReply(
         apiKey: String,
@@ -246,7 +263,8 @@ class MainViewModel(
         supportsTools: Boolean,
         settings: MainUiState,
         history: List<ChatMessage>,
-    ): String? {
+        chatId: String,
+    ) {
         val reply = StringBuilder()
         var problem: ReplyError? = null
         var namedTitle: String? = null
@@ -275,13 +293,15 @@ class MainViewModel(
             problem = ReplyError.Interrupted
         } catch (failure: IOException) {
             problem = ReplyError.Failed(failure.message ?: failure.toString())
+        } finally {
+            _uiState.update { state ->
+                // A reply that failed or was stopped before any text arrived leaves no empty message behind.
+                val messages = if (reply.isEmpty()) state.messages.dropLast(1) else state.messages
+                state.copy(messages = messages, replyError = problem)
+            }
+            // The save runs even when the reply was stopped, which cancels this coroutine.
+            withContext(NonCancellable) { saveChat(chatId, _uiState.value.messages, namedTitle) }
         }
-        _uiState.update { state ->
-            // A reply that failed before any text arrived leaves no empty message behind.
-            val messages = if (reply.isEmpty()) state.messages.dropLast(1) else state.messages
-            state.copy(messages = messages, replying = false, replyError = problem)
-        }
-        return namedTitle
     }
 
     /**

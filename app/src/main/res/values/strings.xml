@@ -80,6 +80,7 @@
     <string name="voice_mode">Voice mode</string>
     <string name="input_placeholder">Ask anything</string>
     <string name="send">Send</string>
+    <string name="stop">Stop</string>
     <string name="reply_error_no_model">Select a model first</string>
     <string name="reply_error_no_key">Add your OpenRouter key in Settings</string>
     <string name="reply_error_interrupted">Reply interrupted</string>

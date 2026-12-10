@@ -15,6 +15,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
@@ -478,6 +479,25 @@ class InputBarTest {
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.send)).assertIsNotEnabled()
     }
 
+    @Test
+    fun whileStreamingTheButtonStopsTheReply() {
+        var stops = 0
+        showInputBar(streaming = true, onStop = { stops++ })
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.stop)).performClick()
+
+        assertEquals(1, stops)
+    }
+
+    @Test
+    fun whileStreamingTheStopButtonReplacesVoiceModeEvenWhenTyping() {
+        input.value = "hello"
+        showInputBar(streaming = true)
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.stop)).assertIsEnabled()
+        composeTestRule.onAllNodesWithContentDescription(context.getString(R.string.send)).assertCountEquals(0)
+    }
+
     /** Bounds of the bar and the things on it, in the same order every time. */
     private fun barElementBounds(): List<Rect> = listOf(
         composeTestRule.onNodeWithTag(InputBarTestTag),
@@ -494,6 +514,8 @@ class InputBarTest {
     private fun showInputBar(
         onSend: () -> Unit = {},
         sendEnabled: Boolean = true,
+        streaming: Boolean = false,
+        onStop: () -> Unit = {},
         onChatSettingsClick: () -> Unit = {},
     ) {
         composeTestRule.setContent {
@@ -505,6 +527,8 @@ class InputBarTest {
                             onTextChange = { input.value = it },
                             onSend = onSend,
                             sendEnabled = sendEnabled,
+                            streaming = streaming,
+                            onStop = onStop,
                             onChatSettingsClick = onChatSettingsClick,
                             imeInsets = FakeImeInsets(imeBottom),
                         )

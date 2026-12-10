@@ -131,8 +131,9 @@ private val InputBarImeSettleTolerance = 24.dp
  * keyboard narrows the bar once it has dropped by more than the settle tolerance, and the focus is cleared
  * once the keyboard is gone. A bar with text stays wide. Tapping the bar while the keyboard hides reopens it.
  *
- * [onSend] runs when the send button is tapped. [sendEnabled] turns the send button off, for example while a
- * reply is still streaming in. [onChatSettingsClick] runs when "Chat settings" is picked from the plus menu.
+  * [onSend] runs when the send button is tapped. [sendEnabled] turns the send button off. While [streaming] is
+ * true, the primary button turns into a red stop button that calls [onStop]. [onChatSettingsClick] runs when
+ * "Chat settings" is picked from the plus menu.
  *
   * Picking "Gallery" from the plus menu opens the system photo picker for any images and videos. Picking "Files"
   * opens the system document picker, which offers only the file types OpenRouter reads. The chosen items are passed
@@ -146,6 +147,8 @@ fun InputBar(
     modifier: Modifier = Modifier,
     onSend: () -> Unit = {},
     sendEnabled: Boolean = true,
+    streaming: Boolean = false,
+    onStop: () -> Unit = {},
     onChatSettingsClick: () -> Unit = {},
     media: List<Uri> = emptyList(),
     onMediaSelected: (List<Uri>) -> Unit = {},
@@ -240,6 +243,8 @@ fun InputBar(
         showSend = text.isNotBlank(),
         sendEnabled = sendEnabled,
         onSend = onSend,
+        streaming = streaming,
+        onStop = onStop,
         expansion = expansion,
         menuExpanded = menuExpanded,
         onMenuExpandedChange = { menuExpanded = it },
@@ -274,8 +279,9 @@ fun InputBar(
  * tests can pin the width, the media and the menu. [media] is shown as thumbnails above the text field.
  * [fieldModifier] is applied to the text field, [onMenuExpandedChange] is called by the plus button, and
  * [onBarClick] runs when the bar is tapped. [onChatSettingsClick] runs when "Chat settings" is picked from the plus
-   * menu, [onGalleryClick] runs when "Gallery" is picked, and [onFilesClick] runs when "Files" is picked. [showSend] swaps the primary button from voice mode to
- * send, which calls [onSend] when [sendEnabled] is true.
+ * menu, [onGalleryClick] runs when "Gallery" is picked, and [onFilesClick] runs when "Files" is picked. [showSend]
+ * swaps the primary button from voice mode to send, which calls [onSend] when [sendEnabled] is true. [streaming]
+ * swaps it to a red stop button instead, which calls [onStop].
  */
 @Composable
 internal fun InputBarContent(
@@ -295,6 +301,8 @@ internal fun InputBarContent(
     showSend: Boolean = false,
     sendEnabled: Boolean = true,
     onSend: () -> Unit = {},
+    streaming: Boolean = false,
+    onStop: () -> Unit = {},
 ) {
     val barInteractionSource = remember { MutableInteractionSource() }
     val menuGap by animateDpAsState(
@@ -443,22 +451,35 @@ internal fun InputBarContent(
                     }
                     Spacer(Modifier.width(TrailingButtonGap))
                     FilledIconButton(
-                        // Voice mode does nothing yet. Send is only reachable once there is text to send.
-                        onClick = { if (showSend) onSend() },
-                        enabled = !showSend || sendEnabled,
+                        // Voice mode does nothing yet. Send is only reachable once there is text to send. Stop is
+                        // reachable while a reply streams in, whatever the field holds.
+                        onClick = {
+                            if (streaming) onStop() else if (showSend) onSend()
+                        },
+                        enabled = streaming || !showSend || sendEnabled,
                         modifier = Modifier.size(VoiceButtonSize),
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                        ),
+                        colors = if (streaming) {
+                            IconButtonDefaults.filledIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError,
+                            )
+                        } else {
+                            IconButtonDefaults.filledIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        },
                     ) {
-                        if (showSend) {
-                            Icon(
+                        when {
+                            streaming -> Icon(
+                                painter = painterResource(R.drawable.ic_stop),
+                                contentDescription = stringResource(R.string.stop),
+                            )
+                            showSend -> Icon(
                                 painter = painterResource(R.drawable.ic_arrow_upward),
                                 contentDescription = stringResource(R.string.send),
                             )
-                        } else {
-                            Icon(
+                            else -> Icon(
                                 painter = painterResource(R.drawable.ic_graphic_eq),
                                 contentDescription = stringResource(R.string.voice_mode),
                             )
