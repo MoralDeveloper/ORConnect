@@ -1,6 +1,7 @@
 package com.example.aichat.ui.main
 
 import androidx.annotation.StringRes
+import androidx.collection.intListOf
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -187,7 +188,7 @@ internal fun ReasoningEffortRow(
         DropdownMenuPopup(
             expanded = menuOpen && enabled,
             onDismissRequest = { onMenuOpenChange(false) },
-            popupPositionProvider = MenuDefaults.rememberDropdownMenuPopupPositionProvider(MenuAnchorPosition.End),
+            popupPositionProvider = MenuDefaults.rememberDropdownMenuPopupPositionProvider(ReasoningEffortMenuAnchor),
         ) {
             DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
                 efforts.forEachIndexed { index, effort ->
@@ -205,6 +206,19 @@ internal fun ReasoningEffortRow(
         }
     }
 }
+
+/**
+ * Places the effort menu under the row with its end edge on the row's end edge. The menu moves to the row's start edge
+ * only when it does not fit on the right, and opens above the row when it does not fit below.
+ */
+private val ReasoningEffortMenuAnchor = MenuAnchorPosition.Custom(
+    xCandidates = {
+        intListOf(anchorBounds.right - menuSize.width, anchorBounds.left)
+    },
+    yCandidates = {
+        intListOf(anchorBounds.bottom, anchorBounds.top - menuSize.height)
+    },
+)
 
 /** The name shown for an effort value from OpenRouter. A value without a name is shown as it is sent. */
 @Composable
