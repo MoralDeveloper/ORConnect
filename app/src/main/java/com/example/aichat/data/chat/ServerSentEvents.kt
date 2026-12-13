@@ -138,6 +138,41 @@ private fun dateTimeStartedOf(element: JsonElement?): StreamEvent.DateTime? {
     return StreamEvent.DateTime.takeIf { stringOf(item["type"]) == "openrouter:datetime" }
 }
 
+/**
+ * Interprets the body of a Responses API response that was not streamed, as the events a stream of the same reply would
+ * send: each output item in order, its cited sources before its text, and [StreamEvent.Done] last. A body that reports
+ * an error, or is not a response, gives [StreamEvent.Failed].
+ */
+internal fun responseEvents(body: String): List<StreamEvent> {
+    val response = parseJsonObject(body) ?: return listOf(StreamEvent.Failed(MalformedStreamMessage))
+    response["error"]?.takeUnless { it is JsonNull }?.let { error ->
+        return listOf(StreamEvent.Failed(errorMessageOf(error) ?: UnknownErrorMessage))
+    }
+    if (stringOf(response["status"]) == "failed") return listOf(StreamEvent.Failed(UnknownErrorMessage))
+    val output = response["output"] as? JsonArray ?: return listOf(StreamEvent.Failed(MalformedStreamMessage))
+    return output.flatMap { outputItemEvents(it) } + StreamEvent.Done
+}
+
+/** The events of one output item of a whole response. A message gives its sources and text. Other items give what a stream gives for them. */
+private fun outputItemEvents(element: JsonElement): List<StreamEvent> {
+    val item = element as? JsonObject ?: return emptyList()
+    if (stringOf(item["type"]) != "message") {
+        return listOfNotNull<StreamEvent>(
+            functionCallOf(item) ?: shellCallOf(item) ?: imageOf(item) ?: dateTimeStartedOf(item),
+        )
+    }
+    return (item["content"] as? JsonArray).orEmpty().flatMap { part ->
+        val content = part as? JsonObject
+        if (content == null || stringOf(content["type"]) != "output_text") return@flatMap emptyList()
+        val sources = (content["annotations"] as? JsonArray).orEmpty().mapNotNull { citedUrlOf(it) }
+        val text = stringOf(content["text"]).orEmpty()
+        listOfNotNull(
+            sources.takeIf { it.isNotEmpty() }?.let { StreamEvent.Sources(it) },
+            text.takeIf { it.isNotEmpty() }?.let { StreamEvent.Text(it) },
+        )
+    }
+}
+
 /** The message from an OpenRouter error body, such as `{"error": {"message": "..."}}`, or null if there is none. */
 internal fun errorMessageInJson(body: String): String? {
     val error = parseJsonObject(body)?.get("error") ?: return null

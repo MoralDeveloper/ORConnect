@@ -755,6 +755,118 @@ class OpenRouterChatServiceTest {
         assertEquals("Here it is.\n\nWhat else?", textOf(input[1]))
     }
 
+    @Test
+    fun aStreamedRequestHasReasoningOffAndNoProviderPreferenceByDefault() {
+        enqueueStream(event("[DONE]"))
+
+        collectReply()
+
+        val body = bodyOf(server.takeRequest())
+        assertEquals(true, body["stream"]?.jsonPrimitive?.booleanOrNull)
+        assertEquals(false, body["reasoning"]!!.jsonObject["enabled"]?.jsonPrimitive?.booleanOrNull)
+        assertFalse(body.containsKey("provider"))
+    }
+
+    @Test
+    fun zeroDataRetentionAsksForProvidersThatDoNotRetainData() {
+        enqueueStream(event("[DONE]"))
+
+        collectReply(zeroDataRetention = true)
+
+        val provider = bodyOf(server.takeRequest())["provider"]!!.jsonObject
+        assertEquals(true, provider["zdr"]?.jsonPrimitive?.booleanOrNull)
+    }
+
+    @Test
+    fun reasoningIsAskedForWhenItIsOn() {
+        enqueueStream(event("[DONE]"))
+
+        collectReply(reasoning = true)
+
+        assertEquals(true, bodyOf(server.takeRequest())["reasoning"]!!.jsonObject["enabled"]?.jsonPrimitive?.booleanOrNull)
+    }
+
+    @Test
+    fun aNonStreamedRequestAsksForOneResponseAndEmitsItsText() {
+        enqueueResponse(messageResponse("Hello there"))
+
+        assertEquals("Hello there", collectReply(streaming = false))
+
+        assertEquals(false, bodyOf(server.takeRequest())["stream"]?.jsonPrimitive?.booleanOrNull)
+    }
+
+    @Test
+    fun aNonStreamedReplyShowsItsSourcesBeforeItsTextAsAStreamedOneDoes() {
+        enqueueStream(citationChunk("https://a.example", "https://b.example"), event(chunk("Answer")), event("[DONE]"))
+        val streamed = collectReply()
+        enqueueResponse(
+            messageResponse(
+                "Answer",
+                annotations = """[{"type":"url_citation","url":"https://a.example"},{"type":"url_citation","url":"https://b.example"}]""",
+            ),
+        )
+
+        val whole = collectReply(streaming = false)
+
+        assertTrue(streamed.startsWith("\n\n```web-search"))
+        assertEquals(streamed, whole)
+    }
+
+    @Test
+    fun aNonStreamedToolCallIsRunAndItsResultIsSentBack() {
+        enqueueResponse(
+            """{"output":[{"type":"function_call","call_id":"c1","name":"plot_functions","arguments":"{}"}]}""",
+        )
+        enqueueResponse(messageResponse("Done."))
+
+        assertEquals("Done.", collectReply(streaming = false, supportsTools = true))
+
+        assertEquals(2, server.requestCount)
+        bodyOf(server.takeRequest())
+        val input = bodyOf(server.takeRequest())["input"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(listOf("function_call", "function_call_output"), input.takeLast(2).map { it["type"]?.jsonPrimitive?.contentOrNull })
+    }
+
+    @Test
+    fun anErrorInANonStreamedResponseIsReported() {
+        enqueueResponse("""{"error":{"message":"Model is overloaded"}}""")
+
+        val error = assertThrows(ChatStreamException::class.java) { collectReply(streaming = false) }
+
+        assertEquals("Model is overloaded", error.message)
+    }
+
+    /** Sends one question and returns the text of the reply, collected as the app would show it. */
+    private fun collectReply(
+        streaming: Boolean = true,
+        zeroDataRetention: Boolean = false,
+        reasoning: Boolean = false,
+        supportsTools: Boolean = false,
+    ): String {
+        val received = mutableListOf<String>()
+        runBlocking {
+            service.streamReply(
+                apiKey = "sk-test",
+                model = "openai/gpt-4o",
+                messages = listOf(ChatMessage(ChatRole.USER, "Hi")),
+                supportsTools = supportsTools,
+                zeroDataRetention = zeroDataRetention,
+                streaming = streaming,
+                reasoning = reasoning,
+            ).collect { received += it }
+        }
+        return received.joinToString("")
+    }
+
+    private fun enqueueResponse(body: String) {
+        server.enqueue(MockResponse.Builder().addHeader("Content-Type", "application/json").body(body).build())
+    }
+
+    /** A whole response with one message whose text is [text] and whose annotations are [annotations], a JSON array. */
+    private fun messageResponse(text: String, annotations: String = "[]"): String =
+        """{"status":"completed","output":[{"type":"message","role":"assistant","content":[""" +
+            """{"type":"output_text","text":"$text","annotations":$annotations}]}]}"""
+
     /** The annotation events that cite the given URLs, as OpenRouter's web search sends them before the reply text. */
     private fun citationChunk(vararg urls: String): String = urls.joinToString("") { url ->
         event("""{"type":"response.output_text.annotation.added","annotation":{"type":"url_citation","url":"$url"}}""")

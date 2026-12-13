@@ -70,6 +70,14 @@ data class MainUiState(
     val chatsOpen: Boolean = false,
     /** Whether the chat settings side sheet is open, opened from the "Chat settings" item in the input bar menu. */
     val chatSettingsOpen: Boolean = false,
+    /** Whether the model settings side sheet is open, opened from the "Model Settings" item in the input bar menu. */
+    val modelSettingsOpen: Boolean = false,
+    /** Whether requests are limited to providers with zero data retention. It is saved, so it stays after the app restarts. */
+    val zeroDataRetentionEnabled: Boolean = false,
+    /** Whether replies stream in as they are written. It is saved, so it stays after the app restarts. */
+    val streamingEnabled: Boolean = true,
+    /** Whether the model reasons before it answers. It is saved, so it stays after the app restarts. */
+    val reasoningEnabled: Boolean = false,
     /** Whether web search is on. It is saved, so it stays on or off after the app restarts. */
     val webSearchEnabled: Boolean = false,
     /** The engine web search runs with. It is saved, like whether web search is on. */
@@ -133,6 +141,9 @@ class MainViewModel(
             shellEnabled = settingsRepository.loadShellEnabled(),
             datetimeEnabled = settingsRepository.loadDateTimeEnabled(),
             dateTimeZone = settingsRepository.loadDateTimeZone(),
+            zeroDataRetentionEnabled = settingsRepository.loadZeroDataRetentionEnabled(),
+            streamingEnabled = settingsRepository.loadStreamingEnabled(),
+            reasoningEnabled = settingsRepository.loadReasoningEnabled(),
         ),
     )
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
@@ -282,6 +293,9 @@ class MainViewModel(
                 dateTimeZone = settings.dateTimeZone,
                 nameChat = history.count { it.role == ChatRole.USER } == 1,
                 onChatTitle = { namedTitle = it },
+                zeroDataRetention = settings.zeroDataRetentionEnabled,
+                streaming = settings.streamingEnabled,
+                reasoning = settings.reasoningEnabled,
             ).collect { fragment ->
                 reply.append(fragment)
                 _uiState.update { state ->
@@ -335,6 +349,25 @@ class MainViewModel(
 
     fun onChatSettingsOpenChange(open: Boolean) {
         _uiState.update { it.copy(chatSettingsOpen = open) }
+    }
+
+    fun onModelSettingsOpenChange(open: Boolean) {
+        _uiState.update { it.copy(modelSettingsOpen = open) }
+    }
+
+    fun onZeroDataRetentionChange(enabled: Boolean) {
+        settingsRepository.saveZeroDataRetentionEnabled(enabled)
+        _uiState.update { it.copy(zeroDataRetentionEnabled = enabled) }
+    }
+
+    fun onStreamingChange(enabled: Boolean) {
+        settingsRepository.saveStreamingEnabled(enabled)
+        _uiState.update { it.copy(streamingEnabled = enabled) }
+    }
+
+    fun onReasoningChange(enabled: Boolean) {
+        settingsRepository.saveReasoningEnabled(enabled)
+        _uiState.update { it.copy(reasoningEnabled = enabled) }
     }
 
     fun onWebSearchChange(enabled: Boolean) {

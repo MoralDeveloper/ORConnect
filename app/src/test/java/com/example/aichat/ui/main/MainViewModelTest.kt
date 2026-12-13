@@ -588,6 +588,63 @@ class MainViewModelTest {
     }
 
     @Test
+    fun modelSettingsAreOffExceptStreamingAndCanBeChanged() {
+        val state = viewModel.uiState.value
+        assertFalse(state.modelSettingsOpen)
+        assertFalse(state.zeroDataRetentionEnabled)
+        assertTrue(state.streamingEnabled)
+        assertFalse(state.reasoningEnabled)
+
+        viewModel.onModelSettingsOpenChange(true)
+        viewModel.onZeroDataRetentionChange(true)
+        viewModel.onStreamingChange(false)
+        viewModel.onReasoningChange(true)
+
+        val changed = viewModel.uiState.value
+        assertTrue(changed.modelSettingsOpen)
+        assertTrue(changed.zeroDataRetentionEnabled)
+        assertFalse(changed.streamingEnabled)
+        assertTrue(changed.reasoningEnabled)
+    }
+
+    @Test
+    fun theRequestCarriesTheModelSettings() {
+        viewModel.onModelSelect(GPT)
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        chatService.requests.last().let {
+            assertFalse(it.zeroDataRetention)
+            assertTrue(it.streaming)
+            assertFalse(it.reasoning)
+        }
+
+        viewModel.onZeroDataRetentionChange(true)
+        viewModel.onStreamingChange(false)
+        viewModel.onReasoningChange(true)
+        viewModel.onInputChange("Again")
+        viewModel.onSend()
+
+        chatService.requests.last().let {
+            assertTrue(it.zeroDataRetention)
+            assertFalse(it.streaming)
+            assertTrue(it.reasoning)
+        }
+    }
+
+    @Test
+    fun modelSettingsChoicesAreSavedForTheNextLaunch() {
+        viewModel.onZeroDataRetentionChange(true)
+        viewModel.onStreamingChange(false)
+        viewModel.onReasoningChange(true)
+
+        val nextLaunch = newViewModel(SettingsRepository(preferences, testSecretCipher()))
+
+        assertTrue(nextLaunch.uiState.value.zeroDataRetentionEnabled)
+        assertFalse(nextLaunch.uiState.value.streamingEnabled)
+        assertTrue(nextLaunch.uiState.value.reasoningEnabled)
+    }
+
+    @Test
     fun theRequestAsksForDateTimeOnlyWhenItIsEnabled() {
         viewModel.onModelSelect(GPT)
         viewModel.onInputChange("Hi")
@@ -1087,6 +1144,9 @@ class MainViewModelTest {
             dateTimeZone: String?,
             nameChat: Boolean,
             onChatTitle: (String) -> Unit,
+            zeroDataRetention: Boolean,
+            streaming: Boolean,
+            reasoning: Boolean,
         ): Flow<String> {
             requests += Request(
                 apiKey,
@@ -1100,6 +1160,9 @@ class MainViewModelTest {
                 datetime,
                 dateTimeZone,
                 nameChat,
+                zeroDataRetention,
+                streaming,
+                reasoning,
             )
             if (nameChat && supportsTools) titleToName?.let(onChatTitle)
             return reply
@@ -1117,6 +1180,9 @@ class MainViewModelTest {
             val datetime: Boolean,
             val dateTimeZone: String?,
             val nameChat: Boolean,
+            val zeroDataRetention: Boolean,
+            val streaming: Boolean,
+            val reasoning: Boolean,
         )
     }
 

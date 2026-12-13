@@ -230,6 +230,48 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun zeroDataRetentionIsOffUntilSaved() {
+        assertFalse(repository.loadZeroDataRetentionEnabled())
+    }
+
+    @Test
+    fun theZeroDataRetentionChoiceIsKeptAcrossRepositories() {
+        repository.saveZeroDataRetentionEnabled(true)
+        assertTrue(SettingsRepository(preferences, testSecretCipher()).loadZeroDataRetentionEnabled())
+
+        repository.saveZeroDataRetentionEnabled(false)
+        assertFalse(SettingsRepository(preferences, testSecretCipher()).loadZeroDataRetentionEnabled())
+    }
+
+    @Test
+    fun streamingIsOnUntilSaved() {
+        assertTrue(repository.loadStreamingEnabled())
+    }
+
+    @Test
+    fun theStreamingChoiceIsKeptAcrossRepositories() {
+        repository.saveStreamingEnabled(false)
+        assertFalse(SettingsRepository(preferences, testSecretCipher()).loadStreamingEnabled())
+
+        repository.saveStreamingEnabled(true)
+        assertTrue(SettingsRepository(preferences, testSecretCipher()).loadStreamingEnabled())
+    }
+
+    @Test
+    fun reasoningIsOffUntilSaved() {
+        assertFalse(repository.loadReasoningEnabled())
+    }
+
+    @Test
+    fun theReasoningChoiceIsKeptAcrossRepositories() {
+        repository.saveReasoningEnabled(true)
+        assertTrue(SettingsRepository(preferences, testSecretCipher()).loadReasoningEnabled())
+
+        repository.saveReasoningEnabled(false)
+        assertFalse(SettingsRepository(preferences, testSecretCipher()).loadReasoningEnabled())
+    }
+
+    @Test
     fun theDateTimeZoneIsTheDeviceZoneUntilOneIsSaved() {
         assertNull(repository.loadDateTimeZone())
     }

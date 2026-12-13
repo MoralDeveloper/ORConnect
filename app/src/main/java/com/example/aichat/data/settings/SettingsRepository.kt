@@ -134,6 +134,27 @@ class SettingsRepository(
         preferences.edit { putBoolean(KeyDateTimeEnabled, enabled) }
     }
 
+    /** Returns whether requests are limited to providers with zero data retention. It is off until the user turns it on. */
+    fun loadZeroDataRetentionEnabled(): Boolean = preferences.getBoolean(KeyZeroDataRetentionEnabled, false)
+
+    fun saveZeroDataRetentionEnabled(enabled: Boolean) {
+        preferences.edit { putBoolean(KeyZeroDataRetentionEnabled, enabled) }
+    }
+
+    /** Returns whether replies stream in as they are written. It is on until the user turns it off. */
+    fun loadStreamingEnabled(): Boolean = preferences.getBoolean(KeyStreamingEnabled, true)
+
+    fun saveStreamingEnabled(enabled: Boolean) {
+        preferences.edit { putBoolean(KeyStreamingEnabled, enabled) }
+    }
+
+    /** Returns whether the model reasons before it answers. It is off until the user turns it on. */
+    fun loadReasoningEnabled(): Boolean = preferences.getBoolean(KeyReasoningEnabled, false)
+
+    fun saveReasoningEnabled(enabled: Boolean) {
+        preferences.edit { putBoolean(KeyReasoningEnabled, enabled) }
+    }
+
     /**
      * Returns the time zone the date and time tool uses, or null for the device's zone. A stored zone that is no longer
      * a known zone id is treated as the device's zone.
@@ -181,5 +202,8 @@ class SettingsRepository(
         private const val KeyShellEnabled = "shell_enabled"
         private const val KeyDateTimeEnabled = "datetime_enabled"
         private const val KeyDateTimeZone = "datetime_timezone"
+        private const val KeyZeroDataRetentionEnabled = "zero_data_retention_enabled"
+        private const val KeyStreamingEnabled = "streaming_enabled"
+        private const val KeyReasoningEnabled = "reasoning_enabled"
     }
 }

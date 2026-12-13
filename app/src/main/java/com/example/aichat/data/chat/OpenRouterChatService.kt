@@ -38,6 +38,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okio.BufferedSource
 import java.io.EOFException
 import java.io.IOException
 import java.time.ZoneId
@@ -80,7 +81,10 @@ interface ChatService {
      * the model. When [shell] is true, OpenRouter's shell server tool is offered to the model. When [datetime] is true,
      * OpenRouter's date and time server tool is offered to the model, reporting the time in [dateTimeZone], or in the
      * device's zone when it is null. When [nameChat] and [supportsTools] are both true, the model is offered the
-     * set_chat_title tool until it gives a title, and that title is passed to [onChatTitle]. Throws
+     * set_chat_title tool until it gives a title, and that title is passed to [onChatTitle]. When [zeroDataRetention] is
+     * true, requests are sent only to providers that do not retain data. When [streaming] is false, the reply is
+     * requested as one response and emitted at once, in the same order as a stream. When [reasoning] is true, the model
+     * is asked to reason; otherwise it is asked not to. Throws
      * [ChatStreamException] when the request is rejected or OpenRouter reports an error, and [ChatInterruptedException]
      * when the connection ends before the stream is complete.
      */
@@ -97,6 +101,9 @@ interface ChatService {
         dateTimeZone: String? = null,
         nameChat: Boolean = false,
         onChatTitle: (String) -> Unit = {},
+        zeroDataRetention: Boolean = false,
+        streaming: Boolean = true,
+        reasoning: Boolean = false,
     ): Flow<String>
 }
 
@@ -118,7 +125,7 @@ class OpenRouterChatService(
     private val endpoint: String = DefaultEndpoint,
     /** Receives the JSON body of each request before it is sent. It is not called by default. */
     private val onRequest: (String) -> Unit = {},
-    /** Receives the raw JSON payload of each streamed `data:` event as it arrives. It is not called by default. */
+    /** Receives the raw JSON payload of each streamed `data:` event as it arrives, or the whole body of a response that was not streamed. It is not called by default. */
     private val onStreamPayload: (String) -> Unit = {},
 ) : ChatService {
 
@@ -135,6 +142,9 @@ class OpenRouterChatService(
         dateTimeZone: String?,
         nameChat: Boolean,
         onChatTitle: (String) -> Unit,
+        zeroDataRetention: Boolean,
+        streaming: Boolean,
+        reasoning: Boolean,
     ): Flow<String> = flow {
         // The system prompt is sent as the instructions of each request only. It is not part of the conversation shown to the user.
         val baseInstructions = if (supportsTools) SystemPrompt + "\n" + ToolSystemPrompt else SystemPrompt
@@ -158,6 +168,7 @@ class OpenRouterChatService(
                 instructions,
                 conversation,
                 requestTools(offerTools, offerName, searchTool, shellTool, datetimeTool),
+                RequestOptions(zeroDataRetention, streaming, reasoning),
             )
             if (!offerTools || round.toolCalls.isEmpty()) return@flow
 
@@ -179,7 +190,7 @@ class OpenRouterChatService(
 
 
     /**
-     * Streams one request and emits its text as it arrives. Returns the text of the whole round and the calls it made.
+     * Sends one request and emits its text as it arrives. Returns the text of the whole round and the calls it made.
      * Throws [ChatInterruptedException] when the stream ends before it is complete, so a call that was cut off is never run.
      */
     private suspend fun FlowCollector<String>.streamRound(
@@ -188,10 +199,19 @@ class OpenRouterChatService(
         instructions: String,
         conversation: List<ChatMessage>,
         tools: List<JsonElement>?,
+        options: RequestOptions,
     ): StreamedRound {
-        val body = Json.encodeToString(
+        val body = RequestJson.encodeToString(
             ResponsesRequest.serializer(),
-            ResponsesRequest(model, instructions, inputOf(conversation), stream = true, tools = tools),
+            ResponsesRequest(
+                model = model,
+                instructions = instructions,
+                input = inputOf(conversation),
+                stream = options.streaming,
+                tools = tools,
+                provider = if (options.zeroDataRetention) ProviderPreferences(zdr = true) else null,
+                reasoning = ReasoningOptions(enabled = options.reasoning),
+            ),
         )
         onRequest(body)
         val request = Request.Builder()
@@ -222,17 +242,15 @@ class OpenRouterChatService(
         }
         call.execute().use { response ->
             if (!response.isSuccessful) throw ChatStreamException(rejectionMessage(response))
-            val source = response.body.source()
-            while (true) {
-                // A line without its newline is not processed. The stream ended in the middle of it.
-                val line = try {
-                    source.readUtf8LineStrict()
-                } catch (error: EOFException) {
-                    throw ChatInterruptedException()
-                }
-                val payload = dataPayloadOf(line) ?: continue
-                onStreamPayload(payload)
-                when (val event = parseStreamEvent(payload)) {
+            val events = if (options.streaming) {
+                streamedEvents(response.body.source())
+            } else {
+                val responseBody = response.body.string()
+                onStreamPayload(responseBody)
+                responseEvents(responseBody).asSequence()
+            }
+            for (event in events) {
+                when (event) {
                     is StreamEvent.Text -> emitReplyText(event.text)
                     StreamEvent.Empty -> Unit
                     is StreamEvent.ToolCalls -> toolCalls += event.calls
@@ -246,13 +264,30 @@ class OpenRouterChatService(
                         emitSourcesOnce()
                         emit(GeneratedImage(event.dataUrl).toBlock())
                     }
-                    StreamEvent.Done -> return@use
+                    StreamEvent.Done -> break
                     is StreamEvent.Failed -> throw ChatStreamException(event.message)
                 }
             }
         }
         emitSourcesOnce()
         return StreamedRound(text.toString(), toolCalls.toList())
+    }
+
+    /**
+     * The `data:` payloads of a streamed response, read line by line as they arrive, each parsed into an event. A line
+     * without its newline is not read. The stream ended in the middle of it, so [ChatInterruptedException] is thrown.
+     */
+    private fun streamedEvents(source: BufferedSource): Sequence<StreamEvent> = sequence {
+        while (true) {
+            val line = try {
+                source.readUtf8LineStrict()
+            } catch (error: EOFException) {
+                throw ChatInterruptedException()
+            }
+            val payload = dataPayloadOf(line) ?: continue
+            onStreamPayload(payload)
+            yield(parseStreamEvent(payload))
+        }
     }
 
     /** A rejected request answers with one JSON object. Its error message is used, or the status code if it has none. */
@@ -284,16 +319,30 @@ class OpenRouterChatService(
         val input: List<JsonElement>,
         val stream: Boolean,
         val tools: List<JsonElement>? = null,
+        val provider: ProviderPreferences? = null,
+        val reasoning: ReasoningOptions,
     )
+
+    @Serializable
+    private class ProviderPreferences(val zdr: Boolean)
+
+    @Serializable
+    private class ReasoningOptions(val enabled: Boolean)
 
     private companion object {
         const val DefaultEndpoint = "https://openrouter.ai/api/v1/responses"
         val JsonMediaType = "application/json".toMediaType()
+
+        /** Null properties are left out of the request, so an unset `tools` or `provider` is not sent as null. */
+        val RequestJson = Json { explicitNulls = false }
     }
 }
 
-/** The text and the tool calls of one streamed request. */
+/** The text and the tool calls of one request. */
 private class StreamedRound(val text: String, val toolCalls: List<ToolCall>)
+
+/** The settings of one request that are not part of the conversation. */
+private class RequestOptions(val zeroDataRetention: Boolean, val streaming: Boolean, val reasoning: Boolean)
 
 /**
  * The conversation as input items of the Responses API. The request is stateless, so every item is sent each time. A
