@@ -16,6 +16,7 @@ import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorPosition
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -182,9 +183,11 @@ internal fun ReasoningEffortRow(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        // The menu's end edge sits on the row's end edge, so the menu opens from the right side of the row.
         DropdownMenuPopup(
             expanded = menuOpen && enabled,
             onDismissRequest = { onMenuOpenChange(false) },
+            popupPositionProvider = MenuDefaults.rememberDropdownMenuPopupPositionProvider(MenuAnchorPosition.End),
         ) {
             DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
                 efforts.forEachIndexed { index, effort ->
