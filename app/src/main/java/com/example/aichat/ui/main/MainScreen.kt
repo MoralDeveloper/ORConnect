@@ -1,7 +1,6 @@
 package com.example.aichat.ui.main
 
 import android.net.Uri
-import androidx.collection.intListOf
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.fadeIn
@@ -40,7 +39,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorPosition
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -129,12 +127,6 @@ private val MaxBubbleWidth = 480.dp
 
 // Space between the pictures of a user message and the text bubble below them.
 private val MessageImagesGap = 8.dp
-
-// Opens the model menu centered under the model button, or above it when there is no room below.
-private val ModelMenuAnchor = MenuAnchorPosition.Custom(
-    xCandidates = { intListOf(anchorBounds.center.x - menuSize.width / 2) },
-    yCandidates = { intListOf(anchorBounds.bottom, anchorBounds.top - menuSize.height) },
-)
 
 @Composable
 fun MainScreen(
@@ -701,18 +693,13 @@ private fun ModelMenu(
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier) {
-        // Wraps the button so the menu is centered on the button's own width, not the width the header gives it.
+        // Wraps the button so the menu anchors to the button's own width, not the width the header gives it.
         Box {
-            val popupPositionProvider = MenuDefaults.rememberDropdownMenuPopupPositionProvider(ModelMenuAnchor)
             ModelMenuButton(
                 label = selectedModel?.let { modelDisplayName(it) } ?: stringResource(R.string.select_model),
                 onClick = { onExpandedChange(true) },
             )
-            DropdownMenuPopup(
-                expanded = expanded,
-                onDismissRequest = { onExpandedChange(false) },
-                popupPositionProvider = popupPositionProvider,
-            ) {
+            DropdownMenuPopup(expanded = expanded, onDismissRequest = { onExpandedChange(false) }) {
                 val groupCount = if (selectedModel == null) 1 else 2
                 if (selectedModel != null) {
                     DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, groupCount)) {
