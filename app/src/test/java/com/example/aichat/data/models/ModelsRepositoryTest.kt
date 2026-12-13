@@ -199,10 +199,11 @@ class ModelsRepositoryTest {
     }
 
     @Test
-    fun aModelWithoutAnEffortListOffersEveryGatewayEffortExceptNone() {
+    fun aModelWithoutAnEffortListOffersNoEffortAndSendsNone() {
         val model = OpenRouterModel("a/open", "Open", reasoning = ModelReasoning())
 
-        assertEquals(listOf("max", "xhigh", "high", "medium", "low", "minimal"), model.reasoningEfforts)
+        assertEquals(emptyList<String>(), model.reasoningEfforts)
+        assertNull(model.reasoningEffortFor("high"))
     }
 
     @Test

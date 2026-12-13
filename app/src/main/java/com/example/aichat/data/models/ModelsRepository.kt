@@ -28,14 +28,11 @@ data class OpenRouterModel(
     val reasoningMandatory: Boolean get() = reasoning?.mandatory == true
 
     /**
-     * The reasoning efforts the model accepts, highest first, for the reasoning effort menu. It is empty for a model
-     * that does not list reasoning. `none` is left out, because the reasoning setting turns reasoning off.
+     * The reasoning efforts the model lists, highest first, for the reasoning effort menu. It is empty when the model
+     * lists none. `none` is left out, because the reasoning setting turns reasoning off.
      */
     val reasoningEfforts: List<String>
-        get() {
-            val listed = reasoning ?: return emptyList()
-            return (listed.supportedEfforts ?: GatewayReasoningEfforts).filter { it != NoReasoningEffort }
-        }
+        get() = reasoning?.supportedEfforts.orEmpty().filter { it != NoReasoningEffort }
 
     /**
      * The effort a request uses: [saved] when the model accepts it, else the model's default effort, else null, which
@@ -67,7 +64,7 @@ data class ModelArchitecture(
 /**
  * The reasoning settings a model lists. [mandatory] is true when reasoning cannot be turned off, so a request that
  * turns it off is rejected. [supportedEfforts] lists the efforts the model accepts, highest first, and is null when
- * the model has no allowlist. [defaultEffort] is the effort used when none is sent. Other fields are not read.
+ * the model does not list any. [defaultEffort] is the effort used when none is sent. Other fields are not read.
  */
 @Serializable
 data class ModelReasoning(
@@ -77,9 +74,6 @@ data class ModelReasoning(
 )
 
 private const val NoReasoningEffort = "none"
-
-/** Every effort the gateway accepts, highest first. Used for a model whose [ModelReasoning.supportedEfforts] is null. */
-private val GatewayReasoningEfforts = listOf("max", "xhigh", "high", "medium", "low", "minimal", NoReasoningEffort)
 
 private const val TOOLS_PARAMETER = "tools"
 private const val AudioModality = "audio"
