@@ -153,6 +153,7 @@ fun MainScreen(
         onModelRemove = viewModel::onModelRemove,
         onChatsOpenChange = viewModel::onChatsOpenChange,
         onChatSettingsOpenChange = viewModel::onChatSettingsOpenChange,
+        onModelSettingsOpenChange = viewModel::onModelSettingsOpenChange,
         onNewChat = viewModel::onNewChat,
         onOpenSettings = onOpenSettings,
     )
@@ -176,6 +177,17 @@ fun MainScreen(
             shellEnabled = uiState.shellEnabled,
             onShellChange = viewModel::onShellChange,
             onDismissRequest = { viewModel.onChatSettingsOpenChange(false) },
+        )
+    }
+    if (uiState.modelSettingsOpen) {
+        ModelSettingsSheet(
+            zeroDataRetentionEnabled = uiState.zeroDataRetentionEnabled,
+            onZeroDataRetentionChange = viewModel::onZeroDataRetentionChange,
+            streamingEnabled = uiState.streamingEnabled,
+            onStreamingChange = viewModel::onStreamingChange,
+            reasoningEnabled = uiState.reasoningEnabled,
+            onReasoningChange = viewModel::onReasoningChange,
+            onDismissRequest = { viewModel.onModelSettingsOpenChange(false) },
         )
     }
     if (uiState.webSearchSettingsOpen) {
@@ -231,6 +243,7 @@ fun MainContent(
     onNewChat: () -> Unit,
     onOpenSettings: () -> Unit,
     onChatSettingsOpenChange: (Boolean) -> Unit = {},
+    onModelSettingsOpenChange: (Boolean) -> Unit = {},
 ) {
     val density = LocalDensity.current
     var headerHeight by remember { mutableStateOf(0.dp) }
@@ -309,6 +322,8 @@ fun MainContent(
                     streaming = uiState.replying,
                     onStop = onStop,
                     onChatSettingsClick = { onChatSettingsOpenChange(true) },
+                    modelSelected = uiState.selectedModel != null,
+                    onModelSettingsClick = { onModelSettingsOpenChange(true) },
                     media = uiState.pickedMedia,
                     onMediaSelected = onMediaSelected,
                     onMediaRemove = onMediaRemove,

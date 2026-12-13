@@ -320,6 +320,29 @@ class InputBarTest {
     }
 
     @Test
+    fun theModelSettingsItemIsNotListedWhenNoModelIsSelected() {
+        showInputBar(modelSelected = false)
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onAllNodesWithText(context.getString(R.string.model_settings)).assertCountEquals(0)
+    }
+
+    @Test
+    fun choosingModelSettingsFromThePlusMenuRequestsTheModelSettings() {
+        var requests = 0
+        showInputBar(modelSelected = true, onModelSettingsClick = { requests++ })
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText(context.getString(R.string.model_settings)).performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(1, requests)
+    }
+
+    @Test
     fun choosingGalleryFromThePlusMenuRequestsTheGalleryAndClosesTheMenu() {
         var requests = 0
         val menuExpanded = mutableStateOf(false)
@@ -517,6 +540,8 @@ class InputBarTest {
         streaming: Boolean = false,
         onStop: () -> Unit = {},
         onChatSettingsClick: () -> Unit = {},
+        modelSelected: Boolean = false,
+        onModelSettingsClick: () -> Unit = {},
     ) {
         composeTestRule.setContent {
             AIChatTheme {
@@ -530,6 +555,8 @@ class InputBarTest {
                             streaming = streaming,
                             onStop = onStop,
                             onChatSettingsClick = onChatSettingsClick,
+                            modelSelected = modelSelected,
+                            onModelSettingsClick = onModelSettingsClick,
                             imeInsets = FakeImeInsets(imeBottom),
                         )
                     }

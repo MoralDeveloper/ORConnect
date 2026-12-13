@@ -133,7 +133,8 @@ private val InputBarImeSettleTolerance = 24.dp
  *
   * [onSend] runs when the send button is tapped. [sendEnabled] turns the send button off. While [streaming] is
  * true, the primary button turns into a red stop button that calls [onStop]. [onChatSettingsClick] runs when
- * "Chat settings" is picked from the plus menu.
+ * "Server Tools" is picked from the plus menu. [onModelSettingsClick] runs when "Model Settings" is picked, and that
+ * item is listed only while [modelSelected] is true.
  *
   * Picking "Gallery" from the plus menu opens the system photo picker for any images and videos. Picking "Files"
   * opens the system document picker, which offers only the file types OpenRouter reads. The chosen items are passed
@@ -150,6 +151,8 @@ fun InputBar(
     streaming: Boolean = false,
     onStop: () -> Unit = {},
     onChatSettingsClick: () -> Unit = {},
+    modelSelected: Boolean = false,
+    onModelSettingsClick: () -> Unit = {},
     media: List<Uri> = emptyList(),
     onMediaSelected: (List<Uri>) -> Unit = {},
     onMediaRemove: (Uri) -> Unit = {},
@@ -249,6 +252,8 @@ fun InputBar(
         menuExpanded = menuExpanded,
         onMenuExpandedChange = { menuExpanded = it },
         onChatSettingsClick = onChatSettingsClick,
+        modelSelected = modelSelected,
+        onModelSettingsClick = onModelSettingsClick,
         onGalleryClick = { pickMedia.launch(PickVisualMediaRequest(ImageAndVideo)) },
         onFilesClick = { pickFiles.launch(SupportedFileMimeTypes.toTypedArray()) },
         media = media,
@@ -279,7 +284,8 @@ fun InputBar(
  * tests can pin the width, the media and the menu. [media] is shown as thumbnails above the text field.
  * [fieldModifier] is applied to the text field, [onMenuExpandedChange] is called by the plus button, and
  * [onBarClick] runs when the bar is tapped. [onChatSettingsClick] runs when "Chat settings" is picked from the plus
- * menu, [onGalleryClick] runs when "Gallery" is picked, and [onFilesClick] runs when "Files" is picked. [showSend]
+ * menu, [onGalleryClick] runs when "Gallery" is picked, and [onFilesClick] runs when "Files" is picked. [modelSelected]
+ * lists the "Model Settings" item, which calls [onModelSettingsClick]. [showSend]
  * swaps the primary button from voice mode to send, which calls [onSend] when [sendEnabled] is true. [streaming]
  * swaps it to a red stop button instead, which calls [onStop].
  */
@@ -296,6 +302,8 @@ internal fun InputBarContent(
     onMediaRemove: (Uri) -> Unit = {},
     onBarClick: () -> Unit = {},
     onChatSettingsClick: () -> Unit = {},
+    modelSelected: Boolean = false,
+    onModelSettingsClick: () -> Unit = {},
     onGalleryClick: () -> Unit = {},
     onFilesClick: () -> Unit = {},
     showSend: Boolean = false,
@@ -355,6 +363,16 @@ internal fun InputBarContent(
                     onChatSettingsClick()
                 },
             )
+            if (modelSelected) {
+                InputBarMenuItem(
+                    label = R.string.model_settings,
+                    icon = R.drawable.ic_tune,
+                    onClick = {
+                        onMenuExpandedChange(false)
+                        onModelSettingsClick()
+                    },
+                )
+            }
         }
         HorizontalFloatingToolbar(
             expanded = true,

@@ -121,7 +121,7 @@ internal fun ServerToolsContent(
 }
 
 /** The arrow at the end of a row. Tapping it runs [onClick], and [description] is its label for screen readers. */
-private class SwitchRowSettings(@StringRes val description: Int, val onClick: () -> Unit)
+internal class SwitchRowSettings(@StringRes val description: Int, val onClick: () -> Unit)
 
 /**
  * A row with an icon and a label on the left, and a switch on the right. Tapping the row outside the switch runs
@@ -129,7 +129,7 @@ private class SwitchRowSettings(@StringRes val description: Int, val onClick: ()
  * change the value through [onCheckedChange]. Without an arrow, the space for it is kept empty.
  */
 @Composable
-private fun SwitchRow(
+internal fun SwitchRow(
     @StringRes headline: Int,
     @DrawableRes icon: Int,
     checked: Boolean,
