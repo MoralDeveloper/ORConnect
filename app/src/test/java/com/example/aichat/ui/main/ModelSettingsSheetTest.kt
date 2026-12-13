@@ -1,6 +1,10 @@
 package com.example.aichat.ui.main
 
 import androidx.annotation.StringRes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -181,38 +185,87 @@ class ModelSettingsSheetTest {
     }
 
     @Test
-    fun aSamplingFieldShowsItsSavedValue() {
+    fun aSamplingSwitchShowsWhetherItsParameterIsSent() {
         setSheet(
             samplingParameters = listOf("temperature", "top_p"),
             sampling = ModelSamplingSettings(temperature = 0.7f),
         )
 
-        assertFieldText(R.string.model_settings_temperature, "0.7")
-        assertFieldText(R.string.model_settings_top_p, "")
+        samplingSwitch(R.string.model_settings_temperature).assertIsOn()
+        samplingSwitch(R.string.model_settings_top_p).assertIsOff()
+    }
+
+    @Test
+    fun turningASamplingSwitchOnSendsItsDefaultAndOffLeavesItOut() {
+        val changes = mutableListOf<ModelSamplingSettings>()
+        setSheet(
+            samplingParameters = listOf("temperature", "top_p"),
+            sampling = ModelSamplingSettings(temperature = 0.7f),
+            onSamplingChange = { changes += it },
+        )
+
+        samplingSwitch(R.string.model_settings_top_p).performClick()
+        samplingSwitch(R.string.model_settings_temperature).performClick()
+
+        assertEquals(
+            listOf(ModelSamplingSettings(temperature = 0.7f, topP = 1f), ModelSamplingSettings(topP = 1f)),
+            changes,
+        )
+    }
+
+    @Test
+    fun aSamplingFieldShowsItsSavedValueAndTheDefaultWhileItsSwitchIsOff() {
+        setSheet(
+            samplingParameters = listOf("temperature", "top_p"),
+            sampling = ModelSamplingSettings(temperature = 0.7f),
+        )
+
+        assertFieldText(R.string.model_settings_temperature, "0.70")
+        assertFieldText(R.string.model_settings_top_p, "1.00")
+    }
+
+    @Test
+    fun turningASwitchOnShowsItsDefaultInTheFieldAndEnablesIt() {
+        setSheet(samplingParameters = listOf("top_p"))
+
+        samplingField(R.string.model_settings_top_p).assertIsNotEnabled()
+        samplingSwitch(R.string.model_settings_top_p).performClick()
+
+        samplingField(R.string.model_settings_top_p).assertIsEnabled()
+        assertFieldText(R.string.model_settings_top_p, "1.00")
     }
 
     @Test
     fun typingADecimalSendsItsValueAsItIsTyped() {
         val temperatures = mutableListOf<Float?>()
-        setSheet(samplingParameters = listOf("temperature"), onSamplingChange = { temperatures += it.temperature })
+        setSheet(
+            samplingParameters = listOf("temperature"),
+            sampling = ModelSamplingSettings(temperature = 0.7f),
+            onSamplingChange = { temperatures += it.temperature },
+        )
 
-        typeInto(samplingField(R.string.model_settings_temperature), "0.5")
+        replaceText(samplingField(R.string.model_settings_temperature), "0.5")
 
-        assertEquals(listOf<Float?>(0f, 0f, 0.5f), temperatures)
+        assertEquals(0.5f, temperatures.last()!!, 0f)
+        assertFieldText(R.string.model_settings_temperature, "0.5")
     }
 
     @Test
     fun aCommaIsReadAsTheDecimalPoint() {
         val temperatures = mutableListOf<Float?>()
-        setSheet(samplingParameters = listOf("temperature"), onSamplingChange = { temperatures += it.temperature })
+        setSheet(
+            samplingParameters = listOf("temperature"),
+            sampling = ModelSamplingSettings(temperature = 0.7f),
+            onSamplingChange = { temperatures += it.temperature },
+        )
 
-        typeInto(samplingField(R.string.model_settings_temperature), "1,5")
+        replaceText(samplingField(R.string.model_settings_temperature), "1,5")
 
         assertEquals(1.5f, temperatures.last()!!, 0f)
     }
 
     @Test
-    fun clearingADecimalFieldLeavesThatParameterOut() {
+    fun clearingTheFieldSendsNothingAndShowsAnError() {
         val temperatures = mutableListOf<Float?>()
         setSheet(
             samplingParameters = listOf("temperature"),
@@ -223,15 +276,21 @@ class ModelSettingsSheetTest {
         samplingField(R.string.model_settings_temperature).performTextClearance()
         composeTestRule.waitForIdle()
 
-        assertEquals(listOf<Float?>(null), temperatures)
+        assertEquals(emptyList<Float?>(), temperatures)
+        composeTestRule.onNodeWithText(context.getString(R.string.model_settings_number_error, "0.0", "2.0"))
+            .assertIsDisplayed()
     }
 
     @Test
     fun aValueOutsideTheRangeIsNotSentAndShowsAnError() {
         val temperatures = mutableListOf<Float?>()
-        setSheet(samplingParameters = listOf("temperature"), onSamplingChange = { temperatures += it.temperature })
+        setSheet(
+            samplingParameters = listOf("temperature"),
+            sampling = ModelSamplingSettings(temperature = 0.7f),
+            onSamplingChange = { temperatures += it.temperature },
+        )
 
-        typeInto(samplingField(R.string.model_settings_temperature), "3")
+        replaceText(samplingField(R.string.model_settings_temperature), "3")
 
         assertEquals(emptyList<Float?>(), temperatures)
         composeTestRule.onNodeWithText(context.getString(R.string.model_settings_number_error, "0.0", "2.0"))
@@ -243,22 +302,41 @@ class ModelSettingsSheetTest {
         val penalties = mutableListOf<Float?>()
         setSheet(
             samplingParameters = listOf("frequency_penalty"),
+            sampling = ModelSamplingSettings(frequencyPenalty = 0.5f),
             onSamplingChange = { penalties += it.frequencyPenalty },
         )
 
-        typeInto(samplingField(R.string.model_settings_frequency_penalty), "-1")
+        replaceText(samplingField(R.string.model_settings_frequency_penalty), "-1")
 
-        assertEquals(listOf<Float?>(-1f), penalties)
+        assertEquals(-1f, penalties.last()!!, 0f)
     }
 
     @Test
     fun theTopKFieldDoesNotTakeAMinusSign() {
         val topKs = mutableListOf<Int?>()
-        setSheet(samplingParameters = listOf("top_k"), onSamplingChange = { topKs += it.topK })
+        setSheet(
+            samplingParameters = listOf("top_k"),
+            sampling = ModelSamplingSettings(topK = 5),
+            onSamplingChange = { topKs += it.topK },
+        )
 
-        typeInto(samplingField(R.string.model_settings_top_k), "-")
+        replaceText(samplingField(R.string.model_settings_top_k), "-")
 
         assertEquals(emptyList<Int?>(), topKs)
+    }
+
+    @Test
+    fun theTopKFieldAcceptsAValueAboveTheSliderTop() {
+        val topKs = mutableListOf<Int?>()
+        setSheet(
+            samplingParameters = listOf("top_k"),
+            sampling = ModelSamplingSettings(topK = 5),
+            onSamplingChange = { topKs += it.topK },
+        )
+
+        replaceText(samplingField(R.string.model_settings_top_k), "250")
+
+        assertEquals(250, topKs.last())
     }
 
     @Test
@@ -266,6 +344,7 @@ class ModelSettingsSheetTest {
         val seeds = mutableListOf<Int?>()
         setSheet(samplingParameters = listOf("seed"), onSamplingChange = { seeds += it.seed })
 
+        // Each key is typed on its own, as a key press is, so each digit is a change of its own.
         typeInto(samplingField(R.string.model_settings_seed), "4")
         typeInto(samplingField(R.string.model_settings_seed), "2")
 
@@ -281,6 +360,13 @@ class ModelSettingsSheetTest {
         typeInto(samplingField(R.string.model_settings_seed), "a")
 
         assertEquals(listOf(4), seeds)
+    }
+
+    /** Replaces the text of [field] with [text], one key at a time. */
+    private fun replaceText(field: SemanticsNodeInteraction, text: String) {
+        field.performTextClearance()
+        composeTestRule.waitForIdle()
+        typeInto(field, text)
     }
 
     /** Types [text] one key at a time, as a keyboard does, so each character is a change of its own. */
@@ -299,6 +385,10 @@ class ModelSettingsSheetTest {
         val text = samplingField(label).fetchSemanticsNode().config[SemanticsProperties.EditableText].text
         assertEquals(expected, text)
     }
+
+    private fun samplingSwitch(@StringRes label: Int) = composeTestRule.onNode(
+        isToggleable() and hasContentDescription(context.getString(label)),
+    )
 
     private fun zeroDataRetentionSwitch() = composeTestRule.onNode(
         isToggleable() and hasContentDescription(context.getString(R.string.model_settings_zero_data_retention)),
@@ -329,6 +419,8 @@ class ModelSettingsSheetTest {
         onDismissRequest: () -> Unit = {},
     ) {
         composeTestRule.setContent {
+            // The sampling value is kept as the sheet keeps it, so a change shows in the switch, slider, and field.
+            var currentSampling by remember { mutableStateOf(sampling) }
             AIChatTheme {
                 ModelSettingsSheet(
                     zeroDataRetentionEnabled = zeroDataRetentionEnabled,
@@ -341,9 +433,12 @@ class ModelSettingsSheetTest {
                     reasoningEffort = reasoningEffort,
                     reasoningEffortOptions = reasoningEffortOptions,
                     onReasoningEffortChange = onReasoningEffortChange,
-                    sampling = sampling,
+                    sampling = currentSampling,
                     samplingParameters = samplingParameters,
-                    onSamplingChange = onSamplingChange,
+                    onSamplingChange = {
+                        currentSampling = it
+                        onSamplingChange(it)
+                    },
                     onDismissRequest = onDismissRequest,
                 )
             }
@@ -351,4 +446,3 @@ class ModelSettingsSheetTest {
         composeTestRule.waitForIdle()
     }
 }
-
