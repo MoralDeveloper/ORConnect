@@ -186,6 +186,7 @@ fun MainScreen(
             streamingEnabled = uiState.streamingEnabled,
             onStreamingChange = viewModel::onStreamingChange,
             reasoningEnabled = uiState.reasoningEnabled,
+            reasoningMandatory = uiState.reasoningMandatory,
             onReasoningChange = viewModel::onReasoningChange,
             onDismissRequest = { viewModel.onModelSettingsOpenChange(false) },
         )

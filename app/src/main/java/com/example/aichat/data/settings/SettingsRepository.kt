@@ -81,6 +81,16 @@ class SettingsRepository(
         saveList(KeySelectedModel, listOfNotNull(model), OpenRouterModel.serializer())
     }
 
+    /**
+     * Returns whether the saved selection was taken from the catalog, so it lists its reasoning. A selection saved by an
+     * earlier build was not, and is read from the catalog again.
+     */
+    fun loadSelectedModelFromCatalog(): Boolean = preferences.getBoolean(KeySelectedModelFromCatalog, false)
+
+    fun saveSelectedModelFromCatalog(fromCatalog: Boolean) {
+        preferences.edit { putBoolean(KeySelectedModelFromCatalog, fromCatalog) }
+    }
+
     /** Returns the model chosen for audio input, or null when none is chosen. */
     fun loadAudioModel(): OpenRouterModel? = loadList(KeyAudioModel, OpenRouterModel.serializer()).firstOrNull()
 
@@ -195,6 +205,7 @@ class SettingsRepository(
         // Stored as a list that holds at most one model. The key is unchanged, so a saved selection is kept after
         // an update. A list saved by an earlier build loads its first model.
         private const val KeySelectedModel = "selected_models"
+        private const val KeySelectedModelFromCatalog = "selected_model_from_catalog"
         private const val KeyAudioModel = "audio_model"
         private const val KeyWebSearchEnabled = "web_search_enabled"
         private const val KeyWebSearchEngine = "web_search_engine"

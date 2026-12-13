@@ -117,6 +117,10 @@ data class MainUiState(
     /** True when the selected model runs web search natively. */
     val nativeWebSearchAvailable: Boolean
         get() = selectedModel?.let { it.id in nativeWebSearchModelIds } == true
+
+    /** True when the selected model reasons on every request, so the reasoning setting cannot turn it off. */
+    val reasoningMandatory: Boolean
+        get() = selectedModel?.reasoningMandatory == true
 }
 
 class MainViewModel(
@@ -156,18 +160,18 @@ class MainViewModel(
             val chats = withContext(storageDispatcher) { chatHistoryRepository.loadChats() }
             _uiState.update { it.copy(chats = chats) }
         }
-        viewModelScope.launch { refreshSelectedModelWithoutParameters() }
+        viewModelScope.launch { refreshSelectedModel() }
     }
 
     /**
-     * A selection saved before the catalog's `supported_parameters` were read has none, so its
-     * [OpenRouterModel.supportsTools] is false. When the selected model is like that, the catalog is read and the
+     * A selection saved by an earlier build lacks the catalog's `supported_parameters` and `reasoning`, so its
+     * [OpenRouterModel.supportsTools] is false and its reasoning flag is unknown. Once, the catalog is read and the
      * selection is replaced by its current entry. A selection missing from the catalog, or a catalog that cannot be
-     * read, is kept as it was saved.
+     * read, is kept as it was saved. A catalog that cannot be read is tried again on the next launch.
      */
-    private suspend fun refreshSelectedModelWithoutParameters() {
+    private suspend fun refreshSelectedModel() {
         val saved = _uiState.value.selectedModel ?: return
-        if (saved.supportedParameters.isNotEmpty()) return
+        if (settingsRepository.loadSelectedModelFromCatalog()) return
         val catalog = try {
             withContext(storageDispatcher) { modelsRepository.loadModels() }
         } catch (error: IOException) {
@@ -178,6 +182,7 @@ class MainViewModel(
         val refreshed = catalog.firstOrNull { it.id == saved.id } ?: saved
         _uiState.update { it.copy(selectedModel = refreshed) }
         settingsRepository.saveSelectedModel(refreshed)
+        settingsRepository.saveSelectedModelFromCatalog(true)
     }
 
     fun onInputChange(text: String) {
@@ -295,7 +300,8 @@ class MainViewModel(
                 onChatTitle = { namedTitle = it },
                 zeroDataRetention = settings.zeroDataRetentionEnabled,
                 streaming = settings.streamingEnabled,
-                reasoning = settings.reasoningEnabled,
+                // A model that reasons on every request is rejected when reasoning is off, so it is always asked for.
+                reasoning = settings.reasoningEnabled || settings.reasoningMandatory,
             ).collect { fragment ->
                 reply.append(fragment)
                 _uiState.update { state ->
@@ -507,6 +513,7 @@ class MainViewModel(
     /** Selects [model] as the model that answers chat messages, replacing any model selected before. */
     fun onModelSelect(model: OpenRouterModel) {
         settingsRepository.saveSelectedModel(model)
+        settingsRepository.saveSelectedModelFromCatalog(true)
         _uiState.update { it.copy(selectedModel = model) }
     }
 

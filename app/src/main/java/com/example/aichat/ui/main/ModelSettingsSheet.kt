@@ -23,6 +23,7 @@ fun ModelSettingsSheet(
     streamingEnabled: Boolean,
     onStreamingChange: (Boolean) -> Unit,
     reasoningEnabled: Boolean,
+    reasoningMandatory: Boolean,
     onReasoningChange: (Boolean) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
@@ -36,6 +37,7 @@ fun ModelSettingsSheet(
             streamingEnabled = streamingEnabled,
             onStreamingChange = onStreamingChange,
             reasoningEnabled = reasoningEnabled,
+            reasoningMandatory = reasoningMandatory,
             onReasoningChange = onReasoningChange,
         )
     }
@@ -43,7 +45,8 @@ fun ModelSettingsSheet(
 
 /**
  * The rows of the model settings sheet. It holds no state, so previews and screenshot tests can show each state.
- * Tapping a row turns its switch on or off, the same as the switch itself.
+ * Tapping a row turns its switch on or off, the same as the switch itself. When [reasoningMandatory] is true, the
+ * model reasons on every request: the reasoning row is greyed out, its switch is on, and it cannot be changed.
  */
 @Composable
 internal fun ModelSettingsContent(
@@ -52,6 +55,7 @@ internal fun ModelSettingsContent(
     streamingEnabled: Boolean,
     onStreamingChange: (Boolean) -> Unit,
     reasoningEnabled: Boolean,
+    reasoningMandatory: Boolean,
     onReasoningChange: (Boolean) -> Unit,
 ) {
     SwitchRow(
@@ -71,9 +75,10 @@ internal fun ModelSettingsContent(
     SwitchRow(
         headline = R.string.model_settings_reasoning,
         icon = R.drawable.ic_psychology,
-        checked = reasoningEnabled,
+        checked = reasoningMandatory || reasoningEnabled,
         onCheckedChange = onReasoningChange,
         onRowClick = { onReasoningChange(!reasoningEnabled) },
+        enabled = !reasoningMandatory,
     )
 }
 
@@ -89,6 +94,7 @@ private fun ModelSettingsSheetPreview() {
                     streamingEnabled = true,
                     onStreamingChange = {},
                     reasoningEnabled = false,
+                    reasoningMandatory = false,
                     onReasoningChange = {},
                 )
             }

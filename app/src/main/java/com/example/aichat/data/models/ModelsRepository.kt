@@ -11,7 +11,7 @@ import java.io.IOException
 /**
  * One entry from the OpenRouter catalog. Variants such as `:free` are separate entries with their own [id].
  * [supportedParameters] lists the request parameters the model accepts, such as `tools`. [architecture] lists the
- * input types the model reads.
+ * input types the model reads. [reasoning] is null for a model that does not reason, or is a dynamic router.
  */
 @Serializable
 data class OpenRouterModel(
@@ -19,9 +19,13 @@ data class OpenRouterModel(
     val name: String = "",
     @SerialName("supported_parameters") val supportedParameters: List<String> = emptyList(),
     val architecture: ModelArchitecture = ModelArchitecture(),
+    val reasoning: ModelReasoning? = null,
 ) {
     /** True when the model accepts the `tools` parameter, which lets it call the functions the app offers. */
     val supportsTools: Boolean get() = TOOLS_PARAMETER in supportedParameters
+
+    /** True when the model reasons on every request, so reasoning cannot be turned off for it. */
+    val reasoningMandatory: Boolean get() = reasoning?.mandatory == true
 
     /** True when the model accepts audio as input. */
     val supportsAudioInput: Boolean get() = AudioModality in architecture.inputModalities
@@ -35,6 +39,13 @@ data class OpenRouterModel(
 data class ModelArchitecture(
     @SerialName("input_modalities") val inputModalities: List<String> = emptyList(),
 )
+
+/**
+ * The reasoning settings a model lists. [mandatory] is true when reasoning cannot be turned off, so a request that
+ * turns it off is rejected. Other fields of the catalog entry, such as the default state, are not read.
+ */
+@Serializable
+data class ModelReasoning(val mandatory: Boolean = false)
 
 private const val TOOLS_PARAMETER = "tools"
 private const val AudioModality = "audio"

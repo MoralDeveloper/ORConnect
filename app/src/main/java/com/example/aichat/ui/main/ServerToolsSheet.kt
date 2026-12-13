@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -126,7 +127,8 @@ internal class SwitchRowSettings(@StringRes val description: Int, val onClick: (
 /**
  * A row with an icon and a label on the left, and a switch on the right. Tapping the row outside the switch runs
  * [onRowClick]. When [settings] is set, the row also has an arrow that runs its click. Only the switch and the row tap
- * change the value through [onCheckedChange]. Without an arrow, the space for it is kept empty.
+ * change the value through [onCheckedChange]. Without an arrow, the space for it is kept empty. When [enabled] is
+ * false, the row is greyed out, and neither the row nor the switch can be tapped.
  */
 @Composable
 internal fun SwitchRow(
@@ -136,14 +138,16 @@ internal fun SwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     onRowClick: () -> Unit,
     settings: SwitchRowSettings? = null,
+    enabled: Boolean = true,
 ) {
     val label = stringResource(headline)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = ServerToolsRowMinHeight)
+            .alpha(if (enabled) 1f else DisabledRowAlpha)
             .clip(MaterialTheme.shapes.large)
-            .clickable(onClick = onRowClick)
+            .clickable(enabled = enabled, onClick = onRowClick)
             .padding(start = ServerToolsRowStartPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -164,6 +168,7 @@ internal fun SwitchRow(
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
+            enabled = enabled,
             modifier = Modifier.semantics { contentDescription = label },
         )
         if (settings != null) {

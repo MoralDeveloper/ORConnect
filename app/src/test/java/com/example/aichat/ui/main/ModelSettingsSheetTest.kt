@@ -1,6 +1,8 @@
 package com.example.aichat.ui.main
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasContentDescription
@@ -88,6 +90,25 @@ class ModelSettingsSheetTest {
         assertEquals(1, dismissals)
     }
 
+    @Test
+    fun aMandatoryReasoningSwitchIsOnAndCannotBeTurnedOff() {
+        val requests = mutableListOf<Boolean>()
+        setSheet(reasoningEnabled = false, reasoningMandatory = true, onReasoningChange = { requests += it })
+
+        reasoningSwitch().assertIsOn().assertIsNotEnabled()
+        composeTestRule.onNodeWithText(context.getString(R.string.model_settings_reasoning)).performClick()
+        reasoningSwitch().performClick()
+
+        assertEquals(emptyList<Boolean>(), requests)
+    }
+
+    @Test
+    fun aReasoningSwitchIsEnabledWhenReasoningIsOptional() {
+        setSheet(reasoningEnabled = false, reasoningMandatory = false)
+
+        reasoningSwitch().assertIsOff().assertIsEnabled()
+    }
+
     private fun zeroDataRetentionSwitch() = composeTestRule.onNode(
         isToggleable() and hasContentDescription(context.getString(R.string.model_settings_zero_data_retention)),
     )
@@ -106,6 +127,7 @@ class ModelSettingsSheetTest {
         streamingEnabled: Boolean = true,
         onStreamingChange: (Boolean) -> Unit = {},
         reasoningEnabled: Boolean = false,
+        reasoningMandatory: Boolean = false,
         onReasoningChange: (Boolean) -> Unit = {},
         onDismissRequest: () -> Unit = {},
     ) {
@@ -117,6 +139,7 @@ class ModelSettingsSheetTest {
                     streamingEnabled = streamingEnabled,
                     onStreamingChange = onStreamingChange,
                     reasoningEnabled = reasoningEnabled,
+                    reasoningMandatory = reasoningMandatory,
                     onReasoningChange = onReasoningChange,
                     onDismissRequest = onDismissRequest,
                 )

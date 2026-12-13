@@ -10,6 +10,7 @@ import com.example.aichat.data.chat.ChatService
 import com.example.aichat.data.chat.ChatStreamException
 import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.models.ModelArchitecture
+import com.example.aichat.data.models.ModelReasoning
 import com.example.aichat.data.models.ModelsTransport
 import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.data.settings.MaxWebSearchResults
@@ -225,8 +226,24 @@ class MainViewModelTest {
     }
 
     @Test
-    fun theCatalogIsNotReadWhenTheSavedSelectionAlreadyListsItsParameters() {
+    fun aSelectionSavedBeforeTheCatalogListedItsReasoningTakesTheCatalogEntryOnlyOnce() {
         settings.saveSelectedModel(GPT.copy(supportedParameters = listOf("tools")))
+        val catalog = catalogOf(GPT.copy(supportedParameters = listOf("tools"), reasoning = MANDATORY))
+        val transport = CatalogTransport(catalog)
+
+        val nextLaunch = newViewModel(modelsTransport = transport)
+
+        assertTrue(nextLaunch.uiState.value.reasoningMandatory)
+        assertTrue(SettingsRepository(preferences, testSecretCipher()).loadSelectedModel()!!.reasoningMandatory)
+        val later = CatalogTransport(EmptyCatalog)
+        newViewModel(modelsTransport = later)
+        assertEquals(0, later.requests)
+    }
+
+    @Test
+    fun theCatalogIsNotReadForASelectionTakenFromIt() {
+        settings.saveSelectedModel(GPT.copy(supportedParameters = listOf("tools"), reasoning = MANDATORY))
+        settings.saveSelectedModelFromCatalog(true)
         val transport = CatalogTransport(EmptyCatalog)
 
         newViewModel(modelsTransport = transport)
@@ -629,6 +646,25 @@ class MainViewModelTest {
             assertFalse(it.streaming)
             assertTrue(it.reasoning)
         }
+    }
+
+    @Test
+    fun aModelThatReasonsOnEveryRequestIsSentWithReasoningOnEvenWhenTheSettingIsOff() {
+        viewModel.onModelSelect(GPT.copy(reasoning = MANDATORY))
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+
+        assertTrue(chatService.requests.last().reasoning)
+        assertFalse(viewModel.uiState.value.reasoningEnabled)
+    }
+
+    @Test
+    fun reasoningIsMandatoryOnlyWhileTheSelectedModelSaysSo() {
+        viewModel.onModelSelect(GPT.copy(reasoning = MANDATORY))
+        assertTrue(viewModel.uiState.value.reasoningMandatory)
+
+        viewModel.onModelSelect(GPT.copy(reasoning = ModelReasoning(mandatory = false)))
+        assertFalse(viewModel.uiState.value.reasoningMandatory)
     }
 
     @Test
@@ -1216,6 +1252,7 @@ class MainViewModelTest {
             architecture = ModelArchitecture(listOf("text", "image")),
         )
         val CLAUDE = OpenRouterModel("anthropic/claude-sonnet-4.5", "Anthropic: Claude Sonnet 4.5")
+        val MANDATORY = ModelReasoning(mandatory = true)
         val USER_HI = ChatMessage(ChatRole.USER, "Hi")
         const val EmptyCatalog = """{"data": []}"""
         const val EndpointsWithNativeSearch =
@@ -1228,7 +1265,8 @@ class MainViewModelTest {
             postfix = "]}",
         ) { model ->
             val parameters = model.supportedParameters.joinToString { "\"$it\"" }
-            """{"id": "${model.id}", "name": "${model.name}", "supported_parameters": [$parameters]}"""
+            val reasoning = model.reasoning?.let { """, "reasoning": {"mandatory": ${it.mandatory}}""" }.orEmpty()
+            """{"id": "${model.id}", "name": "${model.name}", "supported_parameters": [$parameters]$reasoning}"""
         }
     }
 }

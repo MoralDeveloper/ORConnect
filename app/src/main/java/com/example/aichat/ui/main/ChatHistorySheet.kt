@@ -59,8 +59,9 @@ private val RowVerticalPadding = 12.dp
 private val PinIconSize = 16.dp
 private val PinIconGap = 8.dp
 
-// Opacity of the chat rows while a reply streams in. Matches the disabled content opacity in Material.
-private const val DisabledRowAlpha = 0.38f
+// Opacity of the chat rows while a reply streams in, and of disabled rows in the side sheets.
+// Matches the disabled content opacity in Material.
+internal const val DisabledRowAlpha = 0.38f
 
 /**
  * The chat history side sheet, opened from the menu button on the left. It starts a new chat and lists the saved

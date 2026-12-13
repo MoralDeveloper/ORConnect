@@ -155,6 +155,29 @@ class ModelsRepositoryTest {
     }
 
     @Test
+    fun aModelReasonsOnEveryRequestWhenTheCatalogSaysReasoningIsMandatory() {
+        val transport = FakeTransport { url, _ ->
+            if (url.contains("offset=0")) {
+                """{"data":[
+                    {"id":"a/always","name":"Always","reasoning":{"mandatory":true,"default_enabled":true,
+                        "supported_efforts":["high"],"default_effort":"high"}},
+                    {"id":"a/optional","name":"Optional","reasoning":{"mandatory":false,"default_enabled":false}},
+                    {"id":"a/none","name":"None","reasoning":null},
+                    {"id":"a/unlisted","name":"Unlisted"}
+                ]}"""
+            } else {
+                catalogJson()
+            }
+        }
+
+        val models = runBlocking { ModelsRepository(settings, transport).loadModels() }
+
+        assertEquals(listOf(true, false, false, false), models.map { it.reasoningMandatory })
+        assertEquals(ModelReasoning(mandatory = false), models[1].reasoning)
+        assertEquals(null, models[2].reasoning)
+    }
+
+    @Test
     fun whenBothEndpointsFailTheLoadThrows() {
         settings.saveOpenRouterKey("sk-or-v1-invalid")
         val transport = FakeTransport { url, _ ->
