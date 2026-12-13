@@ -1,17 +1,21 @@
 package com.example.aichat.ui.main
 
+import androidx.annotation.StringRes
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import com.example.aichat.R
+import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.ui.theme.AIChatTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -156,6 +160,84 @@ class ModelSettingsSheetTest {
         composeTestRule.onNodeWithText(context.getString(R.string.model_settings_reasoning_effort)).assertIsNotEnabled()
     }
 
+    @Test
+    fun aSamplingRowIsShownOnlyForAParameterTheModelLists() {
+        setSheet(samplingParameters = listOf("temperature", "seed"))
+
+        composeTestRule.onNodeWithText(context.getString(R.string.model_settings_temperature)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.model_settings_seed)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.model_settings_top_k)).assertDoesNotExist()
+    }
+
+    @Test
+    fun noSamplingRowIsShownForAModelThatListsNoSamplingParameter() {
+        setSheet(samplingParameters = emptyList())
+
+        composeTestRule.onNodeWithText(context.getString(R.string.model_settings_temperature)).assertDoesNotExist()
+        composeTestRule.onNodeWithText(context.getString(R.string.model_settings_seed)).assertDoesNotExist()
+    }
+
+    @Test
+    fun aSamplingSwitchShowsWhetherItsParameterIsSent() {
+        setSheet(
+            samplingParameters = listOf("temperature", "top_p"),
+            sampling = ModelSamplingSettings(temperature = 0.7f),
+        )
+
+        samplingSwitch(R.string.model_settings_temperature).assertIsOn()
+        samplingSwitch(R.string.model_settings_top_p).assertIsOff()
+    }
+
+    @Test
+    fun turningASamplingSwitchOnSendsItsDefaultAndOffLeavesItOut() {
+        val changes = mutableListOf<ModelSamplingSettings>()
+        setSheet(
+            samplingParameters = listOf("temperature", "top_p"),
+            sampling = ModelSamplingSettings(temperature = 0.7f),
+            onSamplingChange = { changes += it },
+        )
+
+        samplingSwitch(R.string.model_settings_top_p).performClick()
+        samplingSwitch(R.string.model_settings_temperature).performClick()
+
+        assertEquals(
+            listOf(ModelSamplingSettings(temperature = 0.7f, topP = 1f), ModelSamplingSettings()),
+            changes,
+        )
+    }
+
+    @Test
+    fun theSeedFieldSendsEachWholeNumberTyped() {
+        val seeds = mutableListOf<Int?>()
+        setSheet(samplingParameters = listOf("seed"), onSamplingChange = { seeds += it.seed })
+
+        // Each key is typed on its own, as a key press is, so each digit is a change of its own.
+        typeIntoSeedField("4")
+        typeIntoSeedField("2")
+
+        assertEquals(listOf(4, 42), seeds)
+    }
+
+    @Test
+    fun theSeedFieldDoesNotTakeLetters() {
+        val seeds = mutableListOf<Int?>()
+        setSheet(samplingParameters = listOf("seed"), onSamplingChange = { seeds += it.seed })
+
+        typeIntoSeedField("4")
+        typeIntoSeedField("a")
+
+        assertEquals(listOf(4), seeds)
+    }
+
+    private fun typeIntoSeedField(text: String) {
+        composeTestRule.onNode(hasSetTextAction()).performTextInput(text)
+        composeTestRule.waitForIdle()
+    }
+
+    private fun samplingSwitch(@StringRes label: Int) = composeTestRule.onNode(
+        isToggleable() and hasContentDescription(context.getString(label)),
+    )
+
     private fun zeroDataRetentionSwitch() = composeTestRule.onNode(
         isToggleable() and hasContentDescription(context.getString(R.string.model_settings_zero_data_retention)),
     )
@@ -179,6 +261,9 @@ class ModelSettingsSheetTest {
         reasoningEffort: String? = "medium",
         reasoningEffortOptions: List<String> = listOf("high", "medium", "low"),
         onReasoningEffortChange: (String) -> Unit = {},
+        sampling: ModelSamplingSettings = ModelSamplingSettings(),
+        samplingParameters: List<String> = emptyList(),
+        onSamplingChange: (ModelSamplingSettings) -> Unit = {},
         onDismissRequest: () -> Unit = {},
     ) {
         composeTestRule.setContent {
@@ -194,6 +279,9 @@ class ModelSettingsSheetTest {
                     reasoningEffort = reasoningEffort,
                     reasoningEffortOptions = reasoningEffortOptions,
                     onReasoningEffortChange = onReasoningEffortChange,
+                    sampling = sampling,
+                    samplingParameters = samplingParameters,
+                    onSamplingChange = onSamplingChange,
                     onDismissRequest = onDismissRequest,
                 )
             }
@@ -201,3 +289,4 @@ class ModelSettingsSheetTest {
         composeTestRule.waitForIdle()
     }
 }
+

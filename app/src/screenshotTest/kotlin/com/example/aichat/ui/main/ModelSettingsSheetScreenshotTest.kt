@@ -7,6 +7,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
+import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.ui.components.ModalSideSheetContent
 import com.example.aichat.ui.theme.AIChatTheme
 
@@ -55,6 +56,18 @@ fun ModelSettingsReasoningEffortMenuPortrait() {
     }
 }
 
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun ModelSettingsSamplingPortrait() {
+    AIChatTheme {
+        ModelSettingsOnScreen(
+            samplingParameters = listOf("temperature", "top_p", "top_k", "seed"),
+            sampling = ModelSamplingSettings(temperature = 0.7f, seed = 42),
+        )
+    }
+}
+
 // Places the sheet panel at the end edge, as the dialog does on screen.
 @Composable
 private fun ModelSettingsOnScreen(
@@ -63,6 +76,8 @@ private fun ModelSettingsOnScreen(
     reasoningEnabled: Boolean = false,
     reasoningMandatory: Boolean = false,
     effortMenuOpen: Boolean = false,
+    samplingParameters: List<String> = emptyList(),
+    sampling: ModelSamplingSettings = ModelSamplingSettings(),
 ) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
         ModalSideSheetContent(headline = "Model Settings", onCloseClick = {}) {
@@ -79,7 +94,11 @@ private fun ModelSettingsOnScreen(
                 effortMenuOpen = effortMenuOpen,
                 onEffortMenuOpenChange = {},
                 onReasoningEffortChange = {},
+                sampling = sampling,
+                samplingParameters = samplingParameters,
+                onSamplingChange = {},
             )
         }
     }
 }
+

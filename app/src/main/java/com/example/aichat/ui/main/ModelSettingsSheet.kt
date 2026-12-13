@@ -4,6 +4,8 @@ import androidx.annotation.StringRes
 import androidx.collection.intListOf
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CheckableDropdownMenuItem
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuPopup
@@ -33,6 +37,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.example.aichat.R
+import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.ui.components.ModalSideSheet
 import com.example.aichat.ui.components.ModalSideSheetContent
 import com.example.aichat.ui.theme.AIChatTheme
@@ -53,6 +58,9 @@ fun ModelSettingsSheet(
     reasoningEffort: String?,
     reasoningEffortOptions: List<String>,
     onReasoningEffortChange: (String) -> Unit,
+    sampling: ModelSamplingSettings,
+    samplingParameters: List<String>,
+    onSamplingChange: (ModelSamplingSettings) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
     // Whether the reasoning effort menu is open. It is kept across rotation, as the menu belongs to this sheet.
@@ -74,6 +82,9 @@ fun ModelSettingsSheet(
             effortMenuOpen = effortMenuOpen,
             onEffortMenuOpenChange = { effortMenuOpen = it },
             onReasoningEffortChange = onReasoningEffortChange,
+            sampling = sampling,
+            samplingParameters = samplingParameters,
+            onSamplingChange = onSamplingChange,
         )
     }
 }
@@ -83,10 +94,11 @@ fun ModelSettingsSheet(
  * Tapping a row turns its switch on or off, the same as the switch itself. When [reasoningMandatory] is true, the
  * model reasons on every request: the reasoning row is greyed out, its switch is on, and it cannot be changed.
  * The reasoning effort row lists the efforts of the model under [reasoningEffortOptions]. It is greyed out while
- * reasoning is off, and when the model lists no efforts.
+ * reasoning is off, and when the model lists no efforts. The sampling rows follow, one for each of the
+ * [samplingParameters] the model lists.
  */
 @Composable
-internal fun ModelSettingsContent(
+internal fun ColumnScope.ModelSettingsContent(
     zeroDataRetentionEnabled: Boolean,
     onZeroDataRetentionChange: (Boolean) -> Unit,
     streamingEnabled: Boolean,
@@ -99,38 +111,52 @@ internal fun ModelSettingsContent(
     effortMenuOpen: Boolean,
     onEffortMenuOpenChange: (Boolean) -> Unit,
     onReasoningEffortChange: (String) -> Unit,
+    sampling: ModelSamplingSettings,
+    samplingParameters: List<String>,
+    onSamplingChange: (ModelSamplingSettings) -> Unit,
 ) {
-    SwitchRow(
-        headline = R.string.model_settings_zero_data_retention,
-        icon = R.drawable.ic_shield_lock,
-        checked = zeroDataRetentionEnabled,
-        onCheckedChange = onZeroDataRetentionChange,
-        onRowClick = { onZeroDataRetentionChange(!zeroDataRetentionEnabled) },
-    )
-    SwitchRow(
-        headline = R.string.model_settings_streaming,
-        icon = R.drawable.ic_stream,
-        checked = streamingEnabled,
-        onCheckedChange = onStreamingChange,
-        onRowClick = { onStreamingChange(!streamingEnabled) },
-    )
-    SwitchRow(
-        headline = R.string.model_settings_reasoning,
-        icon = R.drawable.ic_psychology,
-        checked = reasoningMandatory || reasoningEnabled,
-        onCheckedChange = onReasoningChange,
-        onRowClick = { onReasoningChange(!reasoningEnabled) },
-        enabled = !reasoningMandatory,
-    )
-    ReasoningEffortRow(
-        efforts = reasoningEffortOptions,
-        selectedEffort = reasoningEffort,
-        enabled = (reasoningMandatory || reasoningEnabled) && reasoningEffortOptions.isNotEmpty(),
-        menuOpen = effortMenuOpen,
-        onMenuOpenChange = onEffortMenuOpenChange,
-        onEffortSelect = onReasoningEffortChange,
-    )
+    // The rows scroll as a group, because the sampling rows can make them taller than the sheet.
+    Column(
+        modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+    ) {
+        SwitchRow(
+            headline = R.string.model_settings_zero_data_retention,
+            icon = R.drawable.ic_shield_lock,
+            checked = zeroDataRetentionEnabled,
+            onCheckedChange = onZeroDataRetentionChange,
+            onRowClick = { onZeroDataRetentionChange(!zeroDataRetentionEnabled) },
+        )
+        SwitchRow(
+            headline = R.string.model_settings_streaming,
+            icon = R.drawable.ic_stream,
+            checked = streamingEnabled,
+            onCheckedChange = onStreamingChange,
+            onRowClick = { onStreamingChange(!streamingEnabled) },
+        )
+        SwitchRow(
+            headline = R.string.model_settings_reasoning,
+            icon = R.drawable.ic_psychology,
+            checked = reasoningMandatory || reasoningEnabled,
+            onCheckedChange = onReasoningChange,
+            onRowClick = { onReasoningChange(!reasoningEnabled) },
+            enabled = !reasoningMandatory,
+        )
+        ReasoningEffortRow(
+            efforts = reasoningEffortOptions,
+            selectedEffort = reasoningEffort,
+            enabled = (reasoningMandatory || reasoningEnabled) && reasoningEffortOptions.isNotEmpty(),
+            menuOpen = effortMenuOpen,
+            onMenuOpenChange = onEffortMenuOpenChange,
+            onEffortSelect = onReasoningEffortChange,
+        )
+        ModelSamplingRows(
+            supportedParameters = samplingParameters,
+            sampling = sampling,
+            onSamplingChange = onSamplingChange,
+        )
+    }
 }
+
 
 /**
  * A row with the reasoning effort in use. Tapping it opens a Material 3 Expressive menu of [efforts], lowest first,
@@ -256,6 +282,9 @@ private fun ModelSettingsSheetPreview() {
                     effortMenuOpen = false,
                     onEffortMenuOpenChange = {},
                     onReasoningEffortChange = {},
+                    sampling = ModelSamplingSettings(),
+                    samplingParameters = emptyList(),
+                    onSamplingChange = {},
                 )
             }
         }

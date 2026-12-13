@@ -191,6 +191,9 @@ fun MainScreen(
             reasoningEffort = uiState.activeReasoningEffort,
             reasoningEffortOptions = uiState.reasoningEffortOptions,
             onReasoningEffortChange = viewModel::onReasoningEffortChange,
+            sampling = uiState.sampling,
+            samplingParameters = uiState.samplingParameters,
+            onSamplingChange = viewModel::onSamplingChange,
             onDismissRequest = { viewModel.onModelSettingsOpenChange(false) },
         )
     }

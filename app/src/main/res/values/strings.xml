@@ -56,6 +56,16 @@
     <string name="model_settings_streaming">Enable Streaming</string>
     <string name="model_settings_reasoning">Enable Reasoning</string>
     <string name="model_settings_reasoning_effort">Reasoning Effort</string>
+    <string name="model_settings_temperature">Temperature</string>
+    <string name="model_settings_top_p">Top P</string>
+    <string name="model_settings_top_k">Top K</string>
+    <string name="model_settings_min_p">Min P</string>
+    <string name="model_settings_top_a">Top A</string>
+    <string name="model_settings_frequency_penalty">Frequency penalty</string>
+    <string name="model_settings_presence_penalty">Presence penalty</string>
+    <string name="model_settings_repetition_penalty">Repetition penalty</string>
+    <string name="model_settings_seed">Seed</string>
+    <string name="model_settings_seed_error">Enter a whole number</string>
     <string name="reasoning_effort_max">Max</string>
     <string name="reasoning_effort_xhigh">Extra high</string>
     <string name="reasoning_effort_high">High</string>
