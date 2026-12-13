@@ -14,6 +14,7 @@ import com.example.aichat.data.models.ModelReasoning
 import com.example.aichat.data.models.ModelsTransport
 import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.data.settings.MaxWebSearchResults
+import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.data.settings.testSecretCipher
@@ -717,6 +718,55 @@ class MainViewModelTest {
     }
 
     @Test
+    fun theSamplingSettingsOfTheSelectedModelAreSentWithTheRequest() {
+        viewModel.onModelSelect(GPT.copy(supportedParameters = listOf("temperature", "seed")))
+        viewModel.onSamplingChange(ModelSamplingSettings(temperature = 0.7f, seed = 42))
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+
+        assertEquals(ModelSamplingSettings(temperature = 0.7f, seed = 42), chatService.requests.last().sampling)
+    }
+
+    @Test
+    fun aSendWithNoSamplingSettingsSendsNone() {
+        viewModel.onModelSelect(GPT)
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+
+        assertEquals(ModelSamplingSettings(), chatService.requests.last().sampling)
+    }
+
+    @Test
+    fun theSamplingSettingsOfEachModelAreKeptSeparately() {
+        viewModel.onModelSelect(GPT)
+        viewModel.onSamplingChange(ModelSamplingSettings(temperature = 0.2f))
+        viewModel.onModelSelect(CLAUDE)
+        assertEquals(ModelSamplingSettings(), viewModel.uiState.value.sampling)
+
+        viewModel.onSamplingChange(ModelSamplingSettings(topK = 40))
+        viewModel.onModelSelect(GPT)
+
+        assertEquals(ModelSamplingSettings(temperature = 0.2f), viewModel.uiState.value.sampling)
+    }
+
+    @Test
+    fun theSamplingSettingsOfAModelAreSavedForTheNextLaunch() {
+        viewModel.onModelSelect(GPT)
+        viewModel.onSamplingChange(ModelSamplingSettings(topP = 0.9f))
+
+        val nextLaunch = newViewModel(SettingsRepository(preferences, testSecretCipher()))
+
+        assertEquals(ModelSamplingSettings(topP = 0.9f), nextLaunch.uiState.value.sampling)
+    }
+
+    @Test
+    fun theSamplingParametersAreTheOnesTheSelectedModelLists() {
+        viewModel.onModelSelect(GPT.copy(supportedParameters = listOf("top_p", "tools")))
+
+        assertEquals(listOf("top_p", "tools"), viewModel.uiState.value.samplingParameters)
+    }
+
+    @Test
     fun aNewModelStartsWithTheDefaultEffortOfTheApi() {
         viewModel.onModelSelect(GPT.copy(reasoning = EFFORTS))
 
@@ -1291,6 +1341,7 @@ class MainViewModelTest {
             streaming: Boolean,
             reasoning: Boolean,
             reasoningEffort: String?,
+            sampling: ModelSamplingSettings,
         ): Flow<String> {
             requests += Request(
                 apiKey,
@@ -1308,6 +1359,7 @@ class MainViewModelTest {
                 streaming,
                 reasoning,
                 reasoningEffort,
+                sampling,
             )
             if (nameChat && supportsTools) titleToName?.let(onChatTitle)
             return reply
@@ -1329,6 +1381,7 @@ class MainViewModelTest {
             val streaming: Boolean,
             val reasoning: Boolean,
             val reasoningEffort: String?,
+            val sampling: ModelSamplingSettings,
         )
     }
 

@@ -26,6 +26,7 @@ import org.junit.Test
 import com.example.aichat.data.OpenRouterAttribution
 import com.example.aichat.data.settings.DefaultWebSearchEngine
 import com.example.aichat.data.settings.DefaultWebSearchMaxResults
+import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.ui.reply.parseChartSpec
 import java.time.ZoneId
@@ -806,6 +807,48 @@ class OpenRouterChatServiceTest {
     }
 
     @Test
+    fun theSamplingParametersThatAreSetAreSentWithTheRequest() {
+        enqueueStream(event("[DONE]"))
+
+        collectReply(
+            sampling = ModelSamplingSettings(
+                temperature = 0.7f,
+                topP = 0.9f,
+                topK = 40,
+                minP = 0.05f,
+                topA = 0.2f,
+                frequencyPenalty = 0.5f,
+                presencePenalty = -0.5f,
+                repetitionPenalty = 1.1f,
+                seed = 42,
+            ),
+        )
+
+        val body = bodyOf(server.takeRequest())
+        assertEquals("0.7", body["temperature"]?.jsonPrimitive?.content)
+        assertEquals("0.9", body["top_p"]?.jsonPrimitive?.content)
+        assertEquals("40", body["top_k"]?.jsonPrimitive?.content)
+        assertEquals("0.05", body["min_p"]?.jsonPrimitive?.content)
+        assertEquals("0.2", body["top_a"]?.jsonPrimitive?.content)
+        assertEquals("0.5", body["frequency_penalty"]?.jsonPrimitive?.content)
+        assertEquals("-0.5", body["presence_penalty"]?.jsonPrimitive?.content)
+        assertEquals("1.1", body["repetition_penalty"]?.jsonPrimitive?.content)
+        assertEquals("42", body["seed"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun theSamplingParametersThatAreNotSetAreLeftOutOfTheRequest() {
+        enqueueStream(event("[DONE]"))
+
+        collectReply(sampling = ModelSamplingSettings(temperature = 0.7f))
+
+        val body = bodyOf(server.takeRequest())
+        assertEquals("0.7", body["temperature"]?.jsonPrimitive?.content)
+        listOf("top_p", "top_k", "min_p", "top_a", "frequency_penalty", "presence_penalty", "repetition_penalty", "seed")
+            .forEach { assertFalse(it, body.containsKey(it)) }
+    }
+
+    @Test
     fun aNonStreamedRequestAsksForOneResponseAndEmitsItsText() {
         enqueueResponse(messageResponse("Hello there"))
 
@@ -862,6 +905,7 @@ class OpenRouterChatServiceTest {
         reasoning: Boolean = false,
         reasoningEffort: String? = null,
         supportsTools: Boolean = false,
+        sampling: ModelSamplingSettings = ModelSamplingSettings(),
     ): String {
         val received = mutableListOf<String>()
         runBlocking {
@@ -874,6 +918,7 @@ class OpenRouterChatServiceTest {
                 streaming = streaming,
                 reasoning = reasoning,
                 reasoningEffort = reasoningEffort,
+                sampling = sampling,
             ).collect { received += it }
         }
         return received.joinToString("")

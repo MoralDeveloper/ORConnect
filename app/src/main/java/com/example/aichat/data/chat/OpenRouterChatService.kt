@@ -4,6 +4,7 @@ import com.example.aichat.data.OpenRouterAttribution
 import com.example.aichat.data.settings.DefaultWebSearchEngine
 import com.example.aichat.data.settings.DefaultWebSearchMaxResults
 import com.example.aichat.data.settings.MinWebSearchResults
+import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.ui.reply.ChartSpec
 import com.example.aichat.ui.reply.DateTimeStatusInfo
@@ -85,8 +86,10 @@ interface ChatService {
      * true, requests are sent only to providers that do not retain data. When [streaming] is false, the reply is
      * requested as one response and emitted at once, in the same order as a stream. When [reasoning] is true, the model
      * is asked to reason; otherwise it is asked not to. When [reasoning] is true and [reasoningEffort] is not null, the
-     * model is asked to reason with that effort. Throws [ChatStreamException] when the request is rejected or OpenRouter reports an error, and [ChatInterruptedException]
-     * when the connection ends before the stream is complete.
+     * model is asked to reason with that effort. Each value of [sampling] that is not null is sent as its parameter, and
+     * a null value is left out, so the provider applies its own default. Throws [ChatStreamException] when the request is
+     * rejected or OpenRouter reports an error, and [ChatInterruptedException] when the connection ends before the stream
+     * is complete.
      */
     fun streamReply(
         apiKey: String,
@@ -105,6 +108,7 @@ interface ChatService {
         streaming: Boolean = true,
         reasoning: Boolean = false,
         reasoningEffort: String? = null,
+        sampling: ModelSamplingSettings = ModelSamplingSettings(),
     ): Flow<String>
 }
 
@@ -147,6 +151,7 @@ class OpenRouterChatService(
         streaming: Boolean,
         reasoning: Boolean,
         reasoningEffort: String?,
+        sampling: ModelSamplingSettings,
     ): Flow<String> = flow {
         // The system prompt is sent as the instructions of each request only. It is not part of the conversation shown to the user.
         val baseInstructions = if (supportsTools) SystemPrompt + "\n" + ToolSystemPrompt else SystemPrompt
@@ -170,7 +175,7 @@ class OpenRouterChatService(
                 instructions,
                 conversation,
                 requestTools(offerTools, offerName, searchTool, shellTool, datetimeTool),
-                RequestOptions(zeroDataRetention, streaming, reasoning, reasoningEffort),
+                RequestOptions(zeroDataRetention, streaming, reasoning, reasoningEffort, sampling),
             )
             if (!offerTools || round.toolCalls.isEmpty()) return@flow
 
@@ -216,6 +221,15 @@ class OpenRouterChatService(
                     enabled = options.reasoning,
                     effort = options.reasoningEffort.takeIf { options.reasoning },
                 ),
+                temperature = options.sampling.temperature,
+                topP = options.sampling.topP,
+                topK = options.sampling.topK,
+                minP = options.sampling.minP,
+                topA = options.sampling.topA,
+                frequencyPenalty = options.sampling.frequencyPenalty,
+                presencePenalty = options.sampling.presencePenalty,
+                repetitionPenalty = options.sampling.repetitionPenalty,
+                seed = options.sampling.seed,
             ),
         )
         onRequest(body)
@@ -326,6 +340,16 @@ class OpenRouterChatService(
         val tools: List<JsonElement>? = null,
         val provider: ProviderPreferences? = null,
         val reasoning: ReasoningOptions,
+        // The sampling parameters. A null one is left out of the request, so the provider's default applies.
+        val temperature: Float? = null,
+        @SerialName("top_p") val topP: Float? = null,
+        @SerialName("top_k") val topK: Int? = null,
+        @SerialName("min_p") val minP: Float? = null,
+        @SerialName("top_a") val topA: Float? = null,
+        @SerialName("frequency_penalty") val frequencyPenalty: Float? = null,
+        @SerialName("presence_penalty") val presencePenalty: Float? = null,
+        @SerialName("repetition_penalty") val repetitionPenalty: Float? = null,
+        val seed: Int? = null,
     )
 
     @Serializable
@@ -352,6 +376,7 @@ private class RequestOptions(
     val streaming: Boolean,
     val reasoning: Boolean,
     val reasoningEffort: String?,
+    val sampling: ModelSamplingSettings,
 )
 
 /**

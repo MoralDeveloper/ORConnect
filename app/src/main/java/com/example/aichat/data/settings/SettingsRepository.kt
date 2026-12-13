@@ -164,23 +164,44 @@ class SettingsRepository(
      * Returns the reasoning settings saved for the model [modelId] the last time it was used, or null when none are
      * saved yet.
      */
-    fun loadModelReasoning(modelId: String): ModelReasoningSettings? = loadModelReasoningMap()[modelId]
+    fun loadModelReasoning(modelId: String): ModelReasoningSettings? =
+        loadModelMap(KeyModelReasoning, ModelReasoningSettings.serializer())[modelId]
 
     /** Saves [settings] for the model [modelId]. The settings of the other models are kept. */
     fun saveModelReasoning(modelId: String, settings: ModelReasoningSettings) {
-        val saved = loadModelReasoningMap() + (modelId to settings)
-        preferences.edit {
-            putString(KeyModelReasoning, Json.encodeToString(ModelReasoningMapSerializer, saved))
+        saveModelEntry(KeyModelReasoning, modelId, settings, ModelReasoningSettings.serializer())
+    }
+
+    /**
+     * Returns the sampling settings saved for the model [modelId] the last time it was used, or null when none are
+     * saved yet.
+     */
+    fun loadModelSampling(modelId: String): ModelSamplingSettings? =
+        loadModelMap(KeyModelSampling, ModelSamplingSettings.serializer())[modelId]
+
+    /** Saves [settings] as the sampling settings of the model [modelId]. The settings of the other models are kept. */
+    fun saveModelSampling(modelId: String, settings: ModelSamplingSettings) {
+        saveModelEntry(KeyModelSampling, modelId, settings, ModelSamplingSettings.serializer())
+    }
+
+    /**
+     * Returns the settings saved under [key] for every model, or an empty map when none are stored or they cannot be
+     * read.
+     */
+    private fun <T> loadModelMap(key: String, valueSerializer: KSerializer<T>): Map<String, T> {
+        val stored = preferences.getString(key, null) ?: return emptyMap()
+        return try {
+            Json.decodeFromString(MapSerializer(String.serializer(), valueSerializer), stored)
+        } catch (error: SerializationException) {
+            emptyMap()
         }
     }
 
-    /** Returns the saved reasoning settings of every model, or an empty map when none are stored or they cannot be read. */
-    private fun loadModelReasoningMap(): Map<String, ModelReasoningSettings> {
-        val stored = preferences.getString(KeyModelReasoning, null) ?: return emptyMap()
-        return try {
-            Json.decodeFromString(ModelReasoningMapSerializer, stored)
-        } catch (error: SerializationException) {
-            emptyMap()
+    /** Saves [value] under [key] for the model [modelId]. The values of the other models are kept. */
+    private fun <T> saveModelEntry(key: String, modelId: String, value: T, valueSerializer: KSerializer<T>) {
+        val saved = loadModelMap(key, valueSerializer) + (modelId to value)
+        preferences.edit {
+            putString(key, Json.encodeToString(MapSerializer(String.serializer(), valueSerializer), saved))
         }
     }
 
@@ -234,10 +255,9 @@ class SettingsRepository(
         private const val KeyDateTimeZone = "datetime_timezone"
         private const val KeyZeroDataRetentionEnabled = "zero_data_retention_enabled"
         private const val KeyStreamingEnabled = "streaming_enabled"
-        // Maps each model id to its reasoning settings, so a model keeps the settings it was last used with.
+        // Map each model id to its reasoning and sampling settings, so a model keeps the settings it was last used with.
         private const val KeyModelReasoning = "model_reasoning"
-        private val ModelReasoningMapSerializer =
-            MapSerializer(String.serializer(), ModelReasoningSettings.serializer())
+        private const val KeyModelSampling = "model_sampling"
     }
 }
 
@@ -249,4 +269,21 @@ class SettingsRepository(
 data class ModelReasoningSettings(
     val enabled: Boolean,
     val effort: String? = null,
+)
+
+/**
+ * The sampling settings of one model. Each value is sent with the request, and a null value is left out, so the
+ * provider applies its own default. [seed] makes the sampled replies repeatable when a request sends it.
+ */
+@Serializable
+data class ModelSamplingSettings(
+    val temperature: Float? = null,
+    val topP: Float? = null,
+    val topK: Int? = null,
+    val minP: Float? = null,
+    val topA: Float? = null,
+    val frequencyPenalty: Float? = null,
+    val presencePenalty: Float? = null,
+    val repetitionPenalty: Float? = null,
+    val seed: Int? = null,
 )

@@ -287,6 +287,38 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun aModelHasNoSamplingSettingsUntilTheyAreSaved() {
+        assertNull(repository.loadModelSampling("openai/gpt-5.2"))
+    }
+
+    @Test
+    fun theSamplingSettingsOfEachModelAreKeptAcrossRepositories() {
+        val gpt = ModelSamplingSettings(temperature = 0.7f, seed = 42)
+        val claude = ModelSamplingSettings(topK = 40, minP = 0.05f, presencePenalty = -0.5f)
+        repository.saveModelSampling("openai/gpt-5.2", gpt)
+        repository.saveModelSampling("anthropic/claude-sonnet-4.5", claude)
+
+        val nextLaunch = SettingsRepository(preferences, testSecretCipher())
+        assertEquals(gpt, nextLaunch.loadModelSampling("openai/gpt-5.2"))
+        assertEquals(claude, nextLaunch.loadModelSampling("anthropic/claude-sonnet-4.5"))
+    }
+
+    @Test
+    fun savingAModelsSamplingSettingsReplacesOnlyThatModelAndKeepsItsReasoning() {
+        repository.saveModelReasoning("openai/gpt-5.2", ModelReasoningSettings(enabled = true, effort = "high"))
+        repository.saveModelSampling("openai/gpt-5.2", ModelSamplingSettings(temperature = 0.2f))
+        repository.saveModelSampling("anthropic/claude-sonnet-4.5", ModelSamplingSettings(seed = 1))
+        repository.saveModelSampling("openai/gpt-5.2", ModelSamplingSettings(topP = 0.9f))
+
+        assertEquals(ModelSamplingSettings(topP = 0.9f), repository.loadModelSampling("openai/gpt-5.2"))
+        assertEquals(ModelSamplingSettings(seed = 1), repository.loadModelSampling("anthropic/claude-sonnet-4.5"))
+        assertEquals(
+            ModelReasoningSettings(enabled = true, effort = "high"),
+            repository.loadModelReasoning("openai/gpt-5.2"),
+        )
+    }
+
+    @Test
     fun theDateTimeZoneIsTheDeviceZoneUntilOneIsSaved() {
         assertNull(repository.loadDateTimeZone())
     }

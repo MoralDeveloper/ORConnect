@@ -17,6 +17,7 @@ import com.example.aichat.data.settings.DefaultWebSearchMaxResults
 import com.example.aichat.data.settings.MaxWebSearchResults
 import com.example.aichat.data.settings.MinWebSearchResults
 import com.example.aichat.data.settings.ModelReasoningSettings
+import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.data.settings.WebSearchEngine
 import kotlinx.coroutines.CoroutineDispatcher
@@ -87,6 +88,11 @@ data class MainUiState(
      * the model accepts it.
      */
     val reasoningEffort: String? = null,
+    /**
+     * The sampling settings of the selected model. They are saved for each model, and only the parameters the model
+     * lists in [samplingParameters] are shown in the model settings sheet.
+     */
+    val sampling: ModelSamplingSettings = ModelSamplingSettings(),
     /** Whether web search is on. It is saved, so it stays on or off after the app restarts. */
     val webSearchEnabled: Boolean = false,
     /** The engine web search runs with. It is saved, like whether web search is on. */
@@ -138,6 +144,10 @@ data class MainUiState(
     /** The effort requests use for the selected model: the picked one when it accepts it, else its default. */
     val activeReasoningEffort: String?
         get() = selectedModel?.reasoningEffortFor(reasoningEffort)
+
+    /** The sampling parameters the selected model lists, such as `temperature`. Empty when no model is selected. */
+    val samplingParameters: List<String>
+        get() = selectedModel?.supportedParameters.orEmpty()
 }
 
 class MainViewModel(
@@ -155,6 +165,7 @@ class MainViewModel(
     // The model selected when the app last closed, and the reasoning settings it was last used with.
     private val savedModel = settingsRepository.loadSelectedModel()
     private val savedReasoning = reasoningSettingsFor(savedModel)
+    private val savedSampling = samplingSettingsFor(savedModel)
 
     private val _uiState = MutableStateFlow(
         MainUiState(
@@ -170,6 +181,7 @@ class MainViewModel(
             streamingEnabled = settingsRepository.loadStreamingEnabled(),
             reasoningEnabled = savedReasoning.enabled,
             reasoningEffort = savedReasoning.effort,
+            sampling = savedSampling,
         ),
     )
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
@@ -219,6 +231,12 @@ class MainViewModel(
         if (model == null) return ModelReasoningSettings(enabled = false)
         return settingsRepository.loadModelReasoning(model.id)
             ?: ModelReasoningSettings(enabled = model.reasoning?.defaultEnabled == true)
+    }
+
+    /** The sampling settings [model] was last used with, or no values when none are saved. */
+    private fun samplingSettingsFor(model: OpenRouterModel?): ModelSamplingSettings {
+        if (model == null) return ModelSamplingSettings()
+        return settingsRepository.loadModelSampling(model.id) ?: ModelSamplingSettings()
     }
 
     fun onInputChange(text: String) {
@@ -340,6 +358,7 @@ class MainViewModel(
                 // A model that reasons on every request is rejected when reasoning is off, so it is always asked for.
                 reasoning = reasoning,
                 reasoningEffort = if (reasoning) settings.activeReasoningEffort else null,
+                sampling = settings.sampling,
             ).collect { fragment ->
                 reply.append(fragment)
                 _uiState.update { state ->
@@ -420,6 +439,13 @@ class MainViewModel(
         val state = _uiState.value
         saveModelReasoning(state.selectedModel, ModelReasoningSettings(state.reasoningEnabled, effort))
         _uiState.update { it.copy(reasoningEffort = effort) }
+    }
+
+    /** Saves [sampling] as the sampling settings of the selected model. */
+    fun onSamplingChange(sampling: ModelSamplingSettings) {
+        val model = _uiState.value.selectedModel
+        if (model != null) settingsRepository.saveModelSampling(model.id, sampling)
+        _uiState.update { it.copy(sampling = sampling) }
     }
 
     /** Saves [settings] for [model]. Does nothing when no model is selected. */
@@ -563,15 +589,20 @@ class MainViewModel(
     }
 
     /**
-     * Selects [model] as the model that answers chat messages, replacing any model selected before. Its reasoning
-     * settings are the ones saved the last time it was used, or its API defaults when none are saved.
+     * Selects [model] as the model that answers chat messages, replacing any model selected before. Its reasoning and
+     * sampling settings are the ones saved the last time it was used, or its API defaults when none are saved.
      */
     fun onModelSelect(model: OpenRouterModel) {
         settingsRepository.saveSelectedModel(model)
         settingsRepository.saveSelectedModelFromCatalog(true)
         val reasoning = reasoningSettingsFor(model)
         _uiState.update {
-            it.copy(selectedModel = model, reasoningEnabled = reasoning.enabled, reasoningEffort = reasoning.effort)
+            it.copy(
+                selectedModel = model,
+                reasoningEnabled = reasoning.enabled,
+                reasoningEffort = reasoning.effort,
+                sampling = samplingSettingsFor(model),
+            )
         }
     }
 
