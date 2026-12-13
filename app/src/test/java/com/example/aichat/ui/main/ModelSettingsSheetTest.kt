@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -185,54 +186,22 @@ class ModelSettingsSheetTest {
     }
 
     @Test
-    fun aSamplingSwitchShowsWhetherItsParameterIsSent() {
-        setSheet(
-            samplingParameters = listOf("temperature", "top_p"),
-            sampling = ModelSamplingSettings(temperature = 0.7f),
-        )
+    fun aSamplingRowHasNoSwitch() {
+        setSheet(samplingParameters = listOf("temperature", "top_p"))
 
-        samplingSwitch(R.string.model_settings_temperature).assertIsOn()
-        samplingSwitch(R.string.model_settings_top_p).assertIsOff()
+        // Only the three model settings switches remain.
+        composeTestRule.onAllNodes(isToggleable()).assertCountEquals(3)
     }
 
     @Test
-    fun turningASamplingSwitchOnSendsItsDefaultAndOffLeavesItOut() {
-        val changes = mutableListOf<ModelSamplingSettings>()
-        setSheet(
-            samplingParameters = listOf("temperature", "top_p"),
-            sampling = ModelSamplingSettings(temperature = 0.7f),
-            onSamplingChange = { changes += it },
-        )
-
-        samplingSwitch(R.string.model_settings_top_p).performClick()
-        samplingSwitch(R.string.model_settings_temperature).performClick()
-
-        assertEquals(
-            listOf(ModelSamplingSettings(temperature = 0.7f, topP = 1f), ModelSamplingSettings(topP = 1f)),
-            changes,
-        )
-    }
-
-    @Test
-    fun aSamplingFieldShowsItsSavedValueAndTheDefaultWhileItsSwitchIsOff() {
+    fun aSamplingFieldShowsItsSavedValueAndIsEmptyWhenNotSet() {
         setSheet(
             samplingParameters = listOf("temperature", "top_p"),
             sampling = ModelSamplingSettings(temperature = 0.7f),
         )
 
         assertFieldText(R.string.model_settings_temperature, "0.70")
-        assertFieldText(R.string.model_settings_top_p, "1.00")
-    }
-
-    @Test
-    fun turningASwitchOnShowsItsDefaultInTheFieldAndEnablesIt() {
-        setSheet(samplingParameters = listOf("top_p"))
-
-        samplingField(R.string.model_settings_top_p).assertIsNotEnabled()
-        samplingSwitch(R.string.model_settings_top_p).performClick()
-
-        samplingField(R.string.model_settings_top_p).assertIsEnabled()
-        assertFieldText(R.string.model_settings_top_p, "1.00")
+        assertFieldText(R.string.model_settings_top_p, "")
     }
 
     @Test
@@ -265,7 +234,7 @@ class ModelSettingsSheetTest {
     }
 
     @Test
-    fun clearingTheFieldSendsNothingAndShowsAnError() {
+    fun clearingTheFieldLeavesTheParameterOutWithoutAnError() {
         val temperatures = mutableListOf<Float?>()
         setSheet(
             samplingParameters = listOf("temperature"),
@@ -276,9 +245,9 @@ class ModelSettingsSheetTest {
         samplingField(R.string.model_settings_temperature).performTextClearance()
         composeTestRule.waitForIdle()
 
-        assertEquals(emptyList<Float?>(), temperatures)
+        assertEquals(listOf<Float?>(null), temperatures)
         composeTestRule.onNodeWithText(context.getString(R.string.model_settings_number_error, "0.0", "2.0"))
-            .assertIsDisplayed()
+            .assertDoesNotExist()
     }
 
     @Test
@@ -292,7 +261,8 @@ class ModelSettingsSheetTest {
 
         replaceText(samplingField(R.string.model_settings_temperature), "3")
 
-        assertEquals(emptyList<Float?>(), temperatures)
+        // Clearing the field sent null; the out-of-range number after it was not sent.
+        assertEquals(listOf<Float?>(null), temperatures)
         composeTestRule.onNodeWithText(context.getString(R.string.model_settings_number_error, "0.0", "2.0"))
             .assertIsDisplayed()
     }
@@ -322,7 +292,8 @@ class ModelSettingsSheetTest {
 
         replaceText(samplingField(R.string.model_settings_top_k), "-")
 
-        assertEquals(emptyList<Int?>(), topKs)
+        // Clearing the field sent null; the minus sign was rejected, so no number followed it.
+        assertEquals(listOf<Int?>(null), topKs)
     }
 
     @Test
@@ -386,10 +357,6 @@ class ModelSettingsSheetTest {
         assertEquals(expected, text)
     }
 
-    private fun samplingSwitch(@StringRes label: Int) = composeTestRule.onNode(
-        isToggleable() and hasContentDescription(context.getString(label)),
-    )
-
     private fun zeroDataRetentionSwitch() = composeTestRule.onNode(
         isToggleable() and hasContentDescription(context.getString(R.string.model_settings_zero_data_retention)),
     )
@@ -419,7 +386,7 @@ class ModelSettingsSheetTest {
         onDismissRequest: () -> Unit = {},
     ) {
         composeTestRule.setContent {
-            // The sampling value is kept as the sheet keeps it, so a change shows in the switch, slider, and field.
+            // The sampling value is kept as the sheet keeps it, so a change shows in the field.
             var currentSampling by remember { mutableStateOf(sampling) }
             AIChatTheme {
                 ModelSettingsSheet(
