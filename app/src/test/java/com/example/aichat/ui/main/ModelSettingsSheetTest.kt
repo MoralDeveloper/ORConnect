@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import com.example.aichat.R
@@ -186,11 +188,34 @@ class ModelSettingsSheetTest {
     }
 
     @Test
-    fun aSamplingRowHasNoSwitch() {
+    fun aSamplingRowHasNoSwitchButHasASlider() {
         setSheet(samplingParameters = listOf("temperature", "top_p"))
 
         // Only the three model settings switches remain.
         composeTestRule.onAllNodes(isToggleable()).assertCountEquals(3)
+        samplingSlider(R.string.model_settings_temperature).assertIsDisplayed().assertIsEnabled()
+        samplingSlider(R.string.model_settings_top_p).assertIsDisplayed().assertIsEnabled()
+    }
+
+    @Test
+    fun movingASliderSendsItsValueAndShowsItInTheField() {
+        val topPs = mutableListOf<Float?>()
+        setSheet(samplingParameters = listOf("top_p"), onSamplingChange = { topPs += it.topP })
+
+        samplingSlider(R.string.model_settings_top_p)
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(0.5f) }
+        composeTestRule.waitForIdle()
+
+        assertEquals(0.5f, topPs.last()!!, 0f)
+        assertFieldText(R.string.model_settings_top_p, "0.50")
+    }
+
+    @Test
+    fun anEmptyFieldLeavesTheSliderAtItsDefault() {
+        setSheet(samplingParameters = listOf("top_p"))
+
+        assertFieldText(R.string.model_settings_top_p, "")
+        samplingSlider(R.string.model_settings_top_p).assertIsEnabled()
     }
 
     @Test
@@ -350,6 +375,10 @@ class ModelSettingsSheetTest {
 
     private fun samplingField(@StringRes label: Int) = composeTestRule.onNode(
         hasTestTag(samplingFieldTestTag(label)),
+    )
+
+    private fun samplingSlider(@StringRes label: Int) = composeTestRule.onNode(
+        hasTestTag(samplingSliderTestTag(label)),
     )
 
     private fun assertFieldText(@StringRes label: Int, expected: String) {

@@ -1,6 +1,7 @@
 package com.example.aichat.ui.main
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -8,12 +9,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
@@ -33,9 +38,10 @@ import kotlinx.coroutines.flow.drop
 
 /**
  * The sampling rows of the model settings sheet. A row is shown for each parameter that the selected model lists in
- * [supportedParameters], and no row is shown for one it does not list. Each row has the parameter's name on the left
- * and its value in a text field on the right. An empty field leaves the parameter out of requests, so the provider
- * applies its own default.
+ * [supportedParameters], and no row is shown for one it does not list. Each number has its name, a text field with its
+ * value, and a slider under them that moves the same value. An empty field leaves the parameter out of requests, so the
+ * provider applies its own default; the slider then sits at the default until it is moved. The seed has no slider: it
+ * is a whole number typed in its field, and an empty field leaves it out.
  */
 @Composable
 internal fun ModelSamplingRows(
@@ -88,22 +94,21 @@ internal fun ModelSamplingRows(
         }
     }
     if ("seed" in supportedParameters) {
-        SamplingRow(
-            label = R.string.model_settings_seed,
-            value = sampling.seed,
-            keyboardType = KeyboardType.Number,
-            inputTransformation = SignedWholeInput,
-            format = { it.toString() },
-            parse = { text -> text.toIntOrNull() },
-            errorText = stringResource(R.string.model_settings_seed_error),
-        ) { onSamplingChange(sampling.copy(seed = it)) }
+        SeedRow(seed = sampling.seed) { onSamplingChange(sampling.copy(seed = it)) }
     }
 }
 
 /** The test tag of the sampling field for [label]. */
 internal fun samplingFieldTestTag(@StringRes label: Int): String = "sampling_field_$label"
 
-/** A row for a decimal or whole-number sampling value that is described by [scale]. */
+/** The test tag of the sampling slider for [label]. */
+internal fun samplingSliderTestTag(@StringRes label: Int): String = "sampling_slider_$label"
+
+/**
+ * A name, a text field with the value, and a slider for one decimal or whole-number sampling value. [value] is the
+ * saved value, or null when the parameter is left out. Text that [SamplingScale.parse] rejects is not sent, and the
+ * field shows an error until it is fixed.
+ */
 @Composable
 private fun SamplingNumberRow(
     @StringRes label: Int,
@@ -111,62 +116,105 @@ private fun SamplingNumberRow(
     scale: SamplingScale,
     onValueChange: (Float?) -> Unit,
 ) {
-    val errorText = if (scale.decimals == 0) {
-        stringResource(R.string.model_settings_top_k_error)
-    } else {
-        stringResource(R.string.model_settings_number_error, scale.range.start, scale.range.endInclusive)
-    }
-    SamplingRow(
-        label = label,
-        value = value,
-        keyboardType = scale.keyboardType,
-        inputTransformation = scale.inputTransformation,
-        format = scale::format,
-        parse = scale::parse,
-        errorText = errorText,
-        onValueChange = onValueChange,
-    )
-}
-
-/**
- * The name of a sampling value on the left and a text field with its value on the right. [value] is the saved value,
- * or null when the parameter is left out. [parse] turns the text into a value, and returns null for text the field
- * does not accept. Empty text is saved as null. Text that [parse] rejects is not saved, and the field shows
- * [errorText] until it is fixed.
- */
-@Composable
-private fun <T : Any> SamplingRow(
-    @StringRes label: Int,
-    value: T?,
-    keyboardType: KeyboardType,
-    inputTransformation: InputTransformation,
-    format: (T) -> String,
-    parse: (String) -> T?,
-    errorText: String,
-    onValueChange: (T?) -> Unit,
-) {
     val name = stringResource(label)
-    // The text starts as the saved value. It is not reset when the value changes, because the model cannot change
-    // while the sheet is open.
-    val state = rememberTextFieldState(initialText = value?.let(format).orEmpty())
+    val shown = value ?: scale.default
+    val state = rememberTextFieldState(initialText = value?.let(scale::format).orEmpty())
+    val sliderState = rememberSliderState(value = shown.coerceIn(scale.sliderRange), trackRange = scale.sliderRange)
     val currentOnValueChange by rememberUpdatedState(onValueChange)
+    // The slider shows the value, or the default while the field is empty. A typed value above the top of the slider
+    // shows the slider at that top.
+    SideEffect { sliderState.value = shown.coerceIn(scale.sliderRange) }
+    LaunchedEffect(value) {
+        // The field follows a change from the slider. Text that already means this value is left alone, so text the
+        // user is typing is not overwritten.
+        if (value == null) {
+            if (state.text.isNotEmpty()) state.edit { replace(0, length, "") }
+        } else {
+            val typed = scale.parse(state.text.toString())
+            if (typed == null || scale.format(typed) != scale.format(value)) {
+                val text = scale.format(value)
+                state.edit { replace(0, length, text) }
+            }
+        }
+    }
     LaunchedEffect(state) {
-        // The first text is the saved value, so it is not saved again.
+        // The first text is the saved value, so it is not sent again.
         snapshotFlow { state.text.toString() }
             .drop(1)
             .collect { text ->
                 if (text.isEmpty()) {
                     currentOnValueChange(null)
                 } else {
-                    parse(text)?.let { currentOnValueChange(it) }
+                    scale.parse(text)?.let { currentOnValueChange(it) }
                 }
             }
     }
-    val valid = state.text.isEmpty() || parse(state.text.toString()) != null
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = ServerToolsRowStartPadding, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    val text = state.text.toString()
+    val errorText = when {
+        text.isEmpty() || scale.parse(text) != null -> null
+        scale.decimals == 0 -> stringResource(R.string.model_settings_top_k_error)
+        else -> stringResource(R.string.model_settings_number_error, scale.range.start, scale.range.endInclusive)
+    }
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = ServerToolsRowStartPadding)) {
+        SamplingFieldRow(
+            label = label,
+            state = state,
+            keyboardType = scale.keyboardType,
+            inputTransformation = scale.inputTransformation,
+            errorText = errorText,
+        )
+        Slider(
+            state = sliderState,
+            onValueChange = { onValueChange(scale.snap(it)) },
+            modifier = Modifier.testTag(samplingSliderTestTag(label)).semantics { contentDescription = name },
+        )
+    }
+}
+
+/**
+ * The seed: a name and a text field with the whole number typed. [seed] is the saved seed, or null when it is left out.
+ * An empty field is sent as null, and text that is not a whole number is not sent and shows an error.
+ */
+@Composable
+private fun SeedRow(seed: Int?, onSeedChange: (Int?) -> Unit) {
+    val state = rememberTextFieldState(initialText = seed?.toString().orEmpty())
+    val currentOnSeedChange by rememberUpdatedState(onSeedChange)
+    LaunchedEffect(state) {
+        // The first text is the saved seed, so it is not saved again.
+        snapshotFlow { state.text.toString() }
+            .drop(1)
+            .collect { text ->
+                if (text.isEmpty()) {
+                    currentOnSeedChange(null)
+                } else {
+                    text.toIntOrNull()?.let { currentOnSeedChange(it) }
+                }
+            }
+    }
+    val text = state.text.toString()
+    val valid = text.isEmpty() || text.toIntOrNull() != null
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = ServerToolsRowStartPadding)) {
+        SamplingFieldRow(
+            label = R.string.model_settings_seed,
+            state = state,
+            keyboardType = KeyboardType.Number,
+            inputTransformation = SignedWholeInput,
+            errorText = if (valid) null else stringResource(R.string.model_settings_seed_error),
+        )
+    }
+}
+
+/** The name of a sampling value on the left and its text field on the right. */
+@Composable
+private fun SamplingFieldRow(
+    @StringRes label: Int,
+    state: TextFieldState,
+    keyboardType: KeyboardType,
+    inputTransformation: InputTransformation,
+    errorText: String?,
+) {
+    val name = stringResource(label)
+    Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = name,
             modifier = Modifier.weight(1f).padding(end = ServerToolsRowTrailingGap),
@@ -183,8 +231,8 @@ private fun <T : Any> SamplingRow(
             lineLimits = TextFieldLineLimits.SingleLine,
             inputTransformation = inputTransformation,
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-            isError = !valid,
-            supportingText = if (valid) null else { { Text(errorText) } },
+            isError = errorText != null,
+            supportingText = if (errorText == null) null else { { Text(errorText) } },
         )
     }
 }
@@ -210,11 +258,15 @@ private fun numberInput(decimal: Boolean, signed: Boolean): InputTransformation 
 }
 
 /**
- * How a sampling value is entered and shown: the [range] the field accepts and the number of [decimals] shown. Zero
+ * How a sampling value is entered and shown: the [range] the field accepts, the [sliderRange] the slider spans, the
+ * [step] a move snaps to, the [default] value shown while the field is empty, and the number of [decimals] shown. Zero
  * decimals means a whole number.
  */
 private class SamplingScale(
     val range: ClosedFloatingPointRange<Float>,
+    val sliderRange: ClosedFloatingPointRange<Float>,
+    val step: Float,
+    val default: Float,
     val decimals: Int,
 ) {
     val keyboardType: KeyboardType get() = if (decimals == 0) KeyboardType.Number else KeyboardType.Decimal
@@ -227,16 +279,29 @@ private class SamplingScale(
         return number?.takeIf { it in range }
     }
 
+    /** [value] moved to the nearest step, so the value sent is 0.7 and not 0.70000001. */
+    fun snap(value: Float): Float = ((value / step).roundToInt() * step.toDouble()).toFloat()
+
     fun format(value: Float): String = "%.${decimals}f".format(value)
 }
 
-// The ranges are the ones the OpenRouter parameters docs list. The docs set no upper limit for Top K, so the field
-// accepts any whole number of 0 or more.
-private val TemperatureScale = SamplingScale(range = 0f..2f, decimals = 2)
-private val TopPScale = SamplingScale(range = 0f..1f, decimals = 2)
-private val TopKScale = SamplingScale(range = 0f..Int.MAX_VALUE.toFloat(), decimals = 0)
-private val MinPScale = SamplingScale(range = 0f..1f, decimals = 2)
-private val TopAScale = SamplingScale(range = 0f..1f, decimals = 2)
-private val FrequencyPenaltyScale = SamplingScale(range = -2f..2f, decimals = 1)
-private val PresencePenaltyScale = SamplingScale(range = -2f..2f, decimals = 1)
-private val RepetitionPenaltyScale = SamplingScale(range = 0f..2f, decimals = 2)
+// The ranges are the ones the OpenRouter parameters docs list. The docs set no upper limit for Top K, so its slider
+// stops at 100 while the field accepts any whole number of 0 or more.
+private val TemperatureScale = SamplingScale(
+    range = 0f..2f, sliderRange = 0f..2f, step = 0.05f, default = 1f, decimals = 2,
+)
+private val TopPScale = SamplingScale(range = 0f..1f, sliderRange = 0f..1f, step = 0.01f, default = 1f, decimals = 2)
+private val TopKScale = SamplingScale(
+    range = 0f..Int.MAX_VALUE.toFloat(), sliderRange = 0f..100f, step = 1f, default = 0f, decimals = 0,
+)
+private val MinPScale = SamplingScale(range = 0f..1f, sliderRange = 0f..1f, step = 0.01f, default = 0f, decimals = 2)
+private val TopAScale = SamplingScale(range = 0f..1f, sliderRange = 0f..1f, step = 0.01f, default = 0f, decimals = 2)
+private val FrequencyPenaltyScale = SamplingScale(
+    range = -2f..2f, sliderRange = -2f..2f, step = 0.1f, default = 0f, decimals = 1,
+)
+private val PresencePenaltyScale = SamplingScale(
+    range = -2f..2f, sliderRange = -2f..2f, step = 0.1f, default = 0f, decimals = 1,
+)
+private val RepetitionPenaltyScale = SamplingScale(
+    range = 0f..2f, sliderRange = 0f..2f, step = 0.05f, default = 1f, decimals = 2,
+)
