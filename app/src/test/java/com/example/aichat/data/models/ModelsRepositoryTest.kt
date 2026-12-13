@@ -174,7 +174,7 @@ class ModelsRepositoryTest {
         val models = runBlocking { ModelsRepository(settings, transport).loadModels() }
 
         assertEquals(listOf(true, false, false, false), models.map { it.reasoningMandatory })
-        assertEquals(ModelReasoning(mandatory = false), models[1].reasoning)
+        assertEquals(ModelReasoning(mandatory = false, defaultEnabled = false), models[1].reasoning)
         assertEquals(null, models[2].reasoning)
     }
 
@@ -182,7 +182,7 @@ class ModelsRepositoryTest {
     fun theCatalogListsTheEffortsAndDefaultEffortOfAModel() {
         val transport = FakeTransport { url, _ ->
             if (url.contains("offset=0")) {
-                """{"data":[{"id":"a/effort","name":"Effort","reasoning":{"mandatory":false,
+                """{"data":[{"id":"a/effort","name":"Effort","reasoning":{"mandatory":false,"default_enabled":true,
                     "supported_efforts":["xhigh","high","none"],"default_effort":"high"}}]}"""
             } else {
                 catalogJson()
@@ -192,7 +192,12 @@ class ModelsRepositoryTest {
         val model = runBlocking { ModelsRepository(settings, transport).loadModels() }.first { it.id == "a/effort" }
 
         assertEquals(
-            ModelReasoning(mandatory = false, supportedEfforts = listOf("xhigh", "high", "none"), defaultEffort = "high"),
+            ModelReasoning(
+                mandatory = false,
+                defaultEnabled = true,
+                supportedEfforts = listOf("xhigh", "high", "none"),
+                defaultEffort = "high",
+            ),
             model.reasoning,
         )
         assertEquals(listOf("xhigh", "high"), model.reasoningEfforts)

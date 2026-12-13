@@ -698,12 +698,84 @@ class MainViewModelTest {
     }
 
     @Test
-    fun theReasoningEffortIsSavedForTheNextLaunch() {
+    fun theReasoningEffortOfAModelIsSavedForTheNextLaunch() {
+        viewModel.onModelSelect(GPT.copy(reasoning = EFFORTS))
         viewModel.onReasoningEffortChange("high")
 
         val nextLaunch = newViewModel(SettingsRepository(preferences, testSecretCipher()))
 
         assertEquals("high", nextLaunch.uiState.value.reasoningEffort)
+    }
+
+    @Test
+    fun aNewModelStartsWithReasoningOnlyWhenTheApiSaysSo() {
+        viewModel.onModelSelect(GPT.copy(reasoning = ModelReasoning(defaultEnabled = true)))
+        assertTrue(viewModel.uiState.value.reasoningEnabled)
+
+        viewModel.onModelSelect(GPT.copy(reasoning = ModelReasoning(defaultEnabled = null)))
+        assertFalse(viewModel.uiState.value.reasoningEnabled)
+    }
+
+    @Test
+    fun aNewModelStartsWithTheDefaultEffortOfTheApi() {
+        viewModel.onModelSelect(GPT.copy(reasoning = EFFORTS))
+
+        assertNull(viewModel.uiState.value.reasoningEffort)
+        assertEquals("medium", viewModel.uiState.value.activeReasoningEffort)
+    }
+
+    @Test
+    fun eachModelKeepsItsOwnReasoningSettings() {
+        val first = GPT.copy(reasoning = EFFORTS)
+        val second = OpenRouterModel("anthropic/claude-sonnet-4.5", "Claude", reasoning = ModelReasoning())
+        viewModel.onModelSelect(first)
+        viewModel.onReasoningChange(true)
+        viewModel.onReasoningEffortChange("low")
+
+        viewModel.onModelSelect(second)
+        assertFalse(viewModel.uiState.value.reasoningEnabled)
+        assertNull(viewModel.uiState.value.reasoningEffort)
+
+        viewModel.onModelSelect(first)
+        assertTrue(viewModel.uiState.value.reasoningEnabled)
+        assertEquals("low", viewModel.uiState.value.reasoningEffort)
+    }
+
+    @Test
+    fun aRemovedModelGetsItsLastReasoningSettingsWhenItIsSelectedAgain() {
+        viewModel.onModelSelect(GPT.copy(reasoning = EFFORTS))
+        viewModel.onReasoningChange(true)
+        viewModel.onReasoningEffortChange("low")
+        viewModel.onModelRemove()
+
+        viewModel.onModelSelect(GPT.copy(reasoning = EFFORTS))
+
+        assertTrue(viewModel.uiState.value.reasoningEnabled)
+        assertEquals("low", viewModel.uiState.value.reasoningEffort)
+    }
+
+    @Test
+    fun theReasoningSettingsOfEachModelAreSavedForTheNextLaunch() {
+        viewModel.onModelSelect(GPT)
+        viewModel.onReasoningChange(true)
+
+        val nextLaunch = newViewModel(SettingsRepository(preferences, testSecretCipher()))
+
+        assertTrue(nextLaunch.uiState.value.reasoningEnabled)
+    }
+
+    @Test
+    fun modelSettingsChoicesAreSavedForTheNextLaunch() {
+        viewModel.onZeroDataRetentionChange(true)
+        viewModel.onStreamingChange(false)
+        viewModel.onModelSelect(GPT)
+        viewModel.onReasoningChange(true)
+
+        val nextLaunch = newViewModel(SettingsRepository(preferences, testSecretCipher()))
+
+        assertTrue(nextLaunch.uiState.value.zeroDataRetentionEnabled)
+        assertFalse(nextLaunch.uiState.value.streamingEnabled)
+        assertTrue(nextLaunch.uiState.value.reasoningEnabled)
     }
 
     @Test
@@ -713,19 +785,6 @@ class MainViewModelTest {
 
         viewModel.onModelSelect(GPT.copy(reasoning = ModelReasoning(mandatory = false)))
         assertFalse(viewModel.uiState.value.reasoningMandatory)
-    }
-
-    @Test
-    fun modelSettingsChoicesAreSavedForTheNextLaunch() {
-        viewModel.onZeroDataRetentionChange(true)
-        viewModel.onStreamingChange(false)
-        viewModel.onReasoningChange(true)
-
-        val nextLaunch = newViewModel(SettingsRepository(preferences, testSecretCipher()))
-
-        assertTrue(nextLaunch.uiState.value.zeroDataRetentionEnabled)
-        assertFalse(nextLaunch.uiState.value.streamingEnabled)
-        assertTrue(nextLaunch.uiState.value.reasoningEnabled)
     }
 
     @Test

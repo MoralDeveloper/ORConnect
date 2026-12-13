@@ -63,12 +63,14 @@ data class ModelArchitecture(
 
 /**
  * The reasoning settings a model lists. [mandatory] is true when reasoning cannot be turned off, so a request that
- * turns it off is rejected. [supportedEfforts] lists the efforts the model accepts, highest first, and is null when
- * the model does not list any. [defaultEffort] is the effort used when none is sent. Other fields are not read.
+ * turns it off is rejected. [defaultEnabled] is whether reasoning is on when a request does not set it, and is null
+ * when the model does not list it. [supportedEfforts] lists the efforts the model accepts, highest first, and is null
+ * when the model does not list any. [defaultEffort] is the effort used when none is sent. Other fields are not read.
  */
 @Serializable
 data class ModelReasoning(
     val mandatory: Boolean = false,
+    @SerialName("default_enabled") val defaultEnabled: Boolean? = null,
     @SerialName("supported_efforts") val supportedEfforts: List<String>? = null,
     @SerialName("default_effort") val defaultEffort: String? = null,
 )

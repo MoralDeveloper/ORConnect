@@ -4,8 +4,10 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.example.aichat.data.models.OpenRouterModel
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import java.security.GeneralSecurityException
@@ -158,22 +160,28 @@ class SettingsRepository(
         preferences.edit { putBoolean(KeyStreamingEnabled, enabled) }
     }
 
-    /** Returns whether the model reasons before it answers. It is off until the user turns it on. */
-    fun loadReasoningEnabled(): Boolean = preferences.getBoolean(KeyReasoningEnabled, false)
+    /**
+     * Returns the reasoning settings saved for the model [modelId] the last time it was used, or null when none are
+     * saved yet.
+     */
+    fun loadModelReasoning(modelId: String): ModelReasoningSettings? = loadModelReasoningMap()[modelId]
 
-    fun saveReasoningEnabled(enabled: Boolean) {
-        preferences.edit { putBoolean(KeyReasoningEnabled, enabled) }
+    /** Saves [settings] for the model [modelId]. The settings of the other models are kept. */
+    fun saveModelReasoning(modelId: String, settings: ModelReasoningSettings) {
+        val saved = loadModelReasoningMap() + (modelId to settings)
+        preferences.edit {
+            putString(KeyModelReasoning, Json.encodeToString(ModelReasoningMapSerializer, saved))
+        }
     }
 
-    /**
-     * Returns the reasoning effort the user picked, or null when none is picked. The effort is used only when the model
-     * accepts it, so a saved effort is kept when another model is selected.
-     */
-    fun loadReasoningEffort(): String? = preferences.getString(KeyReasoningEffort, null)
-
-    /** Saves [effort], or forgets the picked effort when it is null. */
-    fun saveReasoningEffort(effort: String?) {
-        preferences.edit { if (effort == null) remove(KeyReasoningEffort) else putString(KeyReasoningEffort, effort) }
+    /** Returns the saved reasoning settings of every model, or an empty map when none are stored or they cannot be read. */
+    private fun loadModelReasoningMap(): Map<String, ModelReasoningSettings> {
+        val stored = preferences.getString(KeyModelReasoning, null) ?: return emptyMap()
+        return try {
+            Json.decodeFromString(ModelReasoningMapSerializer, stored)
+        } catch (error: SerializationException) {
+            emptyMap()
+        }
     }
 
     /**
@@ -226,7 +234,19 @@ class SettingsRepository(
         private const val KeyDateTimeZone = "datetime_timezone"
         private const val KeyZeroDataRetentionEnabled = "zero_data_retention_enabled"
         private const val KeyStreamingEnabled = "streaming_enabled"
-        private const val KeyReasoningEnabled = "reasoning_enabled"
-        private const val KeyReasoningEffort = "reasoning_effort"
+        // Maps each model id to its reasoning settings, so a model keeps the settings it was last used with.
+        private const val KeyModelReasoning = "model_reasoning"
+        private val ModelReasoningMapSerializer =
+            MapSerializer(String.serializer(), ModelReasoningSettings.serializer())
     }
 }
+
+/**
+ * The reasoning settings of one model: whether reasoning is on, and the effort picked for it. A null [effort] means
+ * none was picked, so the model's default effort is used.
+ */
+@Serializable
+data class ModelReasoningSettings(
+    val enabled: Boolean,
+    val effort: String? = null,
+)

@@ -258,28 +258,32 @@ class SettingsRepositoryTest {
     }
 
     @Test
-    fun reasoningIsOffUntilSaved() {
-        assertFalse(repository.loadReasoningEnabled())
+    fun aModelHasNoReasoningSettingsUntilTheyAreSaved() {
+        assertNull(repository.loadModelReasoning("openai/gpt-5.2"))
     }
 
     @Test
-    fun theReasoningChoiceIsKeptAcrossRepositories() {
-        repository.saveReasoningEnabled(true)
-        assertTrue(SettingsRepository(preferences, testSecretCipher()).loadReasoningEnabled())
+    fun theReasoningSettingsOfEachModelAreKeptAcrossRepositories() {
+        repository.saveModelReasoning("openai/gpt-5.2", ModelReasoningSettings(enabled = true, effort = "high"))
+        repository.saveModelReasoning("anthropic/claude-sonnet-4.5", ModelReasoningSettings(enabled = false))
 
-        repository.saveReasoningEnabled(false)
-        assertFalse(SettingsRepository(preferences, testSecretCipher()).loadReasoningEnabled())
+        val nextLaunch = SettingsRepository(preferences, testSecretCipher())
+        assertEquals(
+            ModelReasoningSettings(enabled = true, effort = "high"),
+            nextLaunch.loadModelReasoning("openai/gpt-5.2"),
+        )
+        assertEquals(
+            ModelReasoningSettings(enabled = false),
+            nextLaunch.loadModelReasoning("anthropic/claude-sonnet-4.5"),
+        )
     }
 
     @Test
-    fun theReasoningEffortIsKeptUntilItIsForgotten() {
-        assertNull(repository.loadReasoningEffort())
+    fun savingAModelsReasoningSettingsReplacesOnlyThatModel() {
+        repository.saveModelReasoning("openai/gpt-5.2", ModelReasoningSettings(enabled = true, effort = "high"))
+        repository.saveModelReasoning("openai/gpt-5.2", ModelReasoningSettings(enabled = true, effort = null))
 
-        repository.saveReasoningEffort("high")
-        assertEquals("high", SettingsRepository(preferences, testSecretCipher()).loadReasoningEffort())
-
-        repository.saveReasoningEffort(null)
-        assertNull(repository.loadReasoningEffort())
+        assertEquals(ModelReasoningSettings(enabled = true), repository.loadModelReasoning("openai/gpt-5.2"))
     }
 
     @Test

@@ -16,6 +16,7 @@ import com.example.aichat.data.settings.DefaultWebSearchEngine
 import com.example.aichat.data.settings.DefaultWebSearchMaxResults
 import com.example.aichat.data.settings.MaxWebSearchResults
 import com.example.aichat.data.settings.MinWebSearchResults
+import com.example.aichat.data.settings.ModelReasoningSettings
 import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.data.settings.WebSearchEngine
 import kotlinx.coroutines.CoroutineDispatcher
@@ -76,9 +77,15 @@ data class MainUiState(
     val zeroDataRetentionEnabled: Boolean = false,
     /** Whether replies stream in as they are written. It is saved, so it stays after the app restarts. */
     val streamingEnabled: Boolean = true,
-    /** Whether the model reasons before it answers. It is saved, so it stays after the app restarts. */
+    /**
+     * Whether the model reasons before it answers. It is saved for each model, so the selected model keeps the setting
+     * it was last used with.
+     */
     val reasoningEnabled: Boolean = false,
-    /** The reasoning effort the user picked. It is saved, and is used only when the selected model accepts it. */
+    /**
+     * The reasoning effort the user picked for the selected model. It is saved for each model, and is used only when
+     * the model accepts it.
+     */
     val reasoningEffort: String? = null,
     /** Whether web search is on. It is saved, so it stays on or off after the app restarts. */
     val webSearchEnabled: Boolean = false,
@@ -145,10 +152,14 @@ class MainViewModel(
     // an earlier one.
     private val storageDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
 ) : ViewModel() {
+    // The model selected when the app last closed, and the reasoning settings it was last used with.
+    private val savedModel = settingsRepository.loadSelectedModel()
+    private val savedReasoning = reasoningSettingsFor(savedModel)
+
     private val _uiState = MutableStateFlow(
         MainUiState(
             subtitleSeed = random.nextInt(),
-            selectedModel = settingsRepository.loadSelectedModel(),
+            selectedModel = savedModel,
             webSearchEnabled = settingsRepository.loadWebSearchEnabled(),
             webSearchEngine = settingsRepository.loadWebSearchEngine(),
             webSearchMaxResults = settingsRepository.loadWebSearchMaxResults(),
@@ -157,8 +168,8 @@ class MainViewModel(
             dateTimeZone = settingsRepository.loadDateTimeZone(),
             zeroDataRetentionEnabled = settingsRepository.loadZeroDataRetentionEnabled(),
             streamingEnabled = settingsRepository.loadStreamingEnabled(),
-            reasoningEnabled = settingsRepository.loadReasoningEnabled(),
-            reasoningEffort = settingsRepository.loadReasoningEffort(),
+            reasoningEnabled = savedReasoning.enabled,
+            reasoningEffort = savedReasoning.effort,
         ),
     )
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
@@ -191,9 +202,23 @@ class MainViewModel(
             return
         }
         val refreshed = catalog.firstOrNull { it.id == saved.id } ?: saved
-        _uiState.update { it.copy(selectedModel = refreshed) }
+        // The catalog may list reasoning defaults the saved selection lacked, so the reasoning settings are read again.
+        val reasoning = reasoningSettingsFor(refreshed)
+        _uiState.update {
+            it.copy(selectedModel = refreshed, reasoningEnabled = reasoning.enabled, reasoningEffort = reasoning.effort)
+        }
         settingsRepository.saveSelectedModel(refreshed)
         settingsRepository.saveSelectedModelFromCatalog(true)
+    }
+
+    /**
+     * The reasoning settings [model] is used with: the ones saved the last time it was used, or, for a model with none
+     * saved, whether the model's API default turns reasoning on, with no effort picked so its default effort is used.
+     */
+    private fun reasoningSettingsFor(model: OpenRouterModel?): ModelReasoningSettings {
+        if (model == null) return ModelReasoningSettings(enabled = false)
+        return settingsRepository.loadModelReasoning(model.id)
+            ?: ModelReasoningSettings(enabled = model.reasoning?.defaultEnabled == true)
     }
 
     fun onInputChange(text: String) {
@@ -385,14 +410,22 @@ class MainViewModel(
     }
 
     fun onReasoningChange(enabled: Boolean) {
-        settingsRepository.saveReasoningEnabled(enabled)
+        val state = _uiState.value
+        saveModelReasoning(state.selectedModel, ModelReasoningSettings(enabled, state.reasoningEffort))
         _uiState.update { it.copy(reasoningEnabled = enabled) }
     }
 
-    /** Picks [effort] as the reasoning effort, and saves it. */
+    /** Picks [effort] as the reasoning effort of the selected model, and saves it. */
     fun onReasoningEffortChange(effort: String) {
-        settingsRepository.saveReasoningEffort(effort)
+        val state = _uiState.value
+        saveModelReasoning(state.selectedModel, ModelReasoningSettings(state.reasoningEnabled, effort))
         _uiState.update { it.copy(reasoningEffort = effort) }
+    }
+
+    /** Saves [settings] for [model]. Does nothing when no model is selected. */
+    private fun saveModelReasoning(model: OpenRouterModel?, settings: ModelReasoningSettings) {
+        if (model == null) return
+        settingsRepository.saveModelReasoning(model.id, settings)
     }
 
     fun onWebSearchChange(enabled: Boolean) {
@@ -529,11 +562,17 @@ class MainViewModel(
         }
     }
 
-    /** Selects [model] as the model that answers chat messages, replacing any model selected before. */
+    /**
+     * Selects [model] as the model that answers chat messages, replacing any model selected before. Its reasoning
+     * settings are the ones saved the last time it was used, or its API defaults when none are saved.
+     */
     fun onModelSelect(model: OpenRouterModel) {
         settingsRepository.saveSelectedModel(model)
         settingsRepository.saveSelectedModelFromCatalog(true)
-        _uiState.update { it.copy(selectedModel = model) }
+        val reasoning = reasoningSettingsFor(model)
+        _uiState.update {
+            it.copy(selectedModel = model, reasoningEnabled = reasoning.enabled, reasoningEffort = reasoning.effort)
+        }
     }
 
     /** Clears the selected model, so the next send asks for one. */
