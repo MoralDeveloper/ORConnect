@@ -133,7 +133,7 @@ internal fun ModelSettingsContent(
 }
 
 /**
- * A row with the reasoning effort in use. Tapping it opens a Material 3 Expressive menu of [efforts], highest first,
+ * A row with the reasoning effort in use. Tapping it opens a Material 3 Expressive menu of [efforts], lowest first,
  * with a check on [selectedEffort]. Picking an effort closes the menu and passes it to [onEffortSelect]. When
  * [enabled] is false, the row is greyed out and does not open.
  */
@@ -191,7 +191,9 @@ internal fun ReasoningEffortRow(
             popupPositionProvider = MenuDefaults.rememberDropdownMenuPopupPositionProvider(ReasoningEffortMenuAnchor),
         ) {
             DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
-                efforts.forEachIndexed { index, effort ->
+                // The menu lists the efforts lowest first, so the highest effort is the last item.
+                val menuEfforts = efforts.asReversed()
+                menuEfforts.forEachIndexed { index, effort ->
                     CheckableDropdownMenuItem(
                         text = { Text(effortLabel(effort)) },
                         checked = effort == selectedEffort,
@@ -199,7 +201,7 @@ internal fun ReasoningEffortRow(
                             onMenuOpenChange(false)
                             onEffortSelect(effort)
                         },
-                        shapes = MenuDefaults.itemShape(index, efforts.size),
+                        shapes = MenuDefaults.itemShape(index, menuEfforts.size),
                     )
                 }
             }
