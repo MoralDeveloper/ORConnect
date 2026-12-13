@@ -1,10 +1,33 @@
 package com.example.aichat.ui.main
 
+import androidx.annotation.StringRes
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.CheckableDropdownMenuItem
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.example.aichat.R
@@ -25,8 +48,13 @@ fun ModelSettingsSheet(
     reasoningEnabled: Boolean,
     reasoningMandatory: Boolean,
     onReasoningChange: (Boolean) -> Unit,
+    reasoningEffort: String?,
+    reasoningEffortOptions: List<String>,
+    onReasoningEffortChange: (String) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
+    // Whether the reasoning effort menu is open. It is kept across rotation, as the menu belongs to this sheet.
+    var effortMenuOpen by rememberSaveable { mutableStateOf(false) }
     ModalSideSheet(
         headline = stringResource(R.string.model_settings),
         onDismissRequest = onDismissRequest,
@@ -39,6 +67,11 @@ fun ModelSettingsSheet(
             reasoningEnabled = reasoningEnabled,
             reasoningMandatory = reasoningMandatory,
             onReasoningChange = onReasoningChange,
+            reasoningEffort = reasoningEffort,
+            reasoningEffortOptions = reasoningEffortOptions,
+            effortMenuOpen = effortMenuOpen,
+            onEffortMenuOpenChange = { effortMenuOpen = it },
+            onReasoningEffortChange = onReasoningEffortChange,
         )
     }
 }
@@ -47,6 +80,8 @@ fun ModelSettingsSheet(
  * The rows of the model settings sheet. It holds no state, so previews and screenshot tests can show each state.
  * Tapping a row turns its switch on or off, the same as the switch itself. When [reasoningMandatory] is true, the
  * model reasons on every request: the reasoning row is greyed out, its switch is on, and it cannot be changed.
+ * The reasoning effort row lists the efforts of the model under [reasoningEffortOptions]. It is greyed out while
+ * reasoning is off, and when the model lists no efforts.
  */
 @Composable
 internal fun ModelSettingsContent(
@@ -57,6 +92,11 @@ internal fun ModelSettingsContent(
     reasoningEnabled: Boolean,
     reasoningMandatory: Boolean,
     onReasoningChange: (Boolean) -> Unit,
+    reasoningEffort: String?,
+    reasoningEffortOptions: List<String>,
+    effortMenuOpen: Boolean,
+    onEffortMenuOpenChange: (Boolean) -> Unit,
+    onReasoningEffortChange: (String) -> Unit,
 ) {
     SwitchRow(
         headline = R.string.model_settings_zero_data_retention,
@@ -80,6 +120,102 @@ internal fun ModelSettingsContent(
         onRowClick = { onReasoningChange(!reasoningEnabled) },
         enabled = !reasoningMandatory,
     )
+    ReasoningEffortRow(
+        efforts = reasoningEffortOptions,
+        selectedEffort = reasoningEffort,
+        enabled = (reasoningMandatory || reasoningEnabled) && reasoningEffortOptions.isNotEmpty(),
+        menuOpen = effortMenuOpen,
+        onMenuOpenChange = onEffortMenuOpenChange,
+        onEffortSelect = onReasoningEffortChange,
+    )
+}
+
+/**
+ * A row with the reasoning effort in use. Tapping it opens a Material 3 Expressive menu of [efforts], highest first,
+ * with a check on [selectedEffort]. Picking an effort closes the menu and passes it to [onEffortSelect]. When
+ * [enabled] is false, the row is greyed out and does not open.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun ReasoningEffortRow(
+    efforts: List<String>,
+    selectedEffort: String?,
+    enabled: Boolean,
+    menuOpen: Boolean,
+    onMenuOpenChange: (Boolean) -> Unit,
+    onEffortSelect: (String) -> Unit,
+) {
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = ServerToolsRowMinHeight)
+                .alpha(if (enabled) 1f else DisabledRowAlpha)
+                .clip(MaterialTheme.shapes.large)
+                .clickable(enabled = enabled) { onMenuOpenChange(true) }
+                .padding(start = ServerToolsRowStartPadding, end = ServerToolsArrowEndInset),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_tune),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.width(ServerToolsRowIconGap))
+            Text(
+                text = stringResource(R.string.model_settings_reasoning_effort),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            if (selectedEffort != null) {
+                Text(
+                    text = effortLabel(selectedEffort),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(ServerToolsRowTrailingGap))
+            }
+            Icon(
+                painter = painterResource(R.drawable.ic_expand_more),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        DropdownMenuPopup(
+            expanded = menuOpen && enabled,
+            onDismissRequest = { onMenuOpenChange(false) },
+        ) {
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+                efforts.forEachIndexed { index, effort ->
+                    CheckableDropdownMenuItem(
+                        text = { Text(effortLabel(effort)) },
+                        checked = effort == selectedEffort,
+                        onCheckedChange = {
+                            onMenuOpenChange(false)
+                            onEffortSelect(effort)
+                        },
+                        shapes = MenuDefaults.itemShape(index, efforts.size),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The name shown for an effort value from OpenRouter. A value without a name is shown as it is sent. */
+@Composable
+private fun effortLabel(effort: String): String = effort.reasoningEffortLabelRes()?.let { stringResource(it) } ?: effort
+
+@StringRes
+private fun String.reasoningEffortLabelRes(): Int? = when (this) {
+    "max" -> R.string.reasoning_effort_max
+    "xhigh" -> R.string.reasoning_effort_xhigh
+    "high" -> R.string.reasoning_effort_high
+    "medium" -> R.string.reasoning_effort_medium
+    "low" -> R.string.reasoning_effort_low
+    "minimal" -> R.string.reasoning_effort_minimal
+    else -> null
 }
 
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
@@ -93,9 +229,14 @@ private fun ModelSettingsSheetPreview() {
                     onZeroDataRetentionChange = {},
                     streamingEnabled = true,
                     onStreamingChange = {},
-                    reasoningEnabled = false,
+                    reasoningEnabled = true,
                     reasoningMandatory = false,
                     onReasoningChange = {},
+                    reasoningEffort = "medium",
+                    reasoningEffortOptions = listOf("high", "medium", "low"),
+                    effortMenuOpen = false,
+                    onEffortMenuOpenChange = {},
+                    onReasoningEffortChange = {},
                 )
             }
         }

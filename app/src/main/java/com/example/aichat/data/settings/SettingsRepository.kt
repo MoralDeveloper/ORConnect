@@ -166,6 +166,17 @@ class SettingsRepository(
     }
 
     /**
+     * Returns the reasoning effort the user picked, or null when none is picked. The effort is used only when the model
+     * accepts it, so a saved effort is kept when another model is selected.
+     */
+    fun loadReasoningEffort(): String? = preferences.getString(KeyReasoningEffort, null)
+
+    /** Saves [effort], or forgets the picked effort when it is null. */
+    fun saveReasoningEffort(effort: String?) {
+        preferences.edit { if (effort == null) remove(KeyReasoningEffort) else putString(KeyReasoningEffort, effort) }
+    }
+
+    /**
      * Returns the time zone the date and time tool uses, or null for the device's zone. A stored zone that is no longer
      * a known zone id is treated as the device's zone.
      */
@@ -216,5 +227,6 @@ class SettingsRepository(
         private const val KeyZeroDataRetentionEnabled = "zero_data_retention_enabled"
         private const val KeyStreamingEnabled = "streaming_enabled"
         private const val KeyReasoningEnabled = "reasoning_enabled"
+        private const val KeyReasoningEffort = "reasoning_effort"
     }
 }

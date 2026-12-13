@@ -78,6 +78,8 @@ data class MainUiState(
     val streamingEnabled: Boolean = true,
     /** Whether the model reasons before it answers. It is saved, so it stays after the app restarts. */
     val reasoningEnabled: Boolean = false,
+    /** The reasoning effort the user picked. It is saved, and is used only when the selected model accepts it. */
+    val reasoningEffort: String? = null,
     /** Whether web search is on. It is saved, so it stays on or off after the app restarts. */
     val webSearchEnabled: Boolean = false,
     /** The engine web search runs with. It is saved, like whether web search is on. */
@@ -121,6 +123,14 @@ data class MainUiState(
     /** True when the selected model reasons on every request, so the reasoning setting cannot turn it off. */
     val reasoningMandatory: Boolean
         get() = selectedModel?.reasoningMandatory == true
+
+    /** The efforts the selected model accepts, highest first. Empty when it does not list reasoning. */
+    val reasoningEffortOptions: List<String>
+        get() = selectedModel?.reasoningEfforts.orEmpty()
+
+    /** The effort requests use for the selected model: the picked one when it accepts it, else its default. */
+    val activeReasoningEffort: String?
+        get() = selectedModel?.reasoningEffortFor(reasoningEffort)
 }
 
 class MainViewModel(
@@ -148,6 +158,7 @@ class MainViewModel(
             zeroDataRetentionEnabled = settingsRepository.loadZeroDataRetentionEnabled(),
             streamingEnabled = settingsRepository.loadStreamingEnabled(),
             reasoningEnabled = settingsRepository.loadReasoningEnabled(),
+            reasoningEffort = settingsRepository.loadReasoningEffort(),
         ),
     )
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
@@ -284,6 +295,7 @@ class MainViewModel(
         val reply = StringBuilder()
         var problem: ReplyError? = null
         var namedTitle: String? = null
+        val reasoning = settings.reasoningEnabled || settings.reasoningMandatory
         try {
             chatService.streamReply(
                 apiKey = apiKey,
@@ -301,7 +313,8 @@ class MainViewModel(
                 zeroDataRetention = settings.zeroDataRetentionEnabled,
                 streaming = settings.streamingEnabled,
                 // A model that reasons on every request is rejected when reasoning is off, so it is always asked for.
-                reasoning = settings.reasoningEnabled || settings.reasoningMandatory,
+                reasoning = reasoning,
+                reasoningEffort = if (reasoning) settings.activeReasoningEffort else null,
             ).collect { fragment ->
                 reply.append(fragment)
                 _uiState.update { state ->
@@ -374,6 +387,12 @@ class MainViewModel(
     fun onReasoningChange(enabled: Boolean) {
         settingsRepository.saveReasoningEnabled(enabled)
         _uiState.update { it.copy(reasoningEnabled = enabled) }
+    }
+
+    /** Picks [effort] as the reasoning effort, and saves it. */
+    fun onReasoningEffortChange(effort: String) {
+        settingsRepository.saveReasoningEffort(effort)
+        _uiState.update { it.copy(reasoningEffort = effort) }
     }
 
     fun onWebSearchChange(enabled: Boolean) {

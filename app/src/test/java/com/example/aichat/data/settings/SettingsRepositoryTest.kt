@@ -272,6 +272,17 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun theReasoningEffortIsKeptUntilItIsForgotten() {
+        assertNull(repository.loadReasoningEffort())
+
+        repository.saveReasoningEffort("high")
+        assertEquals("high", SettingsRepository(preferences, testSecretCipher()).loadReasoningEffort())
+
+        repository.saveReasoningEffort(null)
+        assertNull(repository.loadReasoningEffort())
+    }
+
+    @Test
     fun theDateTimeZoneIsTheDeviceZoneUntilOneIsSaved() {
         assertNull(repository.loadDateTimeZone())
     }

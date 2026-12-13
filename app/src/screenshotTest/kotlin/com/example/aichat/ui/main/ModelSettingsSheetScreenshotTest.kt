@@ -46,6 +46,15 @@ fun ModelSettingsMandatoryReasoningPortrait() {
     }
 }
 
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun ModelSettingsReasoningEffortMenuPortrait() {
+    AIChatTheme {
+        ModelSettingsOnScreen(reasoningEnabled = true, effortMenuOpen = true)
+    }
+}
+
 // Places the sheet panel at the end edge, as the dialog does on screen.
 @Composable
 private fun ModelSettingsOnScreen(
@@ -53,6 +62,7 @@ private fun ModelSettingsOnScreen(
     streamingEnabled: Boolean = true,
     reasoningEnabled: Boolean = false,
     reasoningMandatory: Boolean = false,
+    effortMenuOpen: Boolean = false,
 ) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
         ModalSideSheetContent(headline = "Model Settings", onCloseClick = {}) {
@@ -64,6 +74,11 @@ private fun ModelSettingsOnScreen(
                 reasoningEnabled = reasoningEnabled,
                 reasoningMandatory = reasoningMandatory,
                 onReasoningChange = {},
+                reasoningEffort = "medium",
+                reasoningEffortOptions = listOf("high", "medium", "low"),
+                effortMenuOpen = effortMenuOpen,
+                onEffortMenuOpenChange = {},
+                onReasoningEffortChange = {},
             )
         }
     }

@@ -5,6 +5,7 @@ import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.data.settings.testSecretCipher
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -175,6 +176,65 @@ class ModelsRepositoryTest {
         assertEquals(listOf(true, false, false, false), models.map { it.reasoningMandatory })
         assertEquals(ModelReasoning(mandatory = false), models[1].reasoning)
         assertEquals(null, models[2].reasoning)
+    }
+
+    @Test
+    fun theCatalogListsTheEffortsAndDefaultEffortOfAModel() {
+        val transport = FakeTransport { url, _ ->
+            if (url.contains("offset=0")) {
+                """{"data":[{"id":"a/effort","name":"Effort","reasoning":{"mandatory":false,
+                    "supported_efforts":["xhigh","high","none"],"default_effort":"high"}}]}"""
+            } else {
+                catalogJson()
+            }
+        }
+
+        val model = runBlocking { ModelsRepository(settings, transport).loadModels() }.first { it.id == "a/effort" }
+
+        assertEquals(
+            ModelReasoning(mandatory = false, supportedEfforts = listOf("xhigh", "high", "none"), defaultEffort = "high"),
+            model.reasoning,
+        )
+        assertEquals(listOf("xhigh", "high"), model.reasoningEfforts)
+    }
+
+    @Test
+    fun aModelWithoutAnEffortListOffersEveryGatewayEffortExceptNone() {
+        val model = OpenRouterModel("a/open", "Open", reasoning = ModelReasoning())
+
+        assertEquals(listOf("max", "xhigh", "high", "medium", "low", "minimal"), model.reasoningEfforts)
+    }
+
+    @Test
+    fun aModelWithoutReasoningOffersNoEffortAndSendsNone() {
+        val model = OpenRouterModel("a/plain", "Plain")
+
+        assertEquals(emptyList<String>(), model.reasoningEfforts)
+        assertNull(model.reasoningEffortFor("high"))
+    }
+
+    @Test
+    fun theEffortOfARequestIsTheSavedOneWhenTheModelAcceptsIt() {
+        val model = OpenRouterModel(
+            "a/effort",
+            "Effort",
+            reasoning = ModelReasoning(supportedEfforts = listOf("high", "medium", "low"), defaultEffort = "medium"),
+        )
+
+        assertEquals("low", model.reasoningEffortFor("low"))
+        assertEquals("medium", model.reasoningEffortFor("xhigh"))
+        assertEquals("medium", model.reasoningEffortFor(null))
+    }
+
+    @Test
+    fun aDefaultEffortTheModelDoesNotOfferIsNotSent() {
+        val model = OpenRouterModel(
+            "a/effort",
+            "Effort",
+            reasoning = ModelReasoning(supportedEfforts = listOf("high"), defaultEffort = "none"),
+        )
+
+        assertNull(model.reasoningEffortFor(null))
     }
 
     @Test

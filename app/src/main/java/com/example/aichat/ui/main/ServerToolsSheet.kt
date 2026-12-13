@@ -33,18 +33,18 @@ import com.example.aichat.ui.components.ModalSideSheetContent
 import com.example.aichat.ui.theme.AIChatTheme
 
 // Smallest height of a switch row. It is also the minimum touch target.
-private val ServerToolsRowMinHeight = 56.dp
+internal val ServerToolsRowMinHeight = 56.dp
 
 // Space between a row's start edge and its icon. The row's ripple covers this space too.
-private val ServerToolsRowStartPadding = 16.dp
+internal val ServerToolsRowStartPadding = 16.dp
 
 // Space between a row's icon and its label, and between its label and its switch.
-private val ServerToolsRowIconGap = 16.dp
-private val ServerToolsRowTrailingGap = 8.dp
+internal val ServerToolsRowIconGap = 16.dp
+internal val ServerToolsRowTrailingGap = 8.dp
 
 // Space between a row's end and the visible tip of its arrow: the arrow button's 12dp padding plus the empty margin of
 // its 24dp icon. A row without an arrow keeps the same space after its switch, so the switch ends where the arrow does.
-private val ServerToolsArrowEndInset = 21.dp
+internal val ServerToolsArrowEndInset = 21.dp
 
 /**
  * The server tools side sheet, opened from the "Server Tools" item in the input bar's plus menu. It slides in

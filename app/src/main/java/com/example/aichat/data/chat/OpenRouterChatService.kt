@@ -84,8 +84,8 @@ interface ChatService {
      * set_chat_title tool until it gives a title, and that title is passed to [onChatTitle]. When [zeroDataRetention] is
      * true, requests are sent only to providers that do not retain data. When [streaming] is false, the reply is
      * requested as one response and emitted at once, in the same order as a stream. When [reasoning] is true, the model
-     * is asked to reason; otherwise it is asked not to. Throws
-     * [ChatStreamException] when the request is rejected or OpenRouter reports an error, and [ChatInterruptedException]
+     * is asked to reason; otherwise it is asked not to. When [reasoning] is true and [reasoningEffort] is not null, the
+     * model is asked to reason with that effort. Throws [ChatStreamException] when the request is rejected or OpenRouter reports an error, and [ChatInterruptedException]
      * when the connection ends before the stream is complete.
      */
     fun streamReply(
@@ -104,6 +104,7 @@ interface ChatService {
         zeroDataRetention: Boolean = false,
         streaming: Boolean = true,
         reasoning: Boolean = false,
+        reasoningEffort: String? = null,
     ): Flow<String>
 }
 
@@ -145,6 +146,7 @@ class OpenRouterChatService(
         zeroDataRetention: Boolean,
         streaming: Boolean,
         reasoning: Boolean,
+        reasoningEffort: String?,
     ): Flow<String> = flow {
         // The system prompt is sent as the instructions of each request only. It is not part of the conversation shown to the user.
         val baseInstructions = if (supportsTools) SystemPrompt + "\n" + ToolSystemPrompt else SystemPrompt
@@ -168,7 +170,7 @@ class OpenRouterChatService(
                 instructions,
                 conversation,
                 requestTools(offerTools, offerName, searchTool, shellTool, datetimeTool),
-                RequestOptions(zeroDataRetention, streaming, reasoning),
+                RequestOptions(zeroDataRetention, streaming, reasoning, reasoningEffort),
             )
             if (!offerTools || round.toolCalls.isEmpty()) return@flow
 
@@ -210,7 +212,10 @@ class OpenRouterChatService(
                 stream = options.streaming,
                 tools = tools,
                 provider = if (options.zeroDataRetention) ProviderPreferences(zdr = true) else null,
-                reasoning = ReasoningOptions(enabled = options.reasoning),
+                reasoning = ReasoningOptions(
+                    enabled = options.reasoning,
+                    effort = options.reasoningEffort.takeIf { options.reasoning },
+                ),
             ),
         )
         onRequest(body)
@@ -327,7 +332,7 @@ class OpenRouterChatService(
     private class ProviderPreferences(val zdr: Boolean)
 
     @Serializable
-    private class ReasoningOptions(val enabled: Boolean)
+    private class ReasoningOptions(val enabled: Boolean, val effort: String? = null)
 
     private companion object {
         const val DefaultEndpoint = "https://openrouter.ai/api/v1/responses"
@@ -342,7 +347,12 @@ class OpenRouterChatService(
 private class StreamedRound(val text: String, val toolCalls: List<ToolCall>)
 
 /** The settings of one request that are not part of the conversation. */
-private class RequestOptions(val zeroDataRetention: Boolean, val streaming: Boolean, val reasoning: Boolean)
+private class RequestOptions(
+    val zeroDataRetention: Boolean,
+    val streaming: Boolean,
+    val reasoning: Boolean,
+    val reasoningEffort: String?,
+)
 
 /**
  * The conversation as input items of the Responses API. The request is stateless, so every item is sent each time. A

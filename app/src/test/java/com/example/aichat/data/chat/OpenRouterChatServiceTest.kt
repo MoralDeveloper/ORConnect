@@ -787,6 +787,25 @@ class OpenRouterChatServiceTest {
     }
 
     @Test
+    fun theReasoningEffortIsAskedForWhenReasoningIsOn() {
+        enqueueStream(event("[DONE]"))
+
+        collectReply(reasoning = true, reasoningEffort = "high")
+
+        val reasoning = bodyOf(server.takeRequest())["reasoning"]!!.jsonObject
+        assertEquals("high", reasoning["effort"]?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun theReasoningEffortIsLeftOutWhenReasoningIsOff() {
+        enqueueStream(event("[DONE]"))
+
+        collectReply(reasoning = false, reasoningEffort = "high")
+
+        assertFalse(bodyOf(server.takeRequest())["reasoning"]!!.jsonObject.containsKey("effort"))
+    }
+
+    @Test
     fun aNonStreamedRequestAsksForOneResponseAndEmitsItsText() {
         enqueueResponse(messageResponse("Hello there"))
 
@@ -841,6 +860,7 @@ class OpenRouterChatServiceTest {
         streaming: Boolean = true,
         zeroDataRetention: Boolean = false,
         reasoning: Boolean = false,
+        reasoningEffort: String? = null,
         supportsTools: Boolean = false,
     ): String {
         val received = mutableListOf<String>()
@@ -853,6 +873,7 @@ class OpenRouterChatServiceTest {
                 zeroDataRetention = zeroDataRetention,
                 streaming = streaming,
                 reasoning = reasoning,
+                reasoningEffort = reasoningEffort,
             ).collect { received += it }
         }
         return received.joinToString("")

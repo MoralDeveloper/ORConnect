@@ -27,6 +27,30 @@ data class OpenRouterModel(
     /** True when the model reasons on every request, so reasoning cannot be turned off for it. */
     val reasoningMandatory: Boolean get() = reasoning?.mandatory == true
 
+    /**
+     * The reasoning efforts the model accepts, highest first, for the reasoning effort menu. It is empty for a model
+     * that does not list reasoning. `none` is left out, because the reasoning setting turns reasoning off.
+     */
+    val reasoningEfforts: List<String>
+        get() {
+            val listed = reasoning ?: return emptyList()
+            return (listed.supportedEfforts ?: GatewayReasoningEfforts).filter { it != NoReasoningEffort }
+        }
+
+    /**
+     * The effort a request uses: [saved] when the model accepts it, else the model's default effort, else null, which
+     * leaves the effort out of the request so OpenRouter applies its own default.
+     */
+    fun reasoningEffortFor(saved: String?): String? {
+        val efforts = reasoningEfforts
+        val default = reasoning?.defaultEffort
+        return when {
+            saved != null && saved in efforts -> saved
+            default != null && default in efforts -> default
+            else -> null
+        }
+    }
+
     /** True when the model accepts audio as input. */
     val supportsAudioInput: Boolean get() = AudioModality in architecture.inputModalities
 
@@ -42,10 +66,20 @@ data class ModelArchitecture(
 
 /**
  * The reasoning settings a model lists. [mandatory] is true when reasoning cannot be turned off, so a request that
- * turns it off is rejected. Other fields of the catalog entry, such as the default state, are not read.
+ * turns it off is rejected. [supportedEfforts] lists the efforts the model accepts, highest first, and is null when
+ * the model has no allowlist. [defaultEffort] is the effort used when none is sent. Other fields are not read.
  */
 @Serializable
-data class ModelReasoning(val mandatory: Boolean = false)
+data class ModelReasoning(
+    val mandatory: Boolean = false,
+    @SerialName("supported_efforts") val supportedEfforts: List<String>? = null,
+    @SerialName("default_effort") val defaultEffort: String? = null,
+)
+
+private const val NoReasoningEffort = "none"
+
+/** Every effort the gateway accepts, highest first. Used for a model whose [ModelReasoning.supportedEfforts] is null. */
+private val GatewayReasoningEfforts = listOf("max", "xhigh", "high", "medium", "low", "minimal", NoReasoningEffort)
 
 private const val TOOLS_PARAMETER = "tools"
 private const val AudioModality = "audio"

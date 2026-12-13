@@ -109,6 +109,53 @@ class ModelSettingsSheetTest {
         reasoningSwitch().assertIsOff().assertIsEnabled()
     }
 
+    @Test
+    fun theReasoningEffortRowShowsTheEffortInUse() {
+        setSheet(reasoningEnabled = true, reasoningEffort = "medium")
+
+        composeTestRule.onNodeWithText(context.getString(R.string.model_settings_reasoning_effort)).assertIsEnabled()
+        composeTestRule.onNodeWithText(context.getString(R.string.reasoning_effort_medium)).assertIsDisplayed()
+    }
+
+    @Test
+    fun tappingTheReasoningEffortRowOpensTheEffortsAndPickingOneSavesIt() {
+        val picks = mutableListOf<String>()
+        setSheet(reasoningEnabled = true, onReasoningEffortChange = { picks += it })
+
+        composeTestRule.onNodeWithText(context.getString(R.string.model_settings_reasoning_effort)).performClick()
+        composeTestRule.onNodeWithText(context.getString(R.string.reasoning_effort_high)).performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(listOf("high"), picks)
+        composeTestRule.onNodeWithText(context.getString(R.string.reasoning_effort_low)).assertDoesNotExist()
+    }
+
+    @Test
+    fun theReasoningEffortRowIsGreyedOutWhileReasoningIsOff() {
+        val picks = mutableListOf<String>()
+        setSheet(reasoningEnabled = false, onReasoningEffortChange = { picks += it })
+
+        composeTestRule.onNodeWithText(context.getString(R.string.model_settings_reasoning_effort)).assertIsNotEnabled()
+        composeTestRule.onNodeWithText(context.getString(R.string.model_settings_reasoning_effort)).performClick()
+
+        composeTestRule.onNodeWithText(context.getString(R.string.reasoning_effort_high)).assertDoesNotExist()
+        assertEquals(emptyList<String>(), picks)
+    }
+
+    @Test
+    fun theReasoningEffortRowIsEnabledWhenReasoningIsMandatory() {
+        setSheet(reasoningEnabled = false, reasoningMandatory = true)
+
+        composeTestRule.onNodeWithText(context.getString(R.string.model_settings_reasoning_effort)).assertIsEnabled()
+    }
+
+    @Test
+    fun theReasoningEffortRowIsGreyedOutForAModelWithNoEfforts() {
+        setSheet(reasoningEnabled = true, reasoningEffort = null, reasoningEffortOptions = emptyList())
+
+        composeTestRule.onNodeWithText(context.getString(R.string.model_settings_reasoning_effort)).assertIsNotEnabled()
+    }
+
     private fun zeroDataRetentionSwitch() = composeTestRule.onNode(
         isToggleable() and hasContentDescription(context.getString(R.string.model_settings_zero_data_retention)),
     )
@@ -129,6 +176,9 @@ class ModelSettingsSheetTest {
         reasoningEnabled: Boolean = false,
         reasoningMandatory: Boolean = false,
         onReasoningChange: (Boolean) -> Unit = {},
+        reasoningEffort: String? = "medium",
+        reasoningEffortOptions: List<String> = listOf("high", "medium", "low"),
+        onReasoningEffortChange: (String) -> Unit = {},
         onDismissRequest: () -> Unit = {},
     ) {
         composeTestRule.setContent {
@@ -141,6 +191,9 @@ class ModelSettingsSheetTest {
                     reasoningEnabled = reasoningEnabled,
                     reasoningMandatory = reasoningMandatory,
                     onReasoningChange = onReasoningChange,
+                    reasoningEffort = reasoningEffort,
+                    reasoningEffortOptions = reasoningEffortOptions,
+                    onReasoningEffortChange = onReasoningEffortChange,
                     onDismissRequest = onDismissRequest,
                 )
             }

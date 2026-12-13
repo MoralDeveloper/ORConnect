@@ -659,6 +659,54 @@ class MainViewModelTest {
     }
 
     @Test
+    fun theRequestCarriesThePickedReasoningEffortWhenReasoningIsOn() {
+        viewModel.onModelSelect(GPT.copy(reasoning = EFFORTS))
+        viewModel.onReasoningChange(true)
+        viewModel.onReasoningEffortChange("low")
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+
+        assertEquals("low", chatService.requests.last().reasoningEffort)
+        assertEquals("low", viewModel.uiState.value.activeReasoningEffort)
+    }
+
+    @Test
+    fun theRequestLeavesTheReasoningEffortOutWhenReasoningIsOff() {
+        viewModel.onModelSelect(GPT.copy(reasoning = EFFORTS))
+        viewModel.onReasoningEffortChange("low")
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+
+        assertNull(chatService.requests.last().reasoningEffort)
+    }
+
+    @Test
+    fun aMandatoryModelIsSentItsDefaultEffortEvenWhenReasoningIsOff() {
+        viewModel.onModelSelect(GPT.copy(reasoning = EFFORTS.copy(mandatory = true)))
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+
+        assertEquals("medium", chatService.requests.last().reasoningEffort)
+    }
+
+    @Test
+    fun aPickedEffortTheModelDoesNotListFallsBackToItsDefault() {
+        viewModel.onModelSelect(GPT.copy(reasoning = EFFORTS))
+        viewModel.onReasoningEffortChange("max")
+
+        assertEquals("medium", viewModel.uiState.value.activeReasoningEffort)
+    }
+
+    @Test
+    fun theReasoningEffortIsSavedForTheNextLaunch() {
+        viewModel.onReasoningEffortChange("high")
+
+        val nextLaunch = newViewModel(SettingsRepository(preferences, testSecretCipher()))
+
+        assertEquals("high", nextLaunch.uiState.value.reasoningEffort)
+    }
+
+    @Test
     fun reasoningIsMandatoryOnlyWhileTheSelectedModelSaysSo() {
         viewModel.onModelSelect(GPT.copy(reasoning = MANDATORY))
         assertTrue(viewModel.uiState.value.reasoningMandatory)
@@ -1183,6 +1231,7 @@ class MainViewModelTest {
             zeroDataRetention: Boolean,
             streaming: Boolean,
             reasoning: Boolean,
+            reasoningEffort: String?,
         ): Flow<String> {
             requests += Request(
                 apiKey,
@@ -1199,6 +1248,7 @@ class MainViewModelTest {
                 zeroDataRetention,
                 streaming,
                 reasoning,
+                reasoningEffort,
             )
             if (nameChat && supportsTools) titleToName?.let(onChatTitle)
             return reply
@@ -1219,6 +1269,7 @@ class MainViewModelTest {
             val zeroDataRetention: Boolean,
             val streaming: Boolean,
             val reasoning: Boolean,
+            val reasoningEffort: String?,
         )
     }
 
@@ -1253,6 +1304,7 @@ class MainViewModelTest {
         )
         val CLAUDE = OpenRouterModel("anthropic/claude-sonnet-4.5", "Anthropic: Claude Sonnet 4.5")
         val MANDATORY = ModelReasoning(mandatory = true)
+        val EFFORTS = ModelReasoning(supportedEfforts = listOf("high", "medium", "low"), defaultEffort = "medium")
         val USER_HI = ChatMessage(ChatRole.USER, "Hi")
         const val EmptyCatalog = """{"data": []}"""
         const val EndpointsWithNativeSearch =
