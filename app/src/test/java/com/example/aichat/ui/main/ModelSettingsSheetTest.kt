@@ -211,22 +211,29 @@ class ModelSettingsSheetTest {
     }
 
     @Test
-    fun anEmptyFieldLeavesTheSliderAtItsDefault() {
+    fun anUnsavedValueShowsItsDefaultInTheFieldAndTheSliderStaysEnabled() {
         setSheet(samplingParameters = listOf("top_p"))
 
-        assertFieldText(R.string.model_settings_top_p, "")
+        assertFieldText(R.string.model_settings_top_p, "1.00")
         samplingSlider(R.string.model_settings_top_p).assertIsEnabled()
     }
 
     @Test
-    fun aSamplingFieldShowsItsSavedValueAndIsEmptyWhenNotSet() {
+    fun aTopKDefaultOfZeroShowsInTheField() {
+        setSheet(samplingParameters = listOf("top_k"))
+
+        assertFieldText(R.string.model_settings_top_k, "0")
+    }
+
+    @Test
+    fun aSamplingFieldShowsItsSavedValueOrTheDefaultWhenNotSet() {
         setSheet(
             samplingParameters = listOf("temperature", "top_p"),
             sampling = ModelSamplingSettings(temperature = 0.7f),
         )
 
         assertFieldText(R.string.model_settings_temperature, "0.70")
-        assertFieldText(R.string.model_settings_top_p, "")
+        assertFieldText(R.string.model_settings_top_p, "1.00")
     }
 
     @Test
@@ -271,6 +278,7 @@ class ModelSettingsSheetTest {
         composeTestRule.waitForIdle()
 
         assertEquals(listOf<Float?>(null), temperatures)
+        assertFieldText(R.string.model_settings_temperature, "")
         composeTestRule.onNodeWithText(context.getString(R.string.model_settings_number_error, "0.0", "2.0"))
             .assertDoesNotExist()
     }

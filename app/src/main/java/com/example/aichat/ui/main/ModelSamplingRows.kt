@@ -2,8 +2,10 @@ package com.example.aichat.ui.main
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
@@ -39,9 +41,10 @@ import kotlinx.coroutines.flow.drop
 /**
  * The sampling rows of the model settings sheet. A row is shown for each parameter that the selected model lists in
  * [supportedParameters], and no row is shown for one it does not list. Each number has its name, a text field with its
- * value, and a slider under them that moves the same value. An empty field leaves the parameter out of requests, so the
- * provider applies its own default; the slider then sits at the default until it is moved. The seed has no slider: it
- * is a whole number typed in its field, and an empty field leaves it out.
+ * value, and a slider under them that moves the same value. A value that is not saved shows its default in the field,
+ * but it is left out of requests until it is typed or moved, so the provider applies its own default. An empty field
+ * leaves the parameter out too. The seed has no slider: it is a whole number typed in its field, and an empty field
+ * leaves it out.
  */
 @Composable
 internal fun ModelSamplingRows(
@@ -106,8 +109,9 @@ internal fun samplingSliderTestTag(@StringRes label: Int): String = "sampling_sl
 
 /**
  * A name, a text field with the value, and a slider for one decimal or whole-number sampling value. [value] is the
- * saved value, or null when the parameter is left out. Text that [SamplingScale.parse] rejects is not sent, and the
- * field shows an error until it is fixed.
+ * saved value, or null when the parameter is left out. The field always shows a number: the default when [value] is
+ * null, unless the user has cleared the field. Text that [SamplingScale.parse] rejects is not sent, and the field
+ * shows an error until it is fixed.
  */
 @Composable
 private fun SamplingNumberRow(
@@ -118,17 +122,20 @@ private fun SamplingNumberRow(
 ) {
     val name = stringResource(label)
     val shown = value ?: scale.default
-    val state = rememberTextFieldState(initialText = value?.let(scale::format).orEmpty())
+    val state = rememberTextFieldState(initialText = scale.format(shown))
     val sliderState = rememberSliderState(value = shown.coerceIn(scale.sliderRange), trackRange = scale.sliderRange)
     val currentOnValueChange by rememberUpdatedState(onValueChange)
-    // The slider shows the value, or the default while the field is empty. A typed value above the top of the slider
+    // The slider shows the value, or the default while no value is saved. A typed value above the top of the slider
     // shows the slider at that top.
     SideEffect { sliderState.value = shown.coerceIn(scale.sliderRange) }
     LaunchedEffect(value) {
-        // The field follows a change from the slider. Text that already means this value is left alone, so text the
-        // user is typing is not overwritten.
+        // The field follows a change from the slider or from outside. Text that already means this value is left alone,
+        // so text the user is typing is not overwritten. An empty field is one the user cleared, and it stays empty.
         if (value == null) {
-            if (state.text.isNotEmpty()) state.edit { replace(0, length, "") }
+            val default = scale.format(scale.default)
+            if (state.text.isNotEmpty() && state.text.toString() != default) {
+                state.edit { replace(0, length, default) }
+            }
         } else {
             val typed = scale.parse(state.text.toString())
             if (typed == null || scale.format(typed) != scale.format(value)) {
@@ -224,10 +231,12 @@ private fun SamplingFieldRow(
             state = state,
             modifier = Modifier
                 .width(SamplingFieldWidth)
+                .height(SamplingFieldHeight)
                 .testTag(samplingFieldTestTag(label))
                 // The field has no visible label, so its name is what a screen reader announces.
                 .semantics { contentDescription = name },
             textStyle = MaterialTheme.typography.bodyLarge.copy(textAlign = TextAlign.End),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
             lineLimits = TextFieldLineLimits.SingleLine,
             inputTransformation = inputTransformation,
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
@@ -239,6 +248,9 @@ private fun SamplingFieldRow(
 
 /** The width of the text field that holds a sampling value. */
 private val SamplingFieldWidth = 120.dp
+
+/** The height of the text field that holds a sampling value, shorter than the Material default. */
+private val SamplingFieldHeight = 40.dp
 
 /** Accepts digits, one decimal separator (a dot or a comma), and a minus sign at the start. */
 private val DecimalInput = numberInput(decimal = true, signed = true)
