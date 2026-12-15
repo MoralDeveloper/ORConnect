@@ -40,4 +40,21 @@ class GeneratedImageTest {
 
         assertEquals(text, withoutGeneratedImages(text))
     }
+
+    @Test
+    fun aFragmentThatIsExactlyOneImageBlockGivesItsImage() {
+        val fragment = "\n\n```generated-image\n{\"url\":\"data:image/png;base64,QUJD\"}\n```\n\n"
+
+        assertEquals(GeneratedImage("data:image/png;base64,QUJD"), generatedImageOfBlock(fragment))
+    }
+
+    @Test
+    fun aFragmentThatIsNotExactlyOneImageBlockGivesNoImage() {
+        val withText = "Here:\n\n```generated-image\n{\"url\":\"data:image/png;base64,QUJD\"}\n```\n\n"
+        val notBase64 = "\n\n```generated-image\n{\"url\":\"https://a.example/cat.png\"}\n```\n\n"
+
+        assertNull(generatedImageOfBlock("Hello"))
+        assertNull(generatedImageOfBlock(withText))
+        assertNull(generatedImageOfBlock(notBase64))
+    }
 }

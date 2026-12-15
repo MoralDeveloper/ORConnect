@@ -1,6 +1,5 @@
 package com.example.aichat.ui.reply
 
-import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,11 +11,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.aichat.R
+import com.example.aichat.ui.components.decodeDownsampledImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Base64
@@ -72,9 +71,15 @@ internal fun prewarmGeneratedImage(image: GeneratedImage) {
     ImageBitmapCache.put(image.url, decoded)
 }
 
-/** Decodes the base64 payload of [image], or returns null when the payload is not an image the platform can read. */
+/** The decoded [image] if it is cached, or null. */
+internal fun cachedGeneratedImage(image: GeneratedImage): ImageBitmap? = ImageBitmapCache[image.url]
+
+/**
+ * Decodes the base64 payload of [image], downsampled to at most [MaxDecodedImageSide] on its longer side. Returns null
+ * when the payload is not an image the platform can read.
+ */
 private fun decodeGeneratedImage(image: GeneratedImage): ImageBitmap? {
     val payload = image.base64Payload() ?: return null
     val bytes = runCatching { Base64.getMimeDecoder().decode(payload) }.getOrNull() ?: return null
-    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+    return decodeDownsampledImage(bytes)
 }

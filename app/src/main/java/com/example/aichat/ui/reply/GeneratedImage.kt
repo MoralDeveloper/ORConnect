@@ -40,4 +40,13 @@ internal fun GeneratedImage.base64Payload(): String? =
 internal fun withoutGeneratedImages(text: String): String =
     text.replace(GeneratedImageBlock, "\n\n")
 
-private val GeneratedImageBlock = Regex("\n\n```$GeneratedImageInfo\n[^\n]*\n```\n\n")
+/**
+ * The image in [fragment] when the fragment is exactly one generated image block, or null for any other text. A
+ * streamed reply sends each image as one such fragment.
+ */
+internal fun generatedImageOfBlock(fragment: String): GeneratedImage? {
+    val json = GeneratedImageBlock.matchEntire(fragment)?.groupValues?.get(1) ?: return null
+    return parseGeneratedImage(json)
+}
+
+private val GeneratedImageBlock = Regex("\n\n```$GeneratedImageInfo\n([^\n]*)\n```\n\n")

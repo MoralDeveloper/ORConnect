@@ -23,6 +23,8 @@ import com.example.aichat.data.settings.ModelReasoningSettings
 import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.data.settings.WebSearchEngine
+import com.example.aichat.ui.reply.generatedImageOfBlock
+import com.example.aichat.ui.reply.prewarmGeneratedImage
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -190,6 +192,9 @@ class MainViewModel(
     // Loads and saves run here. One thread runs them in the order they were started, so a save never overtakes
     // an earlier one.
     private val storageDispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
+    // Pictures are decoded here before they are shown, so their first frame is drawn at its final size. The decodes do
+    // not wait for saves on the storage thread.
+    private val imageDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     // The model selected when the app last closed, and the reasoning settings it was last used with.
     private val savedModel = settingsRepository.loadSelectedModel()
@@ -347,11 +352,16 @@ class MainViewModel(
     }
 
     /**
-     * Encodes each picked item as a data URL, in the order picked. Returns null when one of them cannot be sent. Runs on
-     * the storage thread, as the files are read in full.
+     * Encodes each picked item as a data URL, in the order picked. Returns null when one of them cannot be sent. The
+     * files are read on the storage thread, as they are read in full. Each picture is then decoded, so the bubble of
+     * the message is drawn at its final size when it is added.
      */
-    private suspend fun encodeImages(media: List<Uri>): List<String>? = withContext(storageDispatcher) {
-        media.map { encodeImage(it) ?: return@withContext null }
+    private suspend fun encodeImages(media: List<Uri>): List<String>? {
+        val images = withContext(storageDispatcher) {
+            media.map { encodeImage(it) ?: return@withContext null }
+        } ?: return null
+        withContext(imageDispatcher) { images.forEach(::prewarmSentImage) }
+        return images
     }
 
     /**
@@ -394,6 +404,11 @@ class MainViewModel(
                 fileParserEngine = settings.activeFileParserEngine,
                 providerTag = settings.activeModelProvider?.tag,
             ).collect { fragment ->
+                // A generated image arrives as one block. It is decoded before the block joins the reply, so the image
+                // is drawn at its final height rather than growing from nothing when it loads.
+                generatedImageOfBlock(fragment)?.let { image ->
+                    withContext(imageDispatcher) { prewarmGeneratedImage(image) }
+                }
                 reply.append(fragment)
                 _uiState.update { state ->
                     val messages = state.messages.dropLast(1) + ChatMessage(ChatRole.ASSISTANT, reply.toString())

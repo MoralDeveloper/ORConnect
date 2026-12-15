@@ -1,6 +1,5 @@
 package com.example.aichat.ui.main
 
-import android.graphics.BitmapFactory
 import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -16,16 +15,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.aichat.R
+import com.example.aichat.ui.components.decodeDownsampledImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Base64
-import kotlin.math.max
 
 // Space between the pictures of one message, and between the pictures and the text bubble below them.
 private val SentImagesGap = 8.dp
@@ -33,9 +31,6 @@ private val SentImagesGap = 8.dp
 // The largest box a picture may take in a message. A picture keeps its proportions and is scaled down to fit the box.
 private val SentImageMaxWidth = 300.dp
 private val SentImageMaxHeight = 600.dp
-
-// Pictures are decoded no larger than this on their longer side. It is more than the bubble shows at screen density.
-private const val SentImageDecodeSize = 1024
 
 private const val MaxCachedSentImageKilobytes = 16 * 1024
 
@@ -112,18 +107,15 @@ internal fun fittedSize(pixelWidth: Int, pixelHeight: Int, maxWidth: Dp, maxHeig
     return height * aspect to height
 }
 
+/** The decoded picture for [dataUrl] if it is cached, or null. */
+internal fun cachedSentImage(dataUrl: String): ImageBitmap? = SentImageCache[dataUrl]
+
 /**
- * Decodes the picture in [dataUrl], downsampled so its longer side stays near [SentImageDecodeSize]. Call it off the
+ * Decodes the picture in [dataUrl], downsampled to at most [MaxDecodedImageSide] on its longer side. Call it off the
  * main thread. Returns null when the URL has no base64 payload or the payload is not an image the platform can read.
  */
 private fun decodeSentImage(dataUrl: String): ImageBitmap? {
     val payload = dataUrl.substringAfter(Base64Marker, missingDelimiterValue = "")
     val bytes = runCatching { Base64.getMimeDecoder().decode(payload) }.getOrNull() ?: return null
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    val longestSide = max(bounds.outWidth, bounds.outHeight)
-    var sampleSize = 1
-    while (longestSide / (sampleSize * 2) >= SentImageDecodeSize) sampleSize *= 2
-    val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
+    return decodeDownsampledImage(bytes)
 }

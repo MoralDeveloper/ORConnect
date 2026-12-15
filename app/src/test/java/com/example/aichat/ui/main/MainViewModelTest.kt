@@ -20,6 +20,11 @@ import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.data.settings.testSecretCipher
+import com.example.aichat.ui.components.pngDataUrl
+import com.example.aichat.ui.reply.GeneratedImage
+import com.example.aichat.ui.reply.GeneratedImageInfo
+import com.example.aichat.ui.reply.cachedGeneratedImage
+import com.example.aichat.ui.reply.toJson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
@@ -28,6 +33,7 @@ import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -69,7 +75,8 @@ class MainViewModelTest {
         ModelsRepository(settingsRepository, modelsTransport),
         encodeImage,
         random,
-        Dispatchers.Unconfined,
+        storageDispatcher = Dispatchers.Unconfined,
+        imageDispatcher = Dispatchers.Unconfined,
     )
 
     @Test
@@ -443,6 +450,32 @@ class MainViewModelTest {
         assertEquals("What is this?", sent.content)
         assertEquals(listOf("data:image/png;base64,1", "data:image/png;base64,2"), sent.images)
         assertTrue(viewModel.uiState.value.pickedMedia.isEmpty())
+    }
+
+    @Test
+    fun aPickedPictureIsDecodedBeforeItsMessageIsAdded() {
+        val picture = pngDataUrl(width = 5, height = 7)
+        viewModel = newViewModel(encodeImage = { picture })
+        viewModel.onModelSelect(VISION)
+        viewModel.onMediaSelected(listOf(Uri.parse("content://media/picker/0/item/1")))
+
+        viewModel.onInputChange("What is this?")
+        viewModel.onSend()
+
+        assertNotNull(cachedSentImage(picture))
+    }
+
+    @Test
+    fun aGeneratedImageIsDecodedWhenItsBlockArrivesInTheReply() {
+        val image = GeneratedImage(pngDataUrl(width = 6, height = 4))
+        chatService.reply = flowOf("\n\n```$GeneratedImageInfo\n${image.toJson()}\n```\n\n")
+
+        viewModel.onModelSelect(GPT)
+        viewModel.onInputChange("Draw a cat")
+        viewModel.onSend()
+
+        assertNotNull(cachedGeneratedImage(image))
+        assertTrue(viewModel.uiState.value.messages.last().content.contains("```$GeneratedImageInfo"))
     }
 
     @Test
