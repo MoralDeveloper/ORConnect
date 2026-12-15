@@ -198,6 +198,20 @@ class ModelSettingsSheetTest {
     }
 
     @Test
+    fun theSliderHandleKeepsEightDpFromTheFieldsAboveAndBelow() {
+        setSheet(samplingParameters = listOf("temperature", "top_p"))
+        val density = context.resources.displayMetrics.density
+
+        val temperatureField = samplingField(R.string.model_settings_temperature).fetchSemanticsNode().boundsInRoot
+        val temperatureSlider = samplingSlider(R.string.model_settings_temperature).fetchSemanticsNode().boundsInRoot
+        val topPField = samplingField(R.string.model_settings_top_p).fetchSemanticsNode().boundsInRoot
+
+        // The slider's 44dp handle fills its measured box, so the box edges are the handle edges.
+        assertEquals(8f * density, temperatureSlider.top - temperatureField.bottom, 0.5f)
+        assertEquals(8f * density, topPField.top - temperatureSlider.bottom, 0.5f)
+    }
+
+    @Test
     fun movingASliderSendsItsValueAndShowsItInTheField() {
         val topPs = mutableListOf<Float?>()
         setSheet(samplingParameters = listOf("top_p"), onSamplingChange = { topPs += it.topP })

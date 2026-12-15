@@ -173,7 +173,11 @@ private fun SamplingNumberRow(
         Slider(
             state = sliderState,
             onValueChange = { onValueChange(scale.snap(it)) },
-            modifier = Modifier.testTag(samplingSliderTestTag(label)).semantics { contentDescription = name },
+            // The handle is as tall as the slider, so the space around the slider keeps it clear of the fields.
+            modifier = Modifier
+                .padding(vertical = SliderPadding)
+                .testTag(samplingSliderTestTag(label))
+                .semantics { contentDescription = name },
         )
     }
 }
@@ -264,6 +268,12 @@ private fun SamplingFieldRow(
 
 /** The width of the text field that holds a sampling value. */
 private val SamplingFieldWidth = 120.dp
+
+/**
+ * The space between a slider and the text fields above and below it. The slider's 48dp touch area has its 44dp handle
+ * centred in it, so the handle starts 2dp inside that area. 6dp of padding puts each handle 8dp from the fields.
+ */
+private val SliderPadding = 6.dp
 
 /** The height of the text field that holds a sampling value, shorter than the Material default. */
 private val SamplingFieldHeight = 40.dp
