@@ -366,7 +366,22 @@ class ModelSettingsSheetTest {
         assertEquals(listOf(4), seeds)
     }
 
-    /** Replaces the text of [field] with [text], one key at a time. */
+    @Test
+    fun anEmptySeedFieldShowsNullAsItsPlaceholder() {
+        setSheet(samplingParameters = listOf("seed"))
+
+        composeTestRule.onNodeWithText(context.getString(R.string.model_settings_seed_placeholder))
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun aSavedSeedHidesThePlaceholder() {
+        setSheet(samplingParameters = listOf("seed"), sampling = ModelSamplingSettings(seed = 42))
+
+        composeTestRule.onNodeWithText(context.getString(R.string.model_settings_seed_placeholder))
+            .assertDoesNotExist()
+    }
+
     private fun replaceText(field: SemanticsNodeInteraction, text: String) {
         field.performTextClearance()
         composeTestRule.waitForIdle()

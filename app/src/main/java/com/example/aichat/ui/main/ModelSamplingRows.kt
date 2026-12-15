@@ -206,12 +206,16 @@ private fun SeedRow(seed: Int?, onSeedChange: (Int?) -> Unit) {
             state = state,
             keyboardType = KeyboardType.Number,
             inputTransformation = SignedWholeInput,
+            placeholder = stringResource(R.string.model_settings_seed_placeholder),
             errorText = if (valid) null else stringResource(R.string.model_settings_seed_error),
         )
     }
 }
 
-/** The name of a sampling value on the left and its text field on the right. */
+/**
+ * The name of a sampling value on the left and its text field on the right. [placeholder] is shown in the field while
+ * it is empty, or null for no placeholder.
+ */
 @Composable
 private fun SamplingFieldRow(
     @StringRes label: Int,
@@ -219,6 +223,7 @@ private fun SamplingFieldRow(
     keyboardType: KeyboardType,
     inputTransformation: InputTransformation,
     errorText: String?,
+    placeholder: String? = null,
 ) {
     val name = stringResource(label)
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -241,6 +246,7 @@ private fun SamplingFieldRow(
             inputTransformation = inputTransformation,
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
             isError = errorText != null,
+            placeholder = if (placeholder == null) null else { { Text(placeholder) } },
             supportingText = if (errorText == null) null else { { Text(errorText) } },
         )
     }
