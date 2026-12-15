@@ -246,7 +246,17 @@ private fun SamplingFieldRow(
             inputTransformation = inputTransformation,
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
             isError = errorText != null,
-            placeholder = if (placeholder == null) null else { { Text(placeholder) } },
+            placeholder = if (placeholder == null) {
+                null
+            } else {
+                {
+                    Text(
+                        text = placeholder,
+                        modifier = Modifier.fillMaxWidth(),
+                        style = MaterialTheme.typography.bodyLarge.copy(textAlign = TextAlign.End),
+                    )
+                }
+            },
             supportingText = if (errorText == null) null else { { Text(errorText) } },
         )
     }

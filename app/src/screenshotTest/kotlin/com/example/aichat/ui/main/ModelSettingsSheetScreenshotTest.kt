@@ -68,6 +68,18 @@ fun ModelSettingsSamplingPortrait() {
     }
 }
 
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun ModelSettingsSamplingEmptySeedPortrait() {
+    AIChatTheme {
+        ModelSettingsOnScreen(
+            samplingParameters = listOf("temperature", "seed"),
+            sampling = ModelSamplingSettings(temperature = 0.7f),
+        )
+    }
+}
+
 // Places the sheet panel at the end edge, as the dialog does on screen.
 @Composable
 private fun ModelSettingsOnScreen(
