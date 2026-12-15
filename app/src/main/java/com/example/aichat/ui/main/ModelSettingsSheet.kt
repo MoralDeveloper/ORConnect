@@ -106,7 +106,7 @@ fun ModelSettingsSheet(
  * Tapping a row turns its switch on or off, the same as the switch itself. When [reasoningMandatory] is true, the
  * model reasons on every request: the reasoning row is greyed out, its switch is on, and it cannot be changed.
  * The reasoning effort row lists the efforts of the model under [reasoningEffortOptions]. It is greyed out while
- * reasoning is off, and when the model lists no efforts. The file parser row lists the [fileParserEngineOptions].
+     * reasoning is off, and when the model lists no efforts. The file parser row lists the [fileParserEngineOptions].
  * The sampling rows follow, one for each of the [samplingParameters] the model lists.
  */
 @Composable
@@ -150,6 +150,17 @@ internal fun ColumnScope.ModelSettingsContent(
             onCheckedChange = onStreamingChange,
             onRowClick = { onStreamingChange(!streamingEnabled) },
         )
+        DropdownValueRow(
+            headline = R.string.model_settings_file_parser_engine,
+            icon = R.drawable.ic_description,
+            options = fileParserEngineOptions,
+            selected = fileParserEngine,
+            optionLabel = { stringResource(it.labelRes()) },
+            enabled = true,
+            menuOpen = fileParserMenuOpen,
+            onMenuOpenChange = onFileParserMenuOpenChange,
+            onSelect = onFileParserEngineChange,
+        )
         SwitchRow(
             headline = R.string.model_settings_reasoning,
             icon = R.drawable.ic_psychology,
@@ -169,17 +180,6 @@ internal fun ColumnScope.ModelSettingsContent(
             menuOpen = effortMenuOpen,
             onMenuOpenChange = onEffortMenuOpenChange,
             onSelect = onReasoningEffortChange,
-        )
-        DropdownValueRow(
-            headline = R.string.model_settings_file_parser_engine,
-            icon = R.drawable.ic_description,
-            options = fileParserEngineOptions,
-            selected = fileParserEngine,
-            optionLabel = { stringResource(it.labelRes()) },
-            enabled = true,
-            menuOpen = fileParserMenuOpen,
-            onMenuOpenChange = onFileParserMenuOpenChange,
-            onSelect = onFileParserEngineChange,
         )
         ModelSamplingRows(
             supportedParameters = samplingParameters,
