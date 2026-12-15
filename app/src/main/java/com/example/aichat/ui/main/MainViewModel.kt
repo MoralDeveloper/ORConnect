@@ -10,6 +10,7 @@ import com.example.aichat.data.chat.ChatRole
 import com.example.aichat.data.chat.ChatService
 import com.example.aichat.data.chat.SavedChat
 import com.example.aichat.data.chat.shortTitle
+import com.example.aichat.data.models.ModelProvider
 import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.data.settings.DefaultFileParserEngine
@@ -95,6 +96,16 @@ data class MainUiState(
      * lists in [samplingParameters] are shown in the model settings sheet.
      */
     val sampling: ModelSamplingSettings = ModelSamplingSettings(),
+    /**
+     * The providers that serve the selected model, from its endpoints on OpenRouter. The provider menu lists them, and
+     * it is empty until they are loaded.
+     */
+    val modelProviders: List<ModelProvider> = emptyList(),
+    /**
+     * The tag of the provider picked for the selected model, or null to let OpenRouter choose. It is saved for each
+     * model.
+     */
+    val providerTag: String? = null,
     /** The engine that reads PDFs in requests. It is saved, so it stays after the app restarts. */
     val fileParserEngine: FileParserEngine = DefaultFileParserEngine,
     /** Whether web search is on. It is saved, so it stays on or off after the app restarts. */
@@ -153,6 +164,10 @@ data class MainUiState(
     val samplingParameters: List<String>
         get() = selectedModel?.supportedParameters.orEmpty()
 
+    /** The provider requests are sent to: the picked one when the selected model still lists it, else null. */
+    val activeModelProvider: ModelProvider?
+        get() = modelProviders.firstOrNull { it.tag == providerTag }
+
     /** The engines the file parser menu offers. Native is offered only for a model that accepts files. */
     val fileParserEngineOptions: List<FileParserEngine>
         get() = FileParserEngine.entries.filter {
@@ -197,6 +212,7 @@ class MainViewModel(
             reasoningEnabled = savedReasoning.enabled,
             reasoningEffort = savedReasoning.effort,
             sampling = savedSampling,
+            providerTag = savedModel?.let { settingsRepository.loadModelProvider(it.id) },
         ),
     )
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
@@ -210,6 +226,7 @@ class MainViewModel(
             _uiState.update { it.copy(chats = chats) }
         }
         viewModelScope.launch { refreshSelectedModel() }
+        loadModelProviders()
     }
 
     /**
@@ -375,6 +392,7 @@ class MainViewModel(
                 reasoningEffort = if (reasoning) settings.activeReasoningEffort else null,
                 sampling = settings.sampling,
                 fileParserEngine = settings.activeFileParserEngine,
+                providerTag = settings.activeModelProvider?.tag,
             ).collect { fragment ->
                 reply.append(fragment)
                 _uiState.update { state ->
@@ -612,7 +630,8 @@ class MainViewModel(
 
     /**
      * Selects [model] as the model that answers chat messages, replacing any model selected before. Its reasoning and
-     * sampling settings are the ones saved the last time it was used, or its API defaults when none are saved.
+     * sampling settings are the ones saved the last time it was used, or its API defaults when none are saved. Its
+     * providers are loaded, and the provider picked for it the last time it was used is kept.
      */
     fun onModelSelect(model: OpenRouterModel) {
         settingsRepository.saveSelectedModel(model)
@@ -624,14 +643,48 @@ class MainViewModel(
                 reasoningEnabled = reasoning.enabled,
                 reasoningEffort = reasoning.effort,
                 sampling = samplingSettingsFor(model),
+                modelProviders = emptyList(),
+                providerTag = settingsRepository.loadModelProvider(model.id),
             )
         }
+        loadModelProviders()
     }
 
     /** Clears the selected model, so the next send asks for one. */
     fun onModelRemove() {
         settingsRepository.saveSelectedModel(null)
-        _uiState.update { it.copy(selectedModel = null) }
+        _uiState.update { it.copy(selectedModel = null, modelProviders = emptyList()) }
+    }
+
+    /**
+     * Picks [provider] for the selected model, or OpenRouter's choice when it is null, and saves its tag for that
+     * model. Does nothing when no model is selected.
+     */
+    fun onProviderChange(provider: ModelProvider?) {
+        val model = _uiState.value.selectedModel ?: return
+        settingsRepository.saveModelProvider(model.id, provider?.tag)
+        _uiState.update { it.copy(providerTag = provider?.tag) }
+    }
+
+    /**
+     * Loads the providers of the selected model into the provider menu. A model whose endpoints cannot be read has no
+     * providers, so the menu offers only OpenRouter's choice. The result is dropped when another model was selected
+     * meanwhile.
+     */
+    private fun loadModelProviders() {
+        val modelId = _uiState.value.selectedModel?.id ?: return
+        viewModelScope.launch {
+            val providers = try {
+                modelsRepository.loadProviders(modelId)
+            } catch (error: IOException) {
+                return@launch
+            } catch (error: SerializationException) {
+                return@launch
+            }
+            _uiState.update { state ->
+                if (state.selectedModel?.id == modelId) state.copy(modelProviders = providers) else state
+            }
+        }
     }
 }
 

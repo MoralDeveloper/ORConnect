@@ -113,6 +113,11 @@ interface ChatService {
         sampling: ModelSamplingSettings = ModelSamplingSettings(),
         /** The engine that reads the PDFs of the request. [FileParserEngine.Automatic] leaves the file-parser plugin out. */
         fileParserEngine: FileParserEngine = DefaultFileParserEngine,
+        /**
+         * The tag of the one provider the request is sent to, such as `google-vertex/global`, or null to let OpenRouter
+         * choose the provider. The request fails when that provider cannot serve it.
+         */
+        providerTag: String? = null,
     ): Flow<String>
 }
 
@@ -157,6 +162,7 @@ class OpenRouterChatService(
         reasoningEffort: String?,
         sampling: ModelSamplingSettings,
         fileParserEngine: FileParserEngine,
+        providerTag: String?,
     ): Flow<String> = flow {
         // The system prompt is sent as the instructions of each request only. It is not part of the conversation shown to the user.
         val baseInstructions = if (supportsTools) SystemPrompt + "\n" + ToolSystemPrompt else SystemPrompt
@@ -185,7 +191,15 @@ class OpenRouterChatService(
                 instructions,
                 conversation,
                 requestTools(offerTools, offerName, searchTool, shellTool, datetimeTool),
-                RequestOptions(zeroDataRetention, streaming, reasoning, reasoningEffort, sampling, fileParserEngine),
+                RequestOptions(
+                    zeroDataRetention,
+                    streaming,
+                    reasoning,
+                    reasoningEffort,
+                    sampling,
+                    fileParserEngine,
+                    providerTag,
+                ),
             )
             if (!offerTools || round.toolCalls.isEmpty()) return@flow
 
@@ -230,7 +244,7 @@ class OpenRouterChatService(
                 input = inputOf(conversation),
                 stream = options.streaming,
                 tools = tools,
-                provider = if (options.zeroDataRetention) ProviderPreferences(zdr = true) else null,
+                provider = providerPreferences(options.zeroDataRetention, options.providerTag),
                 plugins = fileParserPlugins(options.fileParserEngine),
                 reasoning = ReasoningOptions(
                     enabled = options.reasoning,
@@ -353,6 +367,18 @@ class OpenRouterChatService(
     private fun fileParserPlugins(engine: FileParserEngine): List<FileParserPlugin>? =
         engine.apiValue?.let { listOf(FileParserPlugin(id = "file-parser", pdf = PdfOptions(engine = it))) }
 
+    /**
+     * The `provider` object of a request: zero data retention when it is on, and the one provider the request may use
+     * when [providerTag] is set. It is null when neither is set, so OpenRouter routes the request as it chooses.
+     */
+    private fun providerPreferences(zeroDataRetention: Boolean, providerTag: String?): ProviderPreferences? {
+        if (!zeroDataRetention && providerTag == null) return null
+        return ProviderPreferences(
+            zdr = if (zeroDataRetention) true else null,
+            only = providerTag?.let { listOf(it) },
+        )
+    }
+
     @Serializable
     private class ResponsesRequest(
         val model: String,
@@ -375,8 +401,12 @@ class OpenRouterChatService(
         val seed: Int? = null,
     )
 
+    /**
+     * The `provider` object of a request. [only] lists the one provider the request may use, and null values are left
+     * out of the request.
+     */
     @Serializable
-    private class ProviderPreferences(val zdr: Boolean)
+    private class ProviderPreferences(val zdr: Boolean? = null, val only: List<String>? = null)
 
     /** The file-parser plugin, which sets how the PDFs of a request are read. */
     @Serializable
@@ -408,6 +438,7 @@ private class RequestOptions(
     val reasoningEffort: String?,
     val sampling: ModelSamplingSettings,
     val fileParserEngine: FileParserEngine,
+    val providerTag: String?,
 )
 
 /**

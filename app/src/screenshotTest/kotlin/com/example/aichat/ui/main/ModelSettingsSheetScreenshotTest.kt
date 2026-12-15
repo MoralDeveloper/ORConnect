@@ -7,6 +7,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
+import com.example.aichat.data.models.ModelProvider
 import com.example.aichat.data.settings.FileParserEngine
 import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.ui.components.ModalSideSheetContent
@@ -60,6 +61,15 @@ fun ModelSettingsReasoningEffortMenuPortrait() {
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
+fun ModelSettingsProviderMenuPortrait() {
+    AIChatTheme {
+        ModelSettingsOnScreen(providerMenuOpen = true, activeProvider = ModelProvider("Anthropic", "anthropic"))
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
 fun ModelSettingsFileParserMenuPortrait() {
     AIChatTheme {
         ModelSettingsOnScreen(fileParserMenuOpen = true)
@@ -94,6 +104,12 @@ fun ModelSettingsSamplingEmptySeedPortrait() {
 @Composable
 private fun ModelSettingsOnScreen(
     zeroDataRetentionEnabled: Boolean = false,
+    modelProviders: List<ModelProvider> = listOf(
+        ModelProvider("Google", "google-vertex/global"),
+        ModelProvider("Anthropic", "anthropic"),
+    ),
+    activeProvider: ModelProvider? = null,
+    providerMenuOpen: Boolean = false,
     streamingEnabled: Boolean = true,
     reasoningEnabled: Boolean = false,
     reasoningMandatory: Boolean = false,
@@ -107,6 +123,11 @@ private fun ModelSettingsOnScreen(
             ModelSettingsContent(
                 zeroDataRetentionEnabled = zeroDataRetentionEnabled,
                 onZeroDataRetentionChange = {},
+                modelProviders = modelProviders,
+                activeProvider = activeProvider,
+                providerMenuOpen = providerMenuOpen,
+                onProviderMenuOpenChange = {},
+                onProviderChange = {},
                 streamingEnabled = streamingEnabled,
                 onStreamingChange = {},
                 reasoningEnabled = reasoningEnabled,

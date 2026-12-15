@@ -58,6 +58,12 @@ data class OpenRouterModel(
     val supportsFileInput: Boolean get() = FileModality in architecture.inputModalities
 }
 
+/**
+ * A provider that serves a model, as the model's endpoints list it. [name] is shown in the provider menu. [tag] is the
+ * endpoint slug, such as `google-vertex/global`, that a request names to be sent to this provider only.
+ */
+data class ModelProvider(val name: String, val tag: String)
+
 /** The input types a model reads, such as `text`, `image`, `audio`, or `file`. */
 @Serializable
 data class ModelArchitecture(
@@ -105,6 +111,8 @@ private class EndpointsData(
 
 @Serializable
 private class Endpoint(
+    @SerialName("provider_name") val providerName: String? = null,
+    val tag: String? = null,
     @SerialName("native_tools") val nativeTools: Map<String, JsonElement>? = null,
 )
 
@@ -129,14 +137,32 @@ class ModelsRepository(
 
     /**
      * True when at least one provider endpoint of [modelId] runs web search itself. Endpoints without that tool make
-     * `native` fall back to Exa. The endpoints list is public, so no key is sent. Throws [IOException] when the list
-     * cannot be read, and [SerializationException] when its response is not the expected shape.
+     * `native` fall back to Exa. Throws [IOException] when the list cannot be read, and [SerializationException] when
+     * its response is not the expected shape.
      */
-    suspend fun supportsNativeWebSearch(modelId: String): Boolean {
+    suspend fun supportsNativeWebSearch(modelId: String): Boolean =
+        endpointsOf(modelId).any { endpoint -> NativeWebSearchTool in (endpoint.nativeTools ?: emptyMap()) }
+
+    /**
+     * The providers that serve [modelId], one for each endpoint tag, in the order the endpoints are listed. Throws
+     * [IOException] when the list cannot be read, and [SerializationException] when its response is not the expected
+     * shape.
+     */
+    suspend fun loadProviders(modelId: String): List<ModelProvider> =
+        endpointsOf(modelId)
+            .mapNotNull { endpoint ->
+                val tag = endpoint.tag ?: return@mapNotNull null
+                ModelProvider(name = endpoint.providerName ?: tag, tag = tag)
+            }
+            .distinctBy { it.tag }
+
+    /**
+     * The endpoints of [modelId]. The list is public, so no key is sent. Throws [IOException] when it cannot be read,
+     * and [SerializationException] when its response is not the expected shape.
+     */
+    private suspend fun endpointsOf(modelId: String): List<Endpoint> {
         val body = transport.get("$BaseUrl/models/$modelId/endpoints", bearerToken = null)
-        return json.decodeFromString<EndpointsPage>(body).data.endpoints.any { endpoint ->
-            NativeWebSearchTool in (endpoint.nativeTools ?: emptyMap())
-        }
+        return json.decodeFromString<EndpointsPage>(body).data.endpoints
     }
 
     /** Like [fetchAll], but returns null when the endpoint fails, so the caller can fall back. */

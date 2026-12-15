@@ -319,6 +319,40 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun aModelHasNoProviderUntilOneIsPicked() {
+        assertNull(repository.loadModelProvider("openai/gpt-5.2"))
+    }
+
+    @Test
+    fun thePickedProviderOfEachModelIsKeptAcrossRepositories() {
+        repository.saveModelProvider("openai/gpt-5.2", "azure/global")
+        repository.saveModelProvider("anthropic/claude-sonnet-4.5", "anthropic")
+
+        val nextLaunch = SettingsRepository(preferences, testSecretCipher())
+        assertEquals("azure/global", nextLaunch.loadModelProvider("openai/gpt-5.2"))
+        assertEquals("anthropic", nextLaunch.loadModelProvider("anthropic/claude-sonnet-4.5"))
+    }
+
+    @Test
+    fun choosingAutomaticClearsTheProviderOfOnlyThatModel() {
+        repository.saveModelProvider("openai/gpt-5.2", "azure/global")
+        repository.saveModelProvider("anthropic/claude-sonnet-4.5", "anthropic")
+
+        repository.saveModelProvider("openai/gpt-5.2", null)
+
+        assertNull(repository.loadModelProvider("openai/gpt-5.2"))
+        assertEquals("anthropic", repository.loadModelProvider("anthropic/claude-sonnet-4.5"))
+    }
+
+    @Test
+    fun savingAModelsProviderKeepsItsSamplingSettings() {
+        repository.saveModelSampling("openai/gpt-5.2", ModelSamplingSettings(temperature = 0.2f))
+        repository.saveModelProvider("openai/gpt-5.2", "azure/global")
+
+        assertEquals(ModelSamplingSettings(temperature = 0.2f), repository.loadModelSampling("openai/gpt-5.2"))
+    }
+
+    @Test
     fun theDateTimeZoneIsTheDeviceZoneUntilOneIsSaved() {
         assertNull(repository.loadDateTimeZone())
     }

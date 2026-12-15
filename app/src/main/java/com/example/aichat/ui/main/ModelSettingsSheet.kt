@@ -38,6 +38,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.example.aichat.R
+import com.example.aichat.data.models.ModelProvider
 import com.example.aichat.data.settings.FileParserEngine
 import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.ui.components.ModalSideSheet
@@ -52,6 +53,9 @@ import com.example.aichat.ui.theme.AIChatTheme
 fun ModelSettingsSheet(
     zeroDataRetentionEnabled: Boolean,
     onZeroDataRetentionChange: (Boolean) -> Unit,
+    modelProviders: List<ModelProvider>,
+    activeProvider: ModelProvider?,
+    onProviderChange: (ModelProvider?) -> Unit,
     streamingEnabled: Boolean,
     onStreamingChange: (Boolean) -> Unit,
     reasoningEnabled: Boolean,
@@ -68,8 +72,9 @@ fun ModelSettingsSheet(
     onSamplingChange: (ModelSamplingSettings) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
-    // Whether the reasoning effort menu and the file parser menu are open. They are kept across rotation, as the menus
-    // belong to this sheet.
+    // Whether the provider, reasoning effort, and file parser menus are open. They are kept across rotation, as the
+    // menus belong to this sheet.
+    var providerMenuOpen by rememberSaveable { mutableStateOf(false) }
     var effortMenuOpen by rememberSaveable { mutableStateOf(false) }
     var fileParserMenuOpen by rememberSaveable { mutableStateOf(false) }
     ModalSideSheet(
@@ -79,6 +84,11 @@ fun ModelSettingsSheet(
         ModelSettingsContent(
             zeroDataRetentionEnabled = zeroDataRetentionEnabled,
             onZeroDataRetentionChange = onZeroDataRetentionChange,
+            modelProviders = modelProviders,
+            activeProvider = activeProvider,
+            providerMenuOpen = providerMenuOpen,
+            onProviderMenuOpenChange = { providerMenuOpen = it },
+            onProviderChange = onProviderChange,
             streamingEnabled = streamingEnabled,
             onStreamingChange = onStreamingChange,
             reasoningEnabled = reasoningEnabled,
@@ -103,16 +113,23 @@ fun ModelSettingsSheet(
 
 /**
  * The rows of the model settings sheet. It holds no state, so previews and screenshot tests can show each state.
- * Tapping a row turns its switch on or off, the same as the switch itself. When [reasoningMandatory] is true, the
- * model reasons on every request: the reasoning row is greyed out, its switch is on, and it cannot be changed.
- * The reasoning effort row lists the efforts of the model under [reasoningEffortOptions]. It is greyed out while
-     * reasoning is off, and when the model lists no efforts. The file parser row lists the [fileParserEngineOptions].
- * The sampling rows follow, one for each of the [samplingParameters] the model lists.
+ * Tapping a row turns its switch on or off, the same as the switch itself. The provider row lists the
+ * [modelProviders] of the selected model, with OpenRouter's choice first. It is greyed out while none are loaded.
+ * When [reasoningMandatory] is true, the model reasons on every request: the reasoning row is greyed out, its switch
+ * is on, and it cannot be changed. The reasoning effort row lists the efforts of the model under
+ * [reasoningEffortOptions]. It is greyed out while reasoning is off, and when the model lists no efforts. The file
+ * parser row lists the [fileParserEngineOptions]. The sampling rows follow, one for each of the [samplingParameters]
+ * the model lists.
  */
 @Composable
 internal fun ColumnScope.ModelSettingsContent(
     zeroDataRetentionEnabled: Boolean,
     onZeroDataRetentionChange: (Boolean) -> Unit,
+    modelProviders: List<ModelProvider>,
+    activeProvider: ModelProvider?,
+    providerMenuOpen: Boolean,
+    onProviderMenuOpenChange: (Boolean) -> Unit,
+    onProviderChange: (ModelProvider?) -> Unit,
     streamingEnabled: Boolean,
     onStreamingChange: (Boolean) -> Unit,
     reasoningEnabled: Boolean,
@@ -143,6 +160,19 @@ internal fun ColumnScope.ModelSettingsContent(
             onCheckedChange = onZeroDataRetentionChange,
             onRowClick = { onZeroDataRetentionChange(!zeroDataRetentionEnabled) },
         )
+        DropdownValueRow(
+            headline = R.string.model_settings_provider,
+            icon = R.drawable.ic_cloud,
+            // The first item lets OpenRouter choose the provider, so it is the null provider.
+            options = listOf<ModelProvider?>(null) + modelProviders,
+            selected = activeProvider,
+            valueLabel = activeProvider?.name ?: stringResource(R.string.model_settings_provider_automatic),
+            optionLabel = { it?.name ?: stringResource(R.string.model_settings_provider_automatic) },
+            enabled = modelProviders.isNotEmpty(),
+            menuOpen = providerMenuOpen,
+            onMenuOpenChange = onProviderMenuOpenChange,
+            onSelect = onProviderChange,
+        )
         SwitchRow(
             headline = R.string.model_settings_streaming,
             icon = R.drawable.ic_stream,
@@ -155,6 +185,7 @@ internal fun ColumnScope.ModelSettingsContent(
             icon = R.drawable.ic_description,
             options = fileParserEngineOptions,
             selected = fileParserEngine,
+            valueLabel = stringResource(fileParserEngine.labelRes()),
             optionLabel = { stringResource(it.labelRes()) },
             enabled = true,
             menuOpen = fileParserMenuOpen,
@@ -175,6 +206,7 @@ internal fun ColumnScope.ModelSettingsContent(
             // The menu lists the efforts lowest first, so the highest effort is the last item.
             options = reasoningEffortOptions.asReversed(),
             selected = reasoningEffort,
+            valueLabel = reasoningEffort?.let { effortLabel(it) },
             optionLabel = { effortLabel(it) },
             enabled = (reasoningMandatory || reasoningEnabled) && reasoningEffortOptions.isNotEmpty(),
             menuOpen = effortMenuOpen,
@@ -190,9 +222,10 @@ internal fun ColumnScope.ModelSettingsContent(
 }
 
 /**
- * A row with the value in use, such as the reasoning effort. Tapping it opens a Material 3 Expressive menu of
- * [options], in the order given, with a check on [selected]. Picking an option closes the menu and passes it to
- * [onSelect]. When [enabled] is false, the row is greyed out and does not open.
+ * A row with the value in use, such as the reasoning effort. [valueLabel] is the value shown on the row, or null for
+ * none. Tapping the row opens a Material 3 Expressive menu of [options], in the order given, with a check on
+ * [selected]. Picking an option closes the menu and passes it to [onSelect]. When [enabled] is false, the row is greyed
+ * out and does not open.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -201,6 +234,7 @@ internal fun <T> DropdownValueRow(
     @DrawableRes icon: Int,
     options: List<T>,
     selected: T?,
+    valueLabel: String?,
     optionLabel: @Composable (T) -> String,
     enabled: Boolean,
     menuOpen: Boolean,
@@ -230,9 +264,9 @@ internal fun <T> DropdownValueRow(
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
-            if (selected != null) {
+            if (valueLabel != null) {
                 Text(
-                    text = optionLabel(selected),
+                    text = valueLabel,
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -312,6 +346,14 @@ private fun ModelSettingsSheetPreview() {
                 ModelSettingsContent(
                     zeroDataRetentionEnabled = false,
                     onZeroDataRetentionChange = {},
+                    modelProviders = listOf(
+                        ModelProvider("Google", "google-vertex/global"),
+                        ModelProvider("Anthropic", "anthropic"),
+                    ),
+                    activeProvider = null,
+                    providerMenuOpen = false,
+                    onProviderMenuOpenChange = {},
+                    onProviderChange = {},
                     streamingEnabled = true,
                     onStreamingChange = {},
                     reasoningEnabled = true,

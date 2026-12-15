@@ -10,6 +10,7 @@ import com.example.aichat.data.chat.ChatService
 import com.example.aichat.data.chat.ChatStreamException
 import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.models.ModelArchitecture
+import com.example.aichat.data.models.ModelProvider
 import com.example.aichat.data.models.ModelReasoning
 import com.example.aichat.data.models.ModelsTransport
 import com.example.aichat.data.models.OpenRouterModel
@@ -1021,8 +1022,91 @@ class MainViewModelTest {
 
         viewModel.onWebSearchSettingsOpenChange(true)
 
-        assertEquals(listOf("https://openrouter.ai/api/v1/models/openai/gpt-4o/endpoints"), transport.endpointRequests)
+        // Selecting the model loads its providers, and opening the dialog checks native search.
+        val endpoint = "https://openrouter.ai/api/v1/models/openai/gpt-4o/endpoints"
+        assertEquals(listOf(endpoint, endpoint), transport.endpointRequests)
         assertTrue(viewModel.uiState.value.nativeWebSearchAvailable)
+    }
+
+    @Test
+    fun theProvidersOfTheSelectedModelAreLoadedFromItsEndpoints() {
+        viewModel = newViewModel(modelsTransport = EndpointsTransport(EndpointsWithProviders))
+
+        viewModel.onModelSelect(GPT)
+
+        assertEquals(
+            listOf(ModelProvider("Google", "google-vertex/global"), ModelProvider("Anthropic", "anthropic")),
+            viewModel.uiState.value.modelProviders,
+        )
+    }
+
+    @Test
+    fun aProviderPickedForTheModelIsTheOnlyProviderOfItsRequests() {
+        viewModel = newViewModel(modelsTransport = EndpointsTransport(EndpointsWithProviders))
+        viewModel.onModelSelect(GPT)
+        viewModel.onProviderChange(ANTHROPIC_PROVIDER)
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+
+        assertEquals("anthropic", chatService.requests.last().providerTag)
+    }
+
+    @Test
+    fun automaticSendsNoProvider() {
+        viewModel = newViewModel(modelsTransport = EndpointsTransport(EndpointsWithProviders))
+        viewModel.onModelSelect(GPT)
+        viewModel.onProviderChange(ANTHROPIC_PROVIDER)
+        viewModel.onProviderChange(null)
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+
+        assertNull(chatService.requests.last().providerTag)
+    }
+
+    @Test
+    fun aPickedProviderIsSavedForTheModelAndRestoredOnTheNextLaunch() {
+        viewModel = newViewModel(modelsTransport = EndpointsTransport(EndpointsWithProviders))
+        viewModel.onModelSelect(GPT)
+        viewModel.onProviderChange(ANTHROPIC_PROVIDER)
+
+        val nextLaunch = newViewModel(
+            SettingsRepository(preferences, testSecretCipher()),
+            modelsTransport = EndpointsTransport(EndpointsWithProviders),
+        )
+
+        assertEquals("anthropic", nextLaunch.uiState.value.activeModelProvider?.tag)
+    }
+
+    @Test
+    fun aPickedProviderTheModelNoLongerListsIsNotSent() {
+        viewModel = newViewModel(modelsTransport = EndpointsTransport(EndpointsWithProviders))
+        viewModel.onModelSelect(GPT)
+        viewModel.onProviderChange(ModelProvider("Azure", "azure/global"))
+
+        assertNull(viewModel.uiState.value.activeModelProvider)
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        assertNull(chatService.requests.last().providerTag)
+    }
+
+    @Test
+    fun aModelWhoseEndpointsCannotBeReadHasNoProviders() {
+        viewModel = newViewModel(modelsTransport = EndpointsTransport(null))
+
+        viewModel.onModelSelect(GPT)
+
+        assertTrue(viewModel.uiState.value.modelProviders.isEmpty())
+        assertNull(viewModel.uiState.value.activeModelProvider)
+    }
+
+    @Test
+    fun removingTheModelClearsItsProviders() {
+        viewModel = newViewModel(modelsTransport = EndpointsTransport(EndpointsWithProviders))
+        viewModel.onModelSelect(GPT)
+
+        viewModel.onModelRemove()
+
+        assertTrue(viewModel.uiState.value.modelProviders.isEmpty())
     }
 
     @Test
@@ -1381,6 +1465,7 @@ class MainViewModelTest {
             reasoningEffort: String?,
             sampling: ModelSamplingSettings,
             fileParserEngine: FileParserEngine,
+            providerTag: String?,
         ): Flow<String> {
             requests += Request(
                 apiKey,
@@ -1400,6 +1485,7 @@ class MainViewModelTest {
                 reasoningEffort,
                 sampling,
                 fileParserEngine,
+                providerTag,
             )
             if (nameChat && supportsTools) titleToName?.let(onChatTitle)
             return reply
@@ -1423,14 +1509,17 @@ class MainViewModelTest {
             val reasoningEffort: String?,
             val sampling: ModelSamplingSettings,
             val fileParserEngine: FileParserEngine,
+            val providerTag: String?,
         )
     }
 
-    /** Serves [body] as the catalog, or fails as if offline when it is null, and counts the requests. */
+    /** Serves [body] as the catalog, or fails as if offline when it is null, and counts the catalog requests. */
     private class CatalogTransport(private val body: String?) : ModelsTransport {
         var requests = 0
 
         override suspend fun get(url: String, bearerToken: String?): String {
+            // The providers of the selected model are read from its endpoints, which these tests do not count.
+            if (url.endsWith("/endpoints")) throw IOException("offline")
             requests++
             return body ?: throw IOException("offline")
         }
@@ -1461,6 +1550,7 @@ class MainViewModelTest {
             architecture = ModelArchitecture(listOf("text", "image", "file")),
         )
         val CLAUDE = OpenRouterModel("anthropic/claude-sonnet-4.5", "Anthropic: Claude Sonnet 4.5")
+        val ANTHROPIC_PROVIDER = ModelProvider("Anthropic", "anthropic")
         val MANDATORY = ModelReasoning(mandatory = true)
         val EFFORTS = ModelReasoning(supportedEfforts = listOf("high", "medium", "low"), defaultEffort = "medium")
         val USER_HI = ChatMessage(ChatRole.USER, "Hi")
@@ -1469,6 +1559,10 @@ class MainViewModelTest {
             """{"data": {"endpoints": [{"native_tools": {"openrouter:web_search": {"type": "web_search"}}}]}}"""
         const val EndpointsWithoutNativeSearch =
             """{"data": {"endpoints": [{"native_tools": {"openrouter:apply_patch": {"type": "apply_patch"}}}]}}"""
+        const val EndpointsWithProviders = """{"data": {"endpoints": [
+            {"provider_name": "Google", "tag": "google-vertex/global"},
+            {"provider_name": "Anthropic", "tag": "anthropic"}
+        ]}}"""
 
         fun catalogOf(vararg models: OpenRouterModel): String = models.joinToString(
             prefix = """{"data": [""",

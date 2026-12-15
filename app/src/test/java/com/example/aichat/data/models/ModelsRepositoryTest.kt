@@ -325,6 +325,60 @@ class ModelsRepositoryTest {
         }
     }
 
+    @Test
+    fun theProvidersOfAModelAreTheEndpointsWithTheirNamesAndTags() {
+        val transport = FakeTransport { _, _ ->
+            endpointsJson(
+                """{"provider_name":"Google","tag":"google-vertex/global"}""",
+                """{"provider_name":"Anthropic","tag":"anthropic"}""",
+            )
+        }
+
+        val providers = runBlocking { ModelsRepository(settings, transport).loadProviders("a/b") }
+
+        assertEquals(
+            listOf(ModelProvider("Google", "google-vertex/global"), ModelProvider("Anthropic", "anthropic")),
+            providers,
+        )
+        assertEquals("$BASE_URL/models/a/b/endpoints", transport.requests.single().url)
+        assertEquals(null, transport.requests.single().bearerToken)
+    }
+
+    @Test
+    fun aProviderWithTwoEndpointsIsListedOnce() {
+        val transport = FakeTransport { _, _ ->
+            endpointsJson(
+                """{"provider_name":"Anthropic","tag":"anthropic"}""",
+                """{"provider_name":"Anthropic","tag":"anthropic"}""",
+                """{"provider_name":"Azure","tag":"azure/global"}""",
+            )
+        }
+
+        val providers = runBlocking { ModelsRepository(settings, transport).loadProviders("a/b") }
+
+        assertEquals(listOf(ModelProvider("Anthropic", "anthropic"), ModelProvider("Azure", "azure/global")), providers)
+    }
+
+    @Test
+    fun anEndpointWithoutATagIsSkippedAndAnEndpointWithoutANameIsNamedByItsTag() {
+        val transport = FakeTransport { _, _ ->
+            endpointsJson("""{"provider_name":"Broken"}""", """{"tag":"anthropic"}""")
+        }
+
+        val providers = runBlocking { ModelsRepository(settings, transport).loadProviders("a/b") }
+
+        assertEquals(listOf(ModelProvider("anthropic", "anthropic")), providers)
+    }
+
+    @Test
+    fun aFailedProvidersReadThrows() {
+        val transport = FakeTransport { _, _ -> throw HttpStatusException(500) }
+
+        assertThrows(IOException::class.java) {
+            runBlocking { ModelsRepository(settings, transport).loadProviders("a/b") }
+        }
+    }
+
     private fun endpointsJson(vararg endpoints: String): String =
         endpoints.joinToString(prefix = "{\"data\":{\"id\":\"a/b\",\"endpoints\":[", postfix = "]}}", separator = ",")
 

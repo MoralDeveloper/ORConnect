@@ -183,6 +183,9 @@ fun MainScreen(
         ModelSettingsSheet(
             zeroDataRetentionEnabled = uiState.zeroDataRetentionEnabled,
             onZeroDataRetentionChange = viewModel::onZeroDataRetentionChange,
+            modelProviders = uiState.modelProviders,
+            activeProvider = uiState.activeModelProvider,
+            onProviderChange = viewModel::onProviderChange,
             streamingEnabled = uiState.streamingEnabled,
             onStreamingChange = viewModel::onStreamingChange,
             reasoningEnabled = uiState.reasoningEnabled,

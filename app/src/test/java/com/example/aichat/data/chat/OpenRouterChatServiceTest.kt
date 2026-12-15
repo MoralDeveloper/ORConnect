@@ -851,6 +851,28 @@ class OpenRouterChatServiceTest {
     }
 
     @Test
+    fun thePickedProviderIsTheOnlyProviderOfTheRequest() {
+        enqueueStream(event("[DONE]"))
+
+        collectReply(providerTag = "google-vertex/global")
+
+        val provider = bodyOf(server.takeRequest())["provider"]!!.jsonObject
+        assertEquals(listOf("google-vertex/global"), provider["only"]!!.jsonArray.map { it.jsonPrimitive.content })
+        assertFalse(provider.containsKey("zdr"))
+    }
+
+    @Test
+    fun thePickedProviderIsSentWithZeroDataRetention() {
+        enqueueStream(event("[DONE]"))
+
+        collectReply(zeroDataRetention = true, providerTag = "anthropic")
+
+        val provider = bodyOf(server.takeRequest())["provider"]!!.jsonObject
+        assertEquals(true, provider["zdr"]?.jsonPrimitive?.booleanOrNull)
+        assertEquals(listOf("anthropic"), provider["only"]!!.jsonArray.map { it.jsonPrimitive.content })
+    }
+
+    @Test
     fun reasoningIsAskedForWhenItIsOn() {
         enqueueStream(event("[DONE]"))
 
@@ -1016,6 +1038,7 @@ class OpenRouterChatServiceTest {
         supportsTools: Boolean = false,
         sampling: ModelSamplingSettings = ModelSamplingSettings(),
         fileParserEngine: FileParserEngine = DefaultFileParserEngine,
+        providerTag: String? = null,
     ): String {
         val received = mutableListOf<String>()
         runBlocking {
@@ -1030,6 +1053,7 @@ class OpenRouterChatServiceTest {
                 reasoningEffort = reasoningEffort,
                 sampling = sampling,
                 fileParserEngine = fileParserEngine,
+                providerTag = providerTag,
             ).collect { received += it }
         }
         return received.joinToString("")

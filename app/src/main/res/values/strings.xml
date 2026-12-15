@@ -53,6 +53,8 @@
     <string name="chat_settings">Server Tools</string>
     <string name="model_settings">Model Settings</string>
     <string name="model_settings_zero_data_retention">Require Zero Data Retention</string>
+    <string name="model_settings_provider">Provider</string>
+    <string name="model_settings_provider_automatic">Automatic</string>
     <string name="model_settings_streaming">Enable Streaming</string>
     <string name="model_settings_reasoning">Enable Reasoning</string>
     <string name="model_settings_reasoning_effort">Reasoning Effort</string>

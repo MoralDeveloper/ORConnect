@@ -25,6 +25,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import com.example.aichat.R
+import com.example.aichat.data.models.ModelProvider
 import com.example.aichat.data.settings.FileParserEngine
 import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.ui.theme.AIChatTheme
@@ -169,6 +170,59 @@ class ModelSettingsSheetTest {
         setSheet(reasoningEnabled = true, reasoningEffort = null, reasoningEffortOptions = emptyList())
 
         composeTestRule.onNodeWithText(context.getString(R.string.model_settings_reasoning_effort)).assertIsNotEnabled()
+    }
+
+    @Test
+    fun theProviderRowShowsAutomaticWhenNoProviderIsPicked() {
+        // The file parser row also shows Automatic by default, so it is set to another engine here.
+        setSheet(
+            modelProviders = listOf(GOOGLE, ANTHROPIC),
+            activeProvider = null,
+            fileParserEngine = FileParserEngine.Native,
+        )
+
+        composeTestRule.onNodeWithText(context.getString(R.string.model_settings_provider)).assertIsEnabled()
+        composeTestRule
+            .onNodeWithText(context.getString(R.string.model_settings_provider_automatic))
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun tappingTheProviderRowOpensTheProvidersAndPickingOneSavesIt() {
+        val picks = mutableListOf<ModelProvider?>()
+        setSheet(modelProviders = listOf(GOOGLE, ANTHROPIC), onProviderChange = { picks += it })
+
+        composeTestRule.onNodeWithText(context.getString(R.string.model_settings_provider)).performClick()
+        composeTestRule.onNodeWithText("Anthropic").performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(listOf(ANTHROPIC), picks)
+        composeTestRule.onNodeWithText("Google").assertDoesNotExist()
+    }
+
+    @Test
+    fun pickingAutomaticInTheProviderMenuSavesNoProvider() {
+        val picks = mutableListOf<ModelProvider?>()
+        setSheet(
+            modelProviders = listOf(GOOGLE, ANTHROPIC),
+            activeProvider = GOOGLE,
+            fileParserEngine = FileParserEngine.Native,
+            onProviderChange = { picks += it },
+        )
+
+        composeTestRule.onNodeWithText("Google").assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.model_settings_provider)).performClick()
+        composeTestRule.onNodeWithText(context.getString(R.string.model_settings_provider_automatic)).performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(listOf<ModelProvider?>(null), picks)
+    }
+
+    @Test
+    fun theProviderRowIsGreyedOutWhileNoProvidersAreLoaded() {
+        setSheet(modelProviders = emptyList())
+
+        composeTestRule.onNodeWithText(context.getString(R.string.model_settings_provider)).assertIsNotEnabled()
     }
 
     @Test
@@ -428,6 +482,9 @@ class ModelSettingsSheetTest {
             .assertDoesNotExist()
     }
 
+    private val GOOGLE = ModelProvider("Google", "google-vertex/global")
+    private val ANTHROPIC = ModelProvider("Anthropic", "anthropic")
+
     private fun replaceText(field: SemanticsNodeInteraction, text: String) {
         field.performTextClearance()
         composeTestRule.waitForIdle()
@@ -470,6 +527,9 @@ class ModelSettingsSheetTest {
     private fun setSheet(
         zeroDataRetentionEnabled: Boolean = false,
         onZeroDataRetentionChange: (Boolean) -> Unit = {},
+        modelProviders: List<ModelProvider> = emptyList(),
+        activeProvider: ModelProvider? = null,
+        onProviderChange: (ModelProvider?) -> Unit = {},
         streamingEnabled: Boolean = true,
         onStreamingChange: (Boolean) -> Unit = {},
         reasoningEnabled: Boolean = false,
@@ -493,6 +553,9 @@ class ModelSettingsSheetTest {
                 ModelSettingsSheet(
                     zeroDataRetentionEnabled = zeroDataRetentionEnabled,
                     onZeroDataRetentionChange = onZeroDataRetentionChange,
+                    modelProviders = modelProviders,
+                    activeProvider = activeProvider,
+                    onProviderChange = onProviderChange,
                     streamingEnabled = streamingEnabled,
                     onStreamingChange = onStreamingChange,
                     reasoningEnabled = reasoningEnabled,

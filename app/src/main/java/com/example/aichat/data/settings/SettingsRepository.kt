@@ -8,6 +8,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.nullable
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import java.security.GeneralSecurityException
@@ -195,6 +196,21 @@ class SettingsRepository(
     }
 
     /**
+     * Returns the provider tag picked for the model [modelId], or null when none is picked, so OpenRouter chooses the
+     * provider. The tag is kept even when the model no longer lists that provider.
+     */
+    fun loadModelProvider(modelId: String): String? =
+        loadModelMap(KeyModelProvider, String.serializer().nullable)[modelId]
+
+    /**
+     * Saves [tag] as the provider of the model [modelId], or null to let OpenRouter choose. The providers of the other
+     * models are kept.
+     */
+    fun saveModelProvider(modelId: String, tag: String?) {
+        saveModelEntry(KeyModelProvider, modelId, tag, String.serializer().nullable)
+    }
+
+    /**
      * Returns the settings saved under [key] for every model, or an empty map when none are stored or they cannot be
      * read.
      */
@@ -266,9 +282,11 @@ class SettingsRepository(
         private const val KeyDateTimeZone = "datetime_timezone"
         private const val KeyZeroDataRetentionEnabled = "zero_data_retention_enabled"
         private const val KeyStreamingEnabled = "streaming_enabled"
-        // Map each model id to its reasoning and sampling settings, so a model keeps the settings it was last used with.
+        // Map each model id to its reasoning, sampling, and provider settings, so a model keeps the settings it was
+        // last used with.
         private const val KeyModelReasoning = "model_reasoning"
         private const val KeyModelSampling = "model_sampling"
+        private const val KeyModelProvider = "model_provider"
     }
 }
 
