@@ -1,5 +1,6 @@
 package com.example.aichat.ui.main
 
+import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.collection.intListOf
 import androidx.compose.foundation.clickable
@@ -37,6 +38,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.example.aichat.R
+import com.example.aichat.data.settings.FileParserEngine
 import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.ui.components.ModalSideSheet
 import com.example.aichat.ui.components.ModalSideSheetContent
@@ -58,13 +60,18 @@ fun ModelSettingsSheet(
     reasoningEffort: String?,
     reasoningEffortOptions: List<String>,
     onReasoningEffortChange: (String) -> Unit,
+    fileParserEngine: FileParserEngine,
+    fileParserEngineOptions: List<FileParserEngine>,
+    onFileParserEngineChange: (FileParserEngine) -> Unit,
     sampling: ModelSamplingSettings,
     samplingParameters: List<String>,
     onSamplingChange: (ModelSamplingSettings) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
-    // Whether the reasoning effort menu is open. It is kept across rotation, as the menu belongs to this sheet.
+    // Whether the reasoning effort menu and the file parser menu are open. They are kept across rotation, as the menus
+    // belong to this sheet.
     var effortMenuOpen by rememberSaveable { mutableStateOf(false) }
+    var fileParserMenuOpen by rememberSaveable { mutableStateOf(false) }
     ModalSideSheet(
         headline = stringResource(R.string.model_settings),
         onDismissRequest = onDismissRequest,
@@ -82,6 +89,11 @@ fun ModelSettingsSheet(
             effortMenuOpen = effortMenuOpen,
             onEffortMenuOpenChange = { effortMenuOpen = it },
             onReasoningEffortChange = onReasoningEffortChange,
+            fileParserEngine = fileParserEngine,
+            fileParserEngineOptions = fileParserEngineOptions,
+            fileParserMenuOpen = fileParserMenuOpen,
+            onFileParserMenuOpenChange = { fileParserMenuOpen = it },
+            onFileParserEngineChange = onFileParserEngineChange,
             sampling = sampling,
             samplingParameters = samplingParameters,
             onSamplingChange = onSamplingChange,
@@ -94,8 +106,8 @@ fun ModelSettingsSheet(
  * Tapping a row turns its switch on or off, the same as the switch itself. When [reasoningMandatory] is true, the
  * model reasons on every request: the reasoning row is greyed out, its switch is on, and it cannot be changed.
  * The reasoning effort row lists the efforts of the model under [reasoningEffortOptions]. It is greyed out while
- * reasoning is off, and when the model lists no efforts. The sampling rows follow, one for each of the
- * [samplingParameters] the model lists.
+ * reasoning is off, and when the model lists no efforts. The file parser row lists the [fileParserEngineOptions].
+ * The sampling rows follow, one for each of the [samplingParameters] the model lists.
  */
 @Composable
 internal fun ColumnScope.ModelSettingsContent(
@@ -111,6 +123,11 @@ internal fun ColumnScope.ModelSettingsContent(
     effortMenuOpen: Boolean,
     onEffortMenuOpenChange: (Boolean) -> Unit,
     onReasoningEffortChange: (String) -> Unit,
+    fileParserEngine: FileParserEngine,
+    fileParserEngineOptions: List<FileParserEngine>,
+    fileParserMenuOpen: Boolean,
+    onFileParserMenuOpenChange: (Boolean) -> Unit,
+    onFileParserEngineChange: (FileParserEngine) -> Unit,
     sampling: ModelSamplingSettings,
     samplingParameters: List<String>,
     onSamplingChange: (ModelSamplingSettings) -> Unit,
@@ -141,13 +158,28 @@ internal fun ColumnScope.ModelSettingsContent(
             onRowClick = { onReasoningChange(!reasoningEnabled) },
             enabled = !reasoningMandatory,
         )
-        ReasoningEffortRow(
-            efforts = reasoningEffortOptions,
-            selectedEffort = reasoningEffort,
+        DropdownValueRow(
+            headline = R.string.model_settings_reasoning_effort,
+            icon = R.drawable.ic_tune,
+            // The menu lists the efforts lowest first, so the highest effort is the last item.
+            options = reasoningEffortOptions.asReversed(),
+            selected = reasoningEffort,
+            optionLabel = { effortLabel(it) },
             enabled = (reasoningMandatory || reasoningEnabled) && reasoningEffortOptions.isNotEmpty(),
             menuOpen = effortMenuOpen,
             onMenuOpenChange = onEffortMenuOpenChange,
-            onEffortSelect = onReasoningEffortChange,
+            onSelect = onReasoningEffortChange,
+        )
+        DropdownValueRow(
+            headline = R.string.model_settings_file_parser_engine,
+            icon = R.drawable.ic_description,
+            options = fileParserEngineOptions,
+            selected = fileParserEngine,
+            optionLabel = { stringResource(it.labelRes()) },
+            enabled = true,
+            menuOpen = fileParserMenuOpen,
+            onMenuOpenChange = onFileParserMenuOpenChange,
+            onSelect = onFileParserEngineChange,
         )
         ModelSamplingRows(
             supportedParameters = samplingParameters,
@@ -157,21 +189,23 @@ internal fun ColumnScope.ModelSettingsContent(
     }
 }
 
-
 /**
- * A row with the reasoning effort in use. Tapping it opens a Material 3 Expressive menu of [efforts], lowest first,
- * with a check on [selectedEffort]. Picking an effort closes the menu and passes it to [onEffortSelect]. When
- * [enabled] is false, the row is greyed out and does not open.
+ * A row with the value in use, such as the reasoning effort. Tapping it opens a Material 3 Expressive menu of
+ * [options], in the order given, with a check on [selected]. Picking an option closes the menu and passes it to
+ * [onSelect]. When [enabled] is false, the row is greyed out and does not open.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun ReasoningEffortRow(
-    efforts: List<String>,
-    selectedEffort: String?,
+internal fun <T> DropdownValueRow(
+    @StringRes headline: Int,
+    @DrawableRes icon: Int,
+    options: List<T>,
+    selected: T?,
+    optionLabel: @Composable (T) -> String,
     enabled: Boolean,
     menuOpen: Boolean,
     onMenuOpenChange: (Boolean) -> Unit,
-    onEffortSelect: (String) -> Unit,
+    onSelect: (T) -> Unit,
 ) {
     Box(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -185,20 +219,20 @@ internal fun ReasoningEffortRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                painter = painterResource(R.drawable.ic_tune),
+                painter = painterResource(icon),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.width(ServerToolsRowIconGap))
             Text(
-                text = stringResource(R.string.model_settings_reasoning_effort),
+                text = stringResource(headline),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
-            if (selectedEffort != null) {
+            if (selected != null) {
                 Text(
-                    text = effortLabel(selectedEffort),
+                    text = optionLabel(selected),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -214,20 +248,18 @@ internal fun ReasoningEffortRow(
         DropdownMenuPopup(
             expanded = menuOpen && enabled,
             onDismissRequest = { onMenuOpenChange(false) },
-            popupPositionProvider = MenuDefaults.rememberDropdownMenuPopupPositionProvider(ReasoningEffortMenuAnchor),
+            popupPositionProvider = MenuDefaults.rememberDropdownMenuPopupPositionProvider(ValueMenuAnchor),
         ) {
             DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
-                // The menu lists the efforts lowest first, so the highest effort is the last item.
-                val menuEfforts = efforts.asReversed()
-                menuEfforts.forEachIndexed { index, effort ->
+                options.forEachIndexed { index, option ->
                     CheckableDropdownMenuItem(
-                        text = { Text(effortLabel(effort)) },
-                        checked = effort == selectedEffort,
+                        text = { Text(optionLabel(option)) },
+                        checked = option == selected,
                         onCheckedChange = {
                             onMenuOpenChange(false)
-                            onEffortSelect(effort)
+                            onSelect(option)
                         },
-                        shapes = MenuDefaults.itemShape(index, menuEfforts.size),
+                        shapes = MenuDefaults.itemShape(index, options.size),
                     )
                 }
             }
@@ -236,10 +268,10 @@ internal fun ReasoningEffortRow(
 }
 
 /**
- * Places the effort menu under the row with its end edge on the row's end edge. The menu moves to the row's start edge
+ * Places a value menu under the row with its end edge on the row's end edge. The menu moves to the row's start edge
  * only when it does not fit on the right, and opens above the row when it does not fit below.
  */
-private val ReasoningEffortMenuAnchor = MenuAnchorPosition.Custom(
+private val ValueMenuAnchor = MenuAnchorPosition.Custom(
     xCandidates = {
         intListOf(anchorBounds.right - menuSize.width, anchorBounds.left)
     },
@@ -263,6 +295,14 @@ private fun String.reasoningEffortLabelRes(): Int? = when (this) {
     else -> null
 }
 
+@StringRes
+private fun FileParserEngine.labelRes(): Int = when (this) {
+    FileParserEngine.Automatic -> R.string.file_parser_engine_automatic
+    FileParserEngine.MistralOcr -> R.string.file_parser_engine_mistral_ocr
+    FileParserEngine.CloudflareAi -> R.string.file_parser_engine_cloudflare_ai
+    FileParserEngine.Native -> R.string.file_parser_engine_native
+}
+
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
 private fun ModelSettingsSheetPreview() {
@@ -282,6 +322,11 @@ private fun ModelSettingsSheetPreview() {
                     effortMenuOpen = false,
                     onEffortMenuOpenChange = {},
                     onReasoningEffortChange = {},
+                    fileParserEngine = FileParserEngine.Automatic,
+                    fileParserEngineOptions = FileParserEngine.entries,
+                    fileParserMenuOpen = false,
+                    onFileParserMenuOpenChange = {},
+                    onFileParserEngineChange = {},
                     sampling = ModelSamplingSettings(),
                     samplingParameters = emptyList(),
                     onSamplingChange = {},

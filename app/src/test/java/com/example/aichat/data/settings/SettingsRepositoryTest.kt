@@ -377,6 +377,26 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun theFileParserEngineIsAutomaticUntilSaved() {
+        assertEquals(DefaultFileParserEngine, repository.loadFileParserEngine())
+    }
+
+    @Test
+    fun theFileParserEngineIsKeptAcrossRepositories() {
+        repository.saveFileParserEngine(FileParserEngine.CloudflareAi)
+
+        val next = SettingsRepository(preferences, testSecretCipher())
+        assertEquals(FileParserEngine.CloudflareAi, next.loadFileParserEngine())
+    }
+
+    @Test
+    fun anUnknownSavedFileParserEngineFallsBackToAutomatic() {
+        preferences.edit { putString("file_parser_engine", "pdf-text") }
+
+        assertEquals(DefaultFileParserEngine, repository.loadFileParserEngine())
+    }
+
+    @Test
     fun aSavedMaxResultsOutsideTheAllowedRangeFallsBackToTheDefault() {
         preferences.edit { putInt("web_search_max_results", 0) }
         assertEquals(5, repository.loadWebSearchMaxResults())

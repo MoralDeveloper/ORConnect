@@ -12,8 +12,10 @@ import com.example.aichat.data.chat.SavedChat
 import com.example.aichat.data.chat.shortTitle
 import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.models.OpenRouterModel
+import com.example.aichat.data.settings.DefaultFileParserEngine
 import com.example.aichat.data.settings.DefaultWebSearchEngine
 import com.example.aichat.data.settings.DefaultWebSearchMaxResults
+import com.example.aichat.data.settings.FileParserEngine
 import com.example.aichat.data.settings.MaxWebSearchResults
 import com.example.aichat.data.settings.MinWebSearchResults
 import com.example.aichat.data.settings.ModelReasoningSettings
@@ -93,6 +95,8 @@ data class MainUiState(
      * lists in [samplingParameters] are shown in the model settings sheet.
      */
     val sampling: ModelSamplingSettings = ModelSamplingSettings(),
+    /** The engine that reads PDFs in requests. It is saved, so it stays after the app restarts. */
+    val fileParserEngine: FileParserEngine = DefaultFileParserEngine,
     /** Whether web search is on. It is saved, so it stays on or off after the app restarts. */
     val webSearchEnabled: Boolean = false,
     /** The engine web search runs with. It is saved, like whether web search is on. */
@@ -148,6 +152,16 @@ data class MainUiState(
     /** The sampling parameters the selected model lists, such as `temperature`. Empty when no model is selected. */
     val samplingParameters: List<String>
         get() = selectedModel?.supportedParameters.orEmpty()
+
+    /** The engines the file parser menu offers. Native is offered only for a model that accepts files. */
+    val fileParserEngineOptions: List<FileParserEngine>
+        get() = FileParserEngine.entries.filter {
+            it != FileParserEngine.Native || selectedModel?.supportsFileInput == true
+        }
+
+    /** The engine requests use: the picked one when the selected model offers it, else [DefaultFileParserEngine]. */
+    val activeFileParserEngine: FileParserEngine
+        get() = fileParserEngine.takeIf { it in fileParserEngineOptions } ?: DefaultFileParserEngine
 }
 
 class MainViewModel(
@@ -179,6 +193,7 @@ class MainViewModel(
             dateTimeZone = settingsRepository.loadDateTimeZone(),
             zeroDataRetentionEnabled = settingsRepository.loadZeroDataRetentionEnabled(),
             streamingEnabled = settingsRepository.loadStreamingEnabled(),
+            fileParserEngine = settingsRepository.loadFileParserEngine(),
             reasoningEnabled = savedReasoning.enabled,
             reasoningEffort = savedReasoning.effort,
             sampling = savedSampling,
@@ -359,6 +374,7 @@ class MainViewModel(
                 reasoning = reasoning,
                 reasoningEffort = if (reasoning) settings.activeReasoningEffort else null,
                 sampling = settings.sampling,
+                fileParserEngine = settings.activeFileParserEngine,
             ).collect { fragment ->
                 reply.append(fragment)
                 _uiState.update { state ->
@@ -446,6 +462,12 @@ class MainViewModel(
         val model = _uiState.value.selectedModel
         if (model != null) settingsRepository.saveModelSampling(model.id, sampling)
         _uiState.update { it.copy(sampling = sampling) }
+    }
+
+    /** Picks [engine] as the engine that reads PDFs in every request, and saves it. */
+    fun onFileParserEngineChange(engine: FileParserEngine) {
+        settingsRepository.saveFileParserEngine(engine)
+        _uiState.update { it.copy(fileParserEngine = engine) }
     }
 
     /** Saves [settings] for [model]. Does nothing when no model is selected. */

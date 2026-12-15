@@ -7,6 +7,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
+import com.example.aichat.data.settings.FileParserEngine
 import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.ui.components.ModalSideSheetContent
 import com.example.aichat.ui.theme.AIChatTheme
@@ -59,6 +60,15 @@ fun ModelSettingsReasoningEffortMenuPortrait() {
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
+fun ModelSettingsFileParserMenuPortrait() {
+    AIChatTheme {
+        ModelSettingsOnScreen(fileParserMenuOpen = true)
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
 fun ModelSettingsSamplingPortrait() {
     AIChatTheme {
         ModelSettingsOnScreen(
@@ -88,6 +98,7 @@ private fun ModelSettingsOnScreen(
     reasoningEnabled: Boolean = false,
     reasoningMandatory: Boolean = false,
     effortMenuOpen: Boolean = false,
+    fileParserMenuOpen: Boolean = false,
     samplingParameters: List<String> = emptyList(),
     sampling: ModelSamplingSettings = ModelSamplingSettings(),
 ) {
@@ -106,6 +117,11 @@ private fun ModelSettingsOnScreen(
                 effortMenuOpen = effortMenuOpen,
                 onEffortMenuOpenChange = {},
                 onReasoningEffortChange = {},
+                fileParserEngine = FileParserEngine.Automatic,
+                fileParserEngineOptions = FileParserEngine.entries,
+                fileParserMenuOpen = fileParserMenuOpen,
+                onFileParserMenuOpenChange = {},
+                onFileParserEngineChange = {},
                 sampling = sampling,
                 samplingParameters = samplingParameters,
                 onSamplingChange = {},

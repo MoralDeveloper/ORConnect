@@ -53,6 +53,9 @@ data class OpenRouterModel(
 
     /** True when the model accepts images as input, so pictures can be sent with a message. */
     val supportsImageInput: Boolean get() = ImageModality in architecture.inputModalities
+
+    /** True when the model accepts files, such as PDFs, as input. Only such a model can use the native PDF engine. */
+    val supportsFileInput: Boolean get() = FileModality in architecture.inputModalities
 }
 
 /** The input types a model reads, such as `text`, `image`, `audio`, or `file`. */
@@ -80,6 +83,7 @@ private const val NoReasoningEffort = "none"
 private const val TOOLS_PARAMETER = "tools"
 private const val AudioModality = "audio"
 private const val ImageModality = "image"
+private const val FileModality = "file"
 
 /** The `native_tools` key that marks an endpoint which runs web search itself. */
 private const val NativeWebSearchTool = "openrouter:web_search"

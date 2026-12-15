@@ -117,6 +117,16 @@ class SettingsRepository(
         preferences.edit { putString(KeyWebSearchEngine, engine.name) }
     }
 
+    /** Returns the engine that reads PDFs, or [DefaultFileParserEngine] when none is saved or the saved name is unknown. */
+    fun loadFileParserEngine(): FileParserEngine {
+        val name = preferences.getString(KeyFileParserEngine, null)
+        return FileParserEngine.entries.firstOrNull { it.name == name } ?: DefaultFileParserEngine
+    }
+
+    fun saveFileParserEngine(engine: FileParserEngine) {
+        preferences.edit { putString(KeyFileParserEngine, engine.name) }
+    }
+
     /**
      * Returns how many results each search asks for. A saved value outside [MinWebSearchResults] to
      * [MaxWebSearchResults] is replaced by [DefaultWebSearchMaxResults].
@@ -250,6 +260,7 @@ class SettingsRepository(
         private const val KeyWebSearchEnabled = "web_search_enabled"
         private const val KeyWebSearchEngine = "web_search_engine"
         private const val KeyWebSearchMaxResults = "web_search_max_results"
+        private const val KeyFileParserEngine = "file_parser_engine"
         private const val KeyShellEnabled = "shell_enabled"
         private const val KeyDateTimeEnabled = "datetime_enabled"
         private const val KeyDateTimeZone = "datetime_timezone"

@@ -25,6 +25,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import com.example.aichat.R
+import com.example.aichat.data.settings.FileParserEngine
 import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.ui.theme.AIChatTheme
 import org.junit.Assert.assertEquals
@@ -168,6 +169,37 @@ class ModelSettingsSheetTest {
         setSheet(reasoningEnabled = true, reasoningEffort = null, reasoningEffortOptions = emptyList())
 
         composeTestRule.onNodeWithText(context.getString(R.string.model_settings_reasoning_effort)).assertIsNotEnabled()
+    }
+
+    @Test
+    fun theFileParserEngineRowShowsTheEngineInUse() {
+        setSheet(fileParserEngine = FileParserEngine.MistralOcr)
+
+        composeTestRule.onNodeWithText(context.getString(R.string.model_settings_file_parser_engine)).assertIsEnabled()
+        composeTestRule.onNodeWithText(context.getString(R.string.file_parser_engine_mistral_ocr)).assertIsDisplayed()
+    }
+
+    @Test
+    fun tappingTheFileParserEngineRowOpensTheEnginesAndPickingOneSavesIt() {
+        val picks = mutableListOf<FileParserEngine>()
+        setSheet(onFileParserEngineChange = { picks += it })
+
+        composeTestRule.onNodeWithText(context.getString(R.string.model_settings_file_parser_engine)).performClick()
+        composeTestRule.onNodeWithText(context.getString(R.string.file_parser_engine_cloudflare_ai)).performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(listOf(FileParserEngine.CloudflareAi), picks)
+        composeTestRule.onNodeWithText(context.getString(R.string.file_parser_engine_mistral_ocr)).assertDoesNotExist()
+    }
+
+    @Test
+    fun theNativeEngineIsListedOnlyWhenTheModelOffersIt() {
+        setSheet(fileParserEngineOptions = listOf(FileParserEngine.Automatic, FileParserEngine.MistralOcr))
+
+        composeTestRule.onNodeWithText(context.getString(R.string.model_settings_file_parser_engine)).performClick()
+
+        composeTestRule.onNodeWithText(context.getString(R.string.file_parser_engine_mistral_ocr)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.file_parser_engine_native)).assertDoesNotExist()
     }
 
     @Test
@@ -446,6 +478,9 @@ class ModelSettingsSheetTest {
         reasoningEffort: String? = "medium",
         reasoningEffortOptions: List<String> = listOf("high", "medium", "low"),
         onReasoningEffortChange: (String) -> Unit = {},
+        fileParserEngine: FileParserEngine = FileParserEngine.Automatic,
+        fileParserEngineOptions: List<FileParserEngine> = FileParserEngine.entries,
+        onFileParserEngineChange: (FileParserEngine) -> Unit = {},
         sampling: ModelSamplingSettings = ModelSamplingSettings(),
         samplingParameters: List<String> = emptyList(),
         onSamplingChange: (ModelSamplingSettings) -> Unit = {},
@@ -466,6 +501,9 @@ class ModelSettingsSheetTest {
                     reasoningEffort = reasoningEffort,
                     reasoningEffortOptions = reasoningEffortOptions,
                     onReasoningEffortChange = onReasoningEffortChange,
+                    fileParserEngine = fileParserEngine,
+                    fileParserEngineOptions = fileParserEngineOptions,
+                    onFileParserEngineChange = onFileParserEngineChange,
                     sampling = currentSampling,
                     samplingParameters = samplingParameters,
                     onSamplingChange = {

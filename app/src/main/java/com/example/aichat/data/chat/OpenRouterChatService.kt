@@ -1,8 +1,10 @@
 package com.example.aichat.data.chat
 
 import com.example.aichat.data.OpenRouterAttribution
+import com.example.aichat.data.settings.DefaultFileParserEngine
 import com.example.aichat.data.settings.DefaultWebSearchEngine
 import com.example.aichat.data.settings.DefaultWebSearchMaxResults
+import com.example.aichat.data.settings.FileParserEngine
 import com.example.aichat.data.settings.MinWebSearchResults
 import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.data.settings.WebSearchEngine
@@ -109,6 +111,8 @@ interface ChatService {
         reasoning: Boolean = false,
         reasoningEffort: String? = null,
         sampling: ModelSamplingSettings = ModelSamplingSettings(),
+        /** The engine that reads the PDFs of the request. [FileParserEngine.Automatic] leaves the file-parser plugin out. */
+        fileParserEngine: FileParserEngine = DefaultFileParserEngine,
     ): Flow<String>
 }
 
@@ -152,6 +156,7 @@ class OpenRouterChatService(
         reasoning: Boolean,
         reasoningEffort: String?,
         sampling: ModelSamplingSettings,
+        fileParserEngine: FileParserEngine,
     ): Flow<String> = flow {
         // The system prompt is sent as the instructions of each request only. It is not part of the conversation shown to the user.
         val baseInstructions = if (supportsTools) SystemPrompt + "\n" + ToolSystemPrompt else SystemPrompt
@@ -180,7 +185,7 @@ class OpenRouterChatService(
                 instructions,
                 conversation,
                 requestTools(offerTools, offerName, searchTool, shellTool, datetimeTool),
-                RequestOptions(zeroDataRetention, streaming, reasoning, reasoningEffort, sampling),
+                RequestOptions(zeroDataRetention, streaming, reasoning, reasoningEffort, sampling, fileParserEngine),
             )
             if (!offerTools || round.toolCalls.isEmpty()) return@flow
 
@@ -226,6 +231,7 @@ class OpenRouterChatService(
                 stream = options.streaming,
                 tools = tools,
                 provider = if (options.zeroDataRetention) ProviderPreferences(zdr = true) else null,
+                plugins = fileParserPlugins(options.fileParserEngine),
                 reasoning = ReasoningOptions(
                     enabled = options.reasoning,
                     effort = options.reasoningEffort.takeIf { options.reasoning },
@@ -340,6 +346,13 @@ class OpenRouterChatService(
         if (datetimeTool != null) add(datetimeTool)
     }.ifEmpty { null }
 
+    /**
+     * The file-parser plugin of a request, which sets the [engine] that reads its PDFs. It is null for
+     * [FileParserEngine.Automatic], so the plugin is left out and OpenRouter chooses the engine.
+     */
+    private fun fileParserPlugins(engine: FileParserEngine): List<FileParserPlugin>? =
+        engine.apiValue?.let { listOf(FileParserPlugin(id = "file-parser", pdf = PdfOptions(engine = it))) }
+
     @Serializable
     private class ResponsesRequest(
         val model: String,
@@ -348,6 +361,7 @@ class OpenRouterChatService(
         val stream: Boolean,
         val tools: List<JsonElement>? = null,
         val provider: ProviderPreferences? = null,
+        val plugins: List<FileParserPlugin>? = null,
         val reasoning: ReasoningOptions,
         // The sampling parameters. A null one is left out of the request, so the provider's default applies.
         val temperature: Float? = null,
@@ -363,6 +377,13 @@ class OpenRouterChatService(
 
     @Serializable
     private class ProviderPreferences(val zdr: Boolean)
+
+    /** The file-parser plugin, which sets how the PDFs of a request are read. */
+    @Serializable
+    private class FileParserPlugin(val id: String, val pdf: PdfOptions)
+
+    @Serializable
+    private class PdfOptions(val engine: String)
 
     @Serializable
     private class ReasoningOptions(val enabled: Boolean, val effort: String? = null)
@@ -386,6 +407,7 @@ private class RequestOptions(
     val reasoning: Boolean,
     val reasoningEffort: String?,
     val sampling: ModelSamplingSettings,
+    val fileParserEngine: FileParserEngine,
 )
 
 /**

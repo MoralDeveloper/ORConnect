@@ -13,6 +13,7 @@ import com.example.aichat.data.models.ModelArchitecture
 import com.example.aichat.data.models.ModelReasoning
 import com.example.aichat.data.models.ModelsTransport
 import com.example.aichat.data.models.OpenRouterModel
+import com.example.aichat.data.settings.FileParserEngine
 import com.example.aichat.data.settings.MaxWebSearchResults
 import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.data.settings.SettingsRepository
@@ -965,6 +966,43 @@ class MainViewModelTest {
     }
 
     @Test
+    fun aFileParserEngineIsSavedForTheNextLaunchAndSentWithTheRequest() {
+        viewModel.onModelSelect(GPT)
+        viewModel.onFileParserEngineChange(FileParserEngine.MistralOcr)
+        viewModel.onInputChange("Hi")
+
+        viewModel.onSend()
+
+        val nextLaunch = newViewModel(SettingsRepository(preferences, testSecretCipher()))
+        assertEquals(FileParserEngine.MistralOcr, nextLaunch.uiState.value.fileParserEngine)
+        assertEquals(FileParserEngine.MistralOcr, chatService.requests.single().fileParserEngine)
+    }
+
+    @Test
+    fun nativeFileParsingIsOfferedOnlyForAModelThatAcceptsFiles() {
+        viewModel.onModelSelect(GPT)
+        assertFalse(FileParserEngine.Native in viewModel.uiState.value.fileParserEngineOptions)
+
+        viewModel.onModelSelect(FILE_MODEL)
+        assertTrue(FileParserEngine.Native in viewModel.uiState.value.fileParserEngineOptions)
+    }
+
+    @Test
+    fun theNativeEngineIsNotSentForAModelThatDoesNotAcceptFilesAndIsUsedAgainForOneThatDoes() {
+        viewModel.onModelSelect(FILE_MODEL)
+        viewModel.onFileParserEngineChange(FileParserEngine.Native)
+
+        viewModel.onModelSelect(GPT)
+        assertEquals(FileParserEngine.Automatic, viewModel.uiState.value.activeFileParserEngine)
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        assertEquals(FileParserEngine.Automatic, chatService.requests.single().fileParserEngine)
+
+        viewModel.onModelSelect(FILE_MODEL)
+        assertEquals(FileParserEngine.Native, viewModel.uiState.value.activeFileParserEngine)
+    }
+
+    @Test
     fun theWebSearchSettingsDialogOpensAndCloses() {
         assertFalse(viewModel.uiState.value.webSearchSettingsOpen)
 
@@ -1342,6 +1380,7 @@ class MainViewModelTest {
             reasoning: Boolean,
             reasoningEffort: String?,
             sampling: ModelSamplingSettings,
+            fileParserEngine: FileParserEngine,
         ): Flow<String> {
             requests += Request(
                 apiKey,
@@ -1360,6 +1399,7 @@ class MainViewModelTest {
                 reasoning,
                 reasoningEffort,
                 sampling,
+                fileParserEngine,
             )
             if (nameChat && supportsTools) titleToName?.let(onChatTitle)
             return reply
@@ -1382,6 +1422,7 @@ class MainViewModelTest {
             val reasoning: Boolean,
             val reasoningEffort: String?,
             val sampling: ModelSamplingSettings,
+            val fileParserEngine: FileParserEngine,
         )
     }
 
@@ -1413,6 +1454,11 @@ class MainViewModelTest {
             "google/gemini-3-flash-preview",
             "Google: Gemini 3 Flash",
             architecture = ModelArchitecture(listOf("text", "image")),
+        )
+        val FILE_MODEL = OpenRouterModel(
+            "google/gemini-2.5-pro",
+            "Google: Gemini 2.5 Pro",
+            architecture = ModelArchitecture(listOf("text", "image", "file")),
         )
         val CLAUDE = OpenRouterModel("anthropic/claude-sonnet-4.5", "Anthropic: Claude Sonnet 4.5")
         val MANDATORY = ModelReasoning(mandatory = true)

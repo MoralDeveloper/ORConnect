@@ -56,6 +56,11 @@
     <string name="model_settings_streaming">Enable Streaming</string>
     <string name="model_settings_reasoning">Enable Reasoning</string>
     <string name="model_settings_reasoning_effort">Reasoning Effort</string>
+    <string name="model_settings_file_parser_engine">File parser engine</string>
+    <string name="file_parser_engine_automatic">Automatic</string>
+    <string name="file_parser_engine_mistral_ocr">Mistral OCR</string>
+    <string name="file_parser_engine_cloudflare_ai">Cloudflare AI</string>
+    <string name="file_parser_engine_native">Native</string>
     <string name="model_settings_temperature">Temperature</string>
     <string name="model_settings_top_p">Top P</string>
     <string name="model_settings_top_k">Top K</string>

@@ -24,8 +24,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import com.example.aichat.data.OpenRouterAttribution
+import com.example.aichat.data.settings.DefaultFileParserEngine
 import com.example.aichat.data.settings.DefaultWebSearchEngine
 import com.example.aichat.data.settings.DefaultWebSearchMaxResults
+import com.example.aichat.data.settings.FileParserEngine
 import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.ui.reply.parseChartSpec
@@ -919,6 +921,43 @@ class OpenRouterChatServiceTest {
     }
 
     @Test
+    fun theFileParserEngineIsSentAsTheFileParserPluginOfTheRequest() {
+        enqueueStream(event("[DONE]"))
+
+        collectReply(fileParserEngine = FileParserEngine.MistralOcr)
+
+        val plugins = bodyOf(server.takeRequest())["plugins"]!!.jsonArray
+        assertEquals(
+            listOf(Json.parseToJsonElement("""{"id":"file-parser","pdf":{"engine":"mistral-ocr"}}""")),
+            plugins.toList(),
+        )
+    }
+
+    @Test
+    fun eachEngineIsSentWithItsOpenRouterName() {
+        listOf(
+            FileParserEngine.CloudflareAi to "cloudflare-ai",
+            FileParserEngine.Native to "native",
+        ).forEach { (engine, name) ->
+            enqueueStream(event("[DONE]"))
+
+            collectReply(fileParserEngine = engine)
+
+            val pdf = bodyOf(server.takeRequest())["plugins"]!!.jsonArray.single().jsonObject["pdf"]!!.jsonObject
+            assertEquals(name, pdf["engine"]?.jsonPrimitive?.content)
+        }
+    }
+
+    @Test
+    fun theAutomaticFileParserEngineLeavesThePluginOutOfTheRequest() {
+        enqueueStream(event("[DONE]"))
+
+        collectReply(fileParserEngine = FileParserEngine.Automatic)
+
+        assertNull(bodyOf(server.takeRequest())["plugins"])
+    }
+
+    @Test
     fun aNonStreamedRequestAsksForOneResponseAndEmitsItsText() {
         enqueueResponse(messageResponse("Hello there"))
 
@@ -976,6 +1015,7 @@ class OpenRouterChatServiceTest {
         reasoningEffort: String? = null,
         supportsTools: Boolean = false,
         sampling: ModelSamplingSettings = ModelSamplingSettings(),
+        fileParserEngine: FileParserEngine = DefaultFileParserEngine,
     ): String {
         val received = mutableListOf<String>()
         runBlocking {
@@ -989,6 +1029,7 @@ class OpenRouterChatServiceTest {
                 reasoning = reasoning,
                 reasoningEffort = reasoningEffort,
                 sampling = sampling,
+                fileParserEngine = fileParserEngine,
             ).collect { received += it }
         }
         return received.joinToString("")

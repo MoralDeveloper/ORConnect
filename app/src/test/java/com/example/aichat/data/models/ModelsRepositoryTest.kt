@@ -156,6 +156,25 @@ class ModelsRepositoryTest {
     }
 
     @Test
+    fun aModelAcceptsFilesWhenTheCatalogListsFileAsAnInputType() {
+        val transport = FakeTransport { url, _ ->
+            if (url.contains("offset=0")) {
+                """{"data":[
+                    {"id":"a/pdf","name":"Pdf","architecture":{"input_modalities":["text","image","file"]}},
+                    {"id":"a/text","name":"Text","architecture":{"input_modalities":["text","image"]}},
+                    {"id":"a/unlisted","name":"Unlisted"}
+                ]}"""
+            } else {
+                catalogJson()
+            }
+        }
+
+        val models = runBlocking { ModelsRepository(settings, transport).loadModels() }
+
+        assertEquals(listOf(true, false, false), models.map { it.supportsFileInput })
+    }
+
+    @Test
     fun aModelReasonsOnEveryRequestWhenTheCatalogSaysReasoningIsMandatory() {
         val transport = FakeTransport { url, _ ->
             if (url.contains("offset=0")) {
