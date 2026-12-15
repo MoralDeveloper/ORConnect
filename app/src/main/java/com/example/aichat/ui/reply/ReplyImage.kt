@@ -2,6 +2,9 @@ package com.example.aichat.ui.reply
 
 import android.util.LruCache
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -29,9 +32,10 @@ private val ImageBitmapCache = object : LruCache<String, ImageBitmap>(MaxCachedI
 
 /**
  * An image the model generated, drawn at the width of the reply and at its own proportions. The image is decoded in the
- * background, so the reply does not stall. With [immediate], it is decoded on the calling thread, for previews and
- * screenshots, which capture the finished image. Decoded bitmaps are cached so scrolling keeps their height. Nothing
- * is drawn when the image cannot be decoded.
+ * background, so the reply does not stall. While it decodes, a tile of the height it will have is drawn, when the block
+ * records its size. With [immediate], it is decoded on the calling thread, for previews and screenshots, which capture
+ * the finished image. Decoded bitmaps are cached so scrolling keeps their height. Nothing is drawn when the image
+ * cannot be decoded and its size is not known.
  */
 @Composable
 internal fun ReplyImage(image: GeneratedImage, modifier: Modifier = Modifier, immediate: Boolean = false) {
@@ -47,29 +51,41 @@ internal fun ReplyImage(image: GeneratedImage, modifier: Modifier = Modifier, im
             value = decoded
         }.value
     }
-    bitmap?.let {
+    val shape = MaterialTheme.shapes.medium
+    val ratio = image.aspectRatio
+    if (bitmap != null) {
         Image(
-            bitmap = it,
+            bitmap = bitmap,
             contentDescription = stringResource(R.string.generated_image_description),
             contentScale = ContentScale.FillWidth,
             modifier = modifier
                 .fillMaxWidth()
                 .padding(vertical = 8.dp)
-                .clip(MaterialTheme.shapes.medium),
+                .clip(shape),
+        )
+    } else if (ratio != null) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp)
+                .aspectRatio(ratio)
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
         )
     }
 }
 
 /**
- * Decodes [image] into the cache, so its first frame is an immediate cache hit. Call it off the
- * main thread. An image that cannot be decoded is not cached, and [ReplyImage] draws nothing for
- * it, as before.
+ * Decodes [image] into the cache, so its first frame is an immediate cache hit, and returns the decoded picture. Call
+ * it off the main thread. An image that cannot be decoded is not cached, and it returns null.
  */
-internal fun prewarmGeneratedImage(image: GeneratedImage) {
-    if (ImageBitmapCache[image.url] != null) return
-    val decoded = decodeGeneratedImage(image) ?: return
+internal fun prewarmGeneratedImage(image: GeneratedImage): ImageBitmap? {
+    ImageBitmapCache[image.url]?.let { return it }
+    val decoded = decodeGeneratedImage(image) ?: return null
     ImageBitmapCache.put(image.url, decoded)
+    return decoded
 }
+
 
 /** The decoded [image] if it is cached, or null. */
 internal fun cachedGeneratedImage(image: GeneratedImage): ImageBitmap? = ImageBitmapCache[image.url]

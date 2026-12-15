@@ -8,6 +8,7 @@ import com.example.aichat.data.chat.ChatMessage
 import com.example.aichat.data.chat.ChatRole
 import com.example.aichat.data.chat.ChatService
 import com.example.aichat.data.chat.ChatStreamException
+import com.example.aichat.data.chat.PictureSize
 import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.models.ModelArchitecture
 import com.example.aichat.data.models.ModelProvider
@@ -23,7 +24,9 @@ import com.example.aichat.data.settings.testSecretCipher
 import com.example.aichat.ui.components.pngDataUrl
 import com.example.aichat.ui.reply.GeneratedImage
 import com.example.aichat.ui.reply.GeneratedImageInfo
+import com.example.aichat.ui.reply.asBlock
 import com.example.aichat.ui.reply.cachedGeneratedImage
+import com.example.aichat.ui.reply.generatedImageOfBlock
 import com.example.aichat.ui.reply.toJson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -463,6 +466,7 @@ class MainViewModelTest {
         viewModel.onSend()
 
         assertNotNull(cachedSentImage(picture))
+        assertEquals(listOf(PictureSize(5, 7)), viewModel.uiState.value.messages.first().imageSizes)
     }
 
     @Test
@@ -476,6 +480,21 @@ class MainViewModelTest {
 
         assertNotNull(cachedGeneratedImage(image))
         assertTrue(viewModel.uiState.value.messages.last().content.contains("```$GeneratedImageInfo"))
+    }
+
+    @Test
+    fun aGeneratedImageIsSavedWithTheSizeOfItsDecodedPicture() {
+        val image = GeneratedImage(pngDataUrl(width = 6, height = 4))
+        chatService.reply = flowOf(GeneratedImage(image.url).asBlock())
+
+        viewModel.onModelSelect(GPT)
+        viewModel.onInputChange("Draw a cat")
+        viewModel.onSend()
+
+        assertEquals(
+            GeneratedImage(image.url, width = 6, height = 4),
+            generatedImageOfBlock(viewModel.uiState.value.messages.last().content),
+        )
     }
 
     @Test

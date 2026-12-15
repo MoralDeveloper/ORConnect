@@ -11,10 +11,10 @@ import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.ui.reply.ChartSpec
 import com.example.aichat.ui.reply.DateTimeStatusInfo
 import com.example.aichat.ui.reply.GeneratedImage
-import com.example.aichat.ui.reply.GeneratedImageInfo
 import com.example.aichat.ui.reply.ShellCall
 import com.example.aichat.ui.reply.ShellCommandInfo
 import com.example.aichat.ui.reply.WebSearchStatus
+import com.example.aichat.ui.reply.asBlock
 import com.example.aichat.ui.reply.toJson
 import com.example.aichat.ui.reply.withoutGeneratedImages
 import kotlinx.coroutines.Dispatchers
@@ -66,7 +66,18 @@ data class ChatMessage(
     @SerialName("tool_call_id") val toolCallId: String? = null,
     /** Pictures sent with a user message, as base64 data URLs. They are kept so later requests show them to the model again. */
     val images: List<String> = emptyList(),
+    /**
+     * The size in pixels of each picture in [images], in the same order, so a saved chat can reserve the height of its
+     * pictures before they are decoded. It is empty in chats saved before it was recorded, and null for a picture whose
+     * size was not read.
+     */
+    val imageSizes: List<PictureSize?> = emptyList(),
 )
+
+/** The size of a picture in pixels, as recorded with a chat message. */
+@Serializable
+data class PictureSize(val width: Int, val height: Int)
+
 
 /** A call the model made to a tool, such as plot_functions, with its arguments as JSON text. */
 @Serializable
@@ -310,7 +321,7 @@ class OpenRouterChatService(
                     }
                     is StreamEvent.Image -> {
                         emitSourcesOnce()
-                        emit(GeneratedImage(event.dataUrl).toBlock())
+                        emit(GeneratedImage(event.dataUrl).asBlock())
                     }
                     StreamEvent.Done -> break
                     is StreamEvent.Failed -> throw ChatStreamException(event.message)
@@ -650,12 +661,6 @@ private fun ShellCall.toBlock(): String = "\n\n```$ShellCommandInfo\n${toJson()}
  * call and result are sent back to the model on later requests (see [assistantInputs]).
  */
 private fun ChatTitleCall.toBlock(): String = "\n\n```$ChatTitleInfo\n${toJson()}\n```\n\n"
-
-/**
- * The generated image as a fenced `generated-image` block, set apart by blank lines. The block is shown in the reply and
- * stored with it, but its data is left out of the input sent back to the model.
- */
-private fun GeneratedImage.toBlock(): String = "\n\n```$GeneratedImageInfo\n${toJson()}\n```\n\n"
 
 /** The date and time lookup as a fenced `datetime-status` block with no content. It is shown as a status line. */
 private const val DateTimeStatusBlock = "\n\n```$DateTimeStatusInfo\n```\n\n"

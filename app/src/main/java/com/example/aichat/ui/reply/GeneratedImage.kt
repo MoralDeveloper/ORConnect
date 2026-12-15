@@ -11,10 +11,23 @@ private const val Base64Marker = ";base64,"
 
 /**
  * An image the model generated, written by the app as a fenced block whose info string is `generated-image`, as JSON
- * such as `{"url": "data:image/jpeg;base64,..."}`. [url] is a data URL, so the image is kept with the reply.
+ * such as `{"url": "data:image/jpeg;base64,...", "width": 1024, "height": 768}`. [url] is a data URL, so the image is
+ * kept with the reply. [width] and [height] are the picture's size in pixels, stored so its height is known before it
+ * is decoded. They are null in blocks saved before they were recorded.
  */
 @Serializable
-internal data class GeneratedImage(val url: String)
+internal data class GeneratedImage(val url: String, val width: Int? = null, val height: Int? = null) {
+    /** The width over the height, or null when the size was not recorded. */
+    val aspectRatio: Float?
+        get() {
+            val w = width ?: return null
+            val h = height ?: return null
+            return if (w > 0 && h > 0) w.toFloat() / h else null
+        }
+}
+
+/** The image as a fenced block, set apart by blank lines. The block is shown in the reply and stored with it. */
+internal fun GeneratedImage.asBlock(): String = "\n\n```$GeneratedImageInfo\n${toJson()}\n```\n\n"
 
 /**
  * Reads the JSON of a generated image block. Returns null when the JSON is malformed or [GeneratedImage.url] is not a

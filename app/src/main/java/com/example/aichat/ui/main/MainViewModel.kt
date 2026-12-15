@@ -8,6 +8,7 @@ import com.example.aichat.data.chat.ChatInterruptedException
 import com.example.aichat.data.chat.ChatMessage
 import com.example.aichat.data.chat.ChatRole
 import com.example.aichat.data.chat.ChatService
+import com.example.aichat.data.chat.PictureSize
 import com.example.aichat.data.chat.SavedChat
 import com.example.aichat.data.chat.shortTitle
 import com.example.aichat.data.models.ModelProvider
@@ -23,6 +24,8 @@ import com.example.aichat.data.settings.ModelReasoningSettings
 import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.data.settings.WebSearchEngine
+import com.example.aichat.ui.components.pictureSize
+import com.example.aichat.ui.reply.asBlock
 import com.example.aichat.ui.reply.generatedImageOfBlock
 import com.example.aichat.ui.reply.prewarmGeneratedImage
 import kotlinx.coroutines.CoroutineDispatcher
@@ -181,6 +184,9 @@ data class MainUiState(
         get() = fileParserEngine.takeIf { it in fileParserEngineOptions } ?: DefaultFileParserEngine
 }
 
+/** A picked picture ready to send: its data URL, and its size in pixels when it could be decoded. */
+private class EncodedPicture(val dataUrl: String, val size: PictureSize?)
+
 class MainViewModel(
     private val settingsRepository: SettingsRepository,
     private val chatService: ChatService,
@@ -319,13 +325,18 @@ class MainViewModel(
         _uiState.update { it.copy(replying = true, replyError = null) }
         replyJob = viewModelScope.launch {
             try {
-                val images = encodeImages(media)
-                if (images == null) {
+                val pictures = encodeImages(media)
+                if (pictures == null) {
                     // Nothing was sent, so the text and the picked items stay in the input for another try.
                     _uiState.update { it.copy(replyError = ReplyError.UnreadableImage) }
                     return@launch
                 }
-                val history = state.messages + ChatMessage(ChatRole.USER, text, images = images)
+                val history = state.messages + ChatMessage(
+                    ChatRole.USER,
+                    text,
+                    images = pictures.map { it.dataUrl },
+                    imageSizes = pictures.map { it.size },
+                )
                 _uiState.update {
                     it.copy(
                         inputText = "",
@@ -352,16 +363,17 @@ class MainViewModel(
     }
 
     /**
-     * Encodes each picked item as a data URL, in the order picked. Returns null when one of them cannot be sent. The
-     * files are read on the storage thread, as they are read in full. Each picture is then decoded, so the bubble of
-     * the message is drawn at its final size when it is added.
+     * Encodes each picked item as a data URL, in the order picked, with its size in pixels. Returns null when one of
+     * them cannot be sent. The files are read on the storage thread, as they are read in full. Each picture is then
+     * decoded, so the bubble of the message is drawn at its final size when it is added.
      */
-    private suspend fun encodeImages(media: List<Uri>): List<String>? {
-        val images = withContext(storageDispatcher) {
+    private suspend fun encodeImages(media: List<Uri>): List<EncodedPicture>? {
+        val dataUrls = withContext(storageDispatcher) {
             media.map { encodeImage(it) ?: return@withContext null }
         } ?: return null
-        withContext(imageDispatcher) { images.forEach(::prewarmSentImage) }
-        return images
+        return withContext(imageDispatcher) {
+            dataUrls.map { EncodedPicture(it, prewarmSentImage(it)?.pictureSize()) }
+        }
     }
 
     /**
@@ -405,11 +417,17 @@ class MainViewModel(
                 providerTag = settings.activeModelProvider?.tag,
             ).collect { fragment ->
                 // A generated image arrives as one block. It is decoded before the block joins the reply, so the image
-                // is drawn at its final height rather than growing from nothing when it loads.
-                generatedImageOfBlock(fragment)?.let { image ->
-                    withContext(imageDispatcher) { prewarmGeneratedImage(image) }
-                }
-                reply.append(fragment)
+                // is drawn at its final height rather than growing from nothing when it loads. The block is stored with
+                // the size of the decoded picture, so a saved chat can reserve that height too.
+                val block = generatedImageOfBlock(fragment)?.let { image ->
+                    val decoded = withContext(imageDispatcher) { prewarmGeneratedImage(image) }
+                    if (decoded == null) {
+                        fragment
+                    } else {
+                        image.copy(width = decoded.width, height = decoded.height).asBlock()
+                    }
+                } ?: fragment
+                reply.append(block)
                 _uiState.update { state ->
                     val messages = state.messages.dropLast(1) + ChatMessage(ChatRole.ASSISTANT, reply.toString())
                     state.copy(messages = messages)

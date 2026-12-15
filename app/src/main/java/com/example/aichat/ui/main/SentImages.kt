@@ -20,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.aichat.R
+import com.example.aichat.data.chat.PictureSize
 import com.example.aichat.ui.components.decodeDownsampledImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -43,25 +44,31 @@ private val SentImageCache = object : LruCache<String, ImageBitmap>(MaxCachedSen
 
 /**
  * The pictures sent with a user message, one above the other, aligned to the end like the message's bubble. Each is
- * given as a base64 data URL, decoded in the background and drawn at its own proportions.
+ * given as a base64 data URL, decoded in the background and drawn at its own proportions. [sizes] are the pictures'
+ * sizes in pixels, in the same order, when they were recorded.
  */
 @Composable
-internal fun SentImages(dataUrls: List<String>, modifier: Modifier = Modifier) {
+internal fun SentImages(
+    dataUrls: List<String>,
+    sizes: List<PictureSize?> = emptyList(),
+    modifier: Modifier = Modifier,
+) {
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(SentImagesGap),
     ) {
-        dataUrls.forEach { SentImage(it) }
+        dataUrls.forEachIndexed { index, dataUrl -> SentImage(dataUrl, sizes.getOrNull(index)) }
     }
 }
 
 /**
- * One picture, fitted within [SentImageMaxWidth] by [SentImageMaxHeight]. It is an empty tile while it is decoded, and it
- * stays an empty tile when the data cannot be decoded.
+ * One picture, fitted within [SentImageMaxWidth] by [SentImageMaxHeight]. While it is decoded, an empty tile of its
+ * final size is drawn when [size] is known, so the message keeps its height. The tile stays when the data cannot be
+ * decoded.
  */
 @Composable
-private fun SentImage(dataUrl: String) {
+private fun SentImage(dataUrl: String, size: PictureSize?) {
     val bitmap by produceState<ImageBitmap?>(initialValue = SentImageCache[dataUrl], dataUrl) {
         value = SentImageCache[dataUrl] ?: withContext(Dispatchers.Default) {
             decodeSentImage(dataUrl)?.also { SentImageCache.put(dataUrl, it) }
@@ -70,9 +77,14 @@ private fun SentImage(dataUrl: String) {
     val shape = MaterialTheme.shapes.medium
     val image = bitmap
     if (image == null) {
+        val (width, height) = if (size != null) {
+            fittedSize(size.width, size.height, SentImageMaxWidth, SentImageMaxHeight)
+        } else {
+            SentImageMaxWidth to SentImageMaxWidth
+        }
         Box(
             modifier = Modifier
-                .size(SentImageMaxWidth)
+                .size(width, height)
                 .clip(shape)
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
         )
@@ -88,13 +100,17 @@ private fun SentImage(dataUrl: String) {
 }
 
 /**
- * Decodes [dataUrl] into the cache, so the first frame already shows the picture. Previews call it before they compose,
- * as they cannot wait for the background decode that [SentImage] starts.
+ * Decodes [dataUrl] into the cache, so the first frame already shows the picture, and returns the decoded picture.
+ * Previews call it before they compose, as they cannot wait for the background decode that [SentImage] starts. Null
+ * when the picture cannot be decoded.
  */
-internal fun prewarmSentImage(dataUrl: String) {
-    if (SentImageCache[dataUrl] != null) return
-    decodeSentImage(dataUrl)?.let { SentImageCache.put(dataUrl, it) }
+internal fun prewarmSentImage(dataUrl: String): ImageBitmap? {
+    SentImageCache[dataUrl]?.let { return it }
+    val decoded = decodeSentImage(dataUrl) ?: return null
+    SentImageCache.put(dataUrl, decoded)
+    return decoded
 }
+
 
 /**
  * The size of a picture of [pixelWidth] by [pixelHeight] that fits within [maxWidth] and [maxHeight] and keeps its

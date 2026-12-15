@@ -3,6 +3,7 @@ package com.example.aichat.ui.components
 import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import com.example.aichat.data.chat.PictureSize
 import kotlin.math.max
 
 /**
@@ -10,6 +11,10 @@ import kotlin.math.max
  * the picture caches, which hold 16 MB, keep several of them.
  */
 internal const val MaxDecodedImageSide = 1536
+
+/** The size of this decoded picture in pixels, as it is recorded with a chat message. */
+internal fun ImageBitmap.pictureSize(): PictureSize = PictureSize(width, height)
+
 
 /**
  * Decodes [bytes] into a bitmap whose longer side is at most [maxSide] pixels. The picture is sampled down by a power

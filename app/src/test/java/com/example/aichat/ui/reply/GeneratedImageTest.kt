@@ -15,6 +15,30 @@ class GeneratedImageTest {
     }
 
     @Test
+    fun aBlockWithItsSizeKeepsTheSizeAndItsAspectRatio() {
+        val image = parseGeneratedImage("""{"url":"data:image/png;base64,QUJD","width":600,"height":400}""")
+
+        assertEquals(600, image?.width)
+        assertEquals(400, image?.height)
+        assertEquals(1.5f, image?.aspectRatio)
+    }
+
+    @Test
+    fun aBlockSavedBeforeItsSizeWasRecordedHasNoAspectRatio() {
+        val image = parseGeneratedImage("""{"url":"data:image/png;base64,QUJD"}""")
+
+        assertNull(image?.width)
+        assertNull(image?.aspectRatio)
+    }
+
+    @Test
+    fun aBlockWrittenAsAFragmentIsReadBackAsTheSameImage() {
+        val image = GeneratedImage("data:image/png;base64,QUJD", width = 6, height = 4)
+
+        assertEquals(image, generatedImageOfBlock(image.asBlock()))
+    }
+
+    @Test
     fun anUrlThatIsNotABase64ImageIsNotAValidBlock() {
         assertNull(parseGeneratedImage("""{"url":"https://a.example/cat.png"}"""))
         assertNull(parseGeneratedImage("""{"url":"data:text/plain;base64,QUJD"}"""))

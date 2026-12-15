@@ -537,7 +537,7 @@ private fun MessageBubble(message: ChatMessage) {
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(MessageImagesGap),
             ) {
-                if (message.images.isNotEmpty()) SentImages(message.images)
+                if (message.images.isNotEmpty()) SentImages(message.images, message.imageSizes)
                 if (message.content.isNotEmpty()) {
                     Surface(
                         shape = MaterialTheme.shapes.large,

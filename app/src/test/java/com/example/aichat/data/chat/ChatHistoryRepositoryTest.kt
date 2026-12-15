@@ -37,6 +37,21 @@ class ChatHistoryRepositoryTest {
     }
 
     @Test
+    fun theSizesOfSentPicturesAreReadBackInTheirOrder() {
+        val message = ChatMessage(
+            ChatRole.USER,
+            "Look",
+            images = listOf("data:image/png;base64,QUJD", "data:image/png;base64,REVG"),
+            imageSizes = listOf(PictureSize(5, 7), null),
+        )
+        ChatHistoryRepository(file).saveChat(SavedChat("chat-1", "Look", listOf(message)))
+
+        val saved = ChatHistoryRepository(file).loadChats().single().messages.single()
+
+        assertEquals(listOf(PictureSize(5, 7), null), saved.imageSizes)
+    }
+
+    @Test
     fun theMostRecentlySavedChatComesFirst() {
         val repository = ChatHistoryRepository(file)
         repository.saveChat(chat("first"))
