@@ -17,7 +17,7 @@ internal const val SetChatTitleInstruction = "In this reply, first call the set_
 
 /**
  * The function tool that names the chat. It is offered in the first reply of a chat, to a model that can call
- * tools, until the model gives a title.
+ * tools, for the whole reply, so calls made in earlier rounds of that reply still have their tool.
  */
 internal val SetChatTitleTool = ToolDefinition(
     type = "function",

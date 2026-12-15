@@ -82,14 +82,14 @@ interface ChatService {
      * the model. When [shell] is true, OpenRouter's shell server tool is offered to the model. When [datetime] is true,
      * OpenRouter's date and time server tool is offered to the model, reporting the time in [dateTimeZone], or in the
      * device's zone when it is null. When [nameChat] and [supportsTools] are both true, the model is offered the
-     * set_chat_title tool until it gives a title, and that title is passed to [onChatTitle]. When [zeroDataRetention] is
-     * true, requests are sent only to providers that do not retain data. When [streaming] is false, the reply is
-     * requested as one response and emitted at once, in the same order as a stream. When [reasoning] is true, the model
-     * is asked to reason; otherwise it is asked not to. When [reasoning] is true and [reasoningEffort] is not null, the
-     * model is asked to reason with that effort. Each value of [sampling] that is not null is sent as its parameter, and
-     * a null value is left out, so the provider applies its own default. Throws [ChatStreamException] when the request is
-     * rejected or OpenRouter reports an error, and [ChatInterruptedException] when the connection ends before the stream
-     * is complete.
+     * set_chat_title tool for the whole reply, and the first title it gives is passed to [onChatTitle]. When
+     * [zeroDataRetention] is true, requests are sent only to providers that do not retain data. When [streaming] is
+     * false, the reply is requested as one response and emitted at once, in the same order as a stream. When
+     * [reasoning] is true, the model is asked to reason; otherwise it is asked not to. When [reasoning] is true and
+     * [reasoningEffort] is not null, the model is asked to reason with that effort. Each value of [sampling] that is
+     * not null is sent as its parameter, and a null value is left out, so the provider applies its own default. Throws
+     * [ChatStreamException] when the request is rejected or OpenRouter reports an error, and [ChatInterruptedException]
+     * when the connection ends before the stream is complete.
      */
     fun streamReply(
         apiKey: String,
@@ -163,10 +163,15 @@ class OpenRouterChatService(
         while (true) {
             // Tools are offered until the round limit. After it, the model has to answer in text.
             val offerTools = supportsTools && toolRounds < MaxToolRounds
-            // The title tool is offered with the other function tools, until the chat has a title.
-            val offerName = offerTools && nameChat && !named
-            // The system prompt asks for the title only in the requests that offer the title tool.
-            val instructions = if (offerName) baseInstructions + "\n" + SetChatTitleInstruction else baseInstructions
+            // The title tool is offered with the other function tools for the whole reply, so a call made in an earlier
+            // round is never left without the tool it was made with.
+            val offerName = offerTools && nameChat
+            // The system prompt asks for the title only until the chat has one, so later rounds do not ask again.
+            val instructions = if (offerName && !named) {
+                baseInstructions + "\n" + SetChatTitleInstruction
+            } else {
+                baseInstructions
+            }
             // Shell runs reuse the container of the latest run in the conversation, so the files they saved are kept.
             val shellTool = if (shell) shellTool(containerReferenceOf(conversation)) else null
             val round = streamRound(

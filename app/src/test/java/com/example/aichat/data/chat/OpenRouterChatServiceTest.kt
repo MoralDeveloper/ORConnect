@@ -337,17 +337,42 @@ class OpenRouterChatServiceTest {
             first["tools"]!!.jsonArray.map { it.jsonObject["name"]?.jsonPrimitive?.contentOrNull },
         )
         assertTrue(first["instructions"]!!.jsonPrimitive.content.contains(SetChatTitleInstruction))
-        // The second request sends the result back, and the title tool is not offered again.
+        // The second request sends the result back. The title tool stays offered for the rest of the reply, so the
+        // call above still has its tool, but the system prompt no longer asks for a title.
         val second = bodyOf(server.takeRequest())
         val result = second["input"]!!.jsonArray.last().jsonObject
         assertEquals("function_call_output", result["type"]?.jsonPrimitive?.contentOrNull)
         assertTrue(result["output"]?.jsonPrimitive?.contentOrNull.orEmpty().startsWith("The chat is titled"))
         assertEquals(
-            listOf("plot_functions"),
+            listOf("plot_functions", "set_chat_title"),
             second["tools"]!!.jsonArray.map { it.jsonObject["name"]?.jsonPrimitive?.contentOrNull },
         )
         // Once the chat has a title, the system prompt is the same as for a chat that is not being named.
         assertEquals(SystemPrompt + "\n" + ToolSystemPrompt, second["instructions"]?.jsonPrimitive?.contentOrNull)
+    }
+
+    @Test
+    fun theChatTitleToolStaysOfferedInEveryRoundOfTheReplyAndTheFirstTitleWins() {
+        val titles = mutableListOf<String>()
+        enqueueStream(
+            toolCallChunk("""{"title":"Trip budget for Lisbon"}""", id = "call_1", name = "set_chat_title"),
+            event("[DONE]"),
+        )
+        enqueueStream(
+            toolCallChunk("""{"title":"Another title"}""", id = "call_2", name = "set_chat_title"),
+            event("[DONE]"),
+        )
+        enqueueStream(event(chunk("About 900 euros.")), event("[DONE]"))
+
+        streamAll(supportsTools = true, nameChat = true, onChatTitle = { titles += it })
+
+        assertEquals(listOf("Trip budget for Lisbon"), titles)
+        repeat(3) {
+            val tools = bodyOf(server.takeRequest())["tools"]!!.jsonArray.map {
+                it.jsonObject["name"]?.jsonPrimitive?.contentOrNull
+            }
+            assertTrue(tools.contains("set_chat_title"))
+        }
     }
 
     @Test
