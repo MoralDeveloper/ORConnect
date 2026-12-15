@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
+import com.example.aichat.data.chat.ChatTitleInfo
 import com.example.aichat.ui.math.MathSegment
 import com.example.aichat.ui.math.MathText
 import com.example.aichat.ui.math.formulaKeysOf
@@ -243,6 +244,11 @@ internal fun splitReply(text: String): List<ReplyBlock> {
     var openFence: String? = null
     var openInfo = ""
     fun endBlock(code: Boolean, info: String = "") {
+        // A chat title block is kept in the text for the model, and the reply does not show it.
+        if (code && info == ChatTitleInfo) {
+            lines.clear()
+            return
+        }
         if (lines.any { it.isNotBlank() }) {
             val raw = lines.joinToString("\n")
             // The app does not render HTML, and the Markdown renderer drops HTML it does not know, so tags are shown as text.

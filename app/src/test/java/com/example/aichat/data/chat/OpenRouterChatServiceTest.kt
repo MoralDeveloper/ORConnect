@@ -329,7 +329,13 @@ class OpenRouterChatServiceTest {
 
         val output = streamAll(supportsTools = true, nameChat = true, onChatTitle = { titles += it }).joinToString("")
 
-        assertEquals("About 900 euros.", output)
+        assertTrue(output.endsWith("About 900 euros."))
+        // The call is kept in the reply as a chat title block, before the text of the second round.
+        val block = output.substringBefore("About 900 euros.")
+        assertTrue(block.startsWith("\n\n```chat-title\n"))
+        val call = parseChatTitleCall(block.removePrefix("\n\n```chat-title\n").removeSuffix("\n```\n\n"))
+        assertEquals("call_1", call?.id)
+        assertEquals("""{"title":"Trip budget for Lisbon"}""", call?.arguments)
         assertEquals(listOf("Trip budget for Lisbon"), titles)
         val first = bodyOf(server.takeRequest())
         assertEquals(
@@ -373,6 +379,45 @@ class OpenRouterChatServiceTest {
             }
             assertTrue(tools.contains("set_chat_title"))
         }
+    }
+
+    @Test
+    fun aTitleCallIsReplayedAsItsCallAndResultOnTheNextRequest() {
+        enqueueStream(event(chunk("Again.")), event("[DONE]"))
+        val output = "The chat is titled Trip. Continue the reply without repeating the title."
+        val block = "\n\n```chat-title\n" +
+            "{\"id\":\"call_1\",\"arguments\":\"{\\\"title\\\":\\\"Trip\\\"}\",\"output\":\"$output\"}" +
+            "\n```\n\n"
+
+        streamMessages(
+            listOf(
+                ChatMessage(ChatRole.USER, "Plan a trip"),
+                ChatMessage(ChatRole.ASSISTANT, block + "About 900 euros."),
+                ChatMessage(ChatRole.USER, "Again"),
+            ),
+        )
+
+        val input = bodyOf(server.takeRequest())["input"]!!.jsonArray
+        assertEquals(
+            listOf(
+                Json.parseToJsonElement(
+                    """{"type":"message","role":"user","content":[{"type":"input_text","text":"Plan a trip"}]}""",
+                ),
+                Json.parseToJsonElement(
+                    """{"type":"function_call","call_id":"call_1","name":"set_chat_title",""" +
+                        """"arguments":"{\"title\":\"Trip\"}"}""",
+                ),
+                Json.parseToJsonElement("""{"type":"function_call_output","call_id":"call_1","output":"$output"}"""),
+                Json.parseToJsonElement(
+                    """{"type":"message","role":"assistant","id":"msg_1_2","status":"completed",""" +
+                        """"content":[{"type":"output_text","text":"\n\nAbout 900 euros.","annotations":[]}]}""",
+                ),
+                Json.parseToJsonElement(
+                    """{"type":"message","role":"user","content":[{"type":"input_text","text":"Again"}]}""",
+                ),
+            ),
+            input.toList(),
+        )
     }
 
     @Test

@@ -12,6 +12,16 @@ import org.junit.Test
 class AssistantReplySplitTest {
 
     @Test
+    fun aChatTitleBlockIsNotShownInTheReply() {
+        val block = "```chat-title\n{\"id\":\"call_1\",\"arguments\":\"{}\",\"output\":\"ok\"}\n```"
+
+        assertEquals(
+            listOf(ReplyBlock("Hi.", hasMath = false), ReplyBlock("About.", hasMath = false)),
+            splitReply("Hi.\n\n$block\n\nAbout."),
+        )
+    }
+
+    @Test
     fun emptyReplyHasNoBlocks() {
         assertEquals(emptyList<ReplyBlock>(), splitReply(""))
     }

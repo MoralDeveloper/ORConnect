@@ -189,6 +189,10 @@ class OpenRouterChatService(
             round.toolCalls.forEach { call ->
                 val result = runToolCall(call)
                 result.chart?.let { emit(it.toChartBlock()) }
+                // A title call is kept in the reply as its own block, so that later requests can replay it.
+                if (call.function.name == SetChatTitleName) {
+                    emit(ChatTitleCall(call.id, call.function.arguments, result.content).toBlock())
+                }
                 if (offerName && !named) {
                     result.title?.let { title ->
                         named = true
@@ -395,30 +399,25 @@ private fun inputOf(conversation: List<ChatMessage>): List<JsonElement> =
             ChatRole.SYSTEM -> listOf(inputMessage("system", message.content))
             ChatRole.USER -> listOf(userMessage(message))
             ChatRole.ASSISTANT -> assistantInputs(index, message)
-            ChatRole.TOOL -> listOf(
-                buildJsonObject {
-                    put("type", "function_call_output")
-                    put("call_id", message.toolCallId.orEmpty())
-                    put("output", message.content)
-                },
-            )
+            ChatRole.TOOL -> listOf(functionCallOutput(message.toolCallId.orEmpty(), message.content))
         }
     }
 
 /**
  * The input items of an assistant message. Each shell run is replayed as the `openrouter:shell` item OpenRouter returned
- * for it, at its place in the text, so the model sees the commands it ran and their output. The run's block is left out
- * of the text, as the item stands for it. Image data is not replayed, and a reply that only calls tools has no text.
+ * for it, and each title call as the function call and its result, at their places in the text, so the model sees what
+ * it did and the results. The blocks are left out of the text, as the items stand for them. Image data is not replayed,
+ * and a reply that only calls tools has no text.
  */
 private fun assistantInputs(index: Int, message: ChatMessage): List<JsonElement> {
     val text = withoutGeneratedImages(message.content)
     val inputs = mutableListOf<JsonElement>()
     var textStart = 0
-    for (block in ShellRunBlock.findAll(text)) {
-        val item = shellItemOf(block.groupValues[1]) ?: continue
+    for (block in ReplayBlock.findAll(text)) {
+        val items = replayItemsOf(block) ?: continue
         val before = text.substring(textStart, block.range.first)
         if (before.isNotBlank()) inputs += assistantMessage(assistantMessageId(index, inputs), before)
-        inputs += item
+        inputs += items
         textStart = block.range.last + 1
     }
     val rest = text.substring(textStart)
@@ -507,6 +506,27 @@ private fun functionCall(call: ToolCall): JsonObject = buildJsonObject {
     put("arguments", call.function.arguments)
 }
 
+private fun functionCallOutput(callId: String, output: String): JsonObject = buildJsonObject {
+    put("type", "function_call_output")
+    put("call_id", callId)
+    put("output", output)
+}
+
+/**
+ * The input items that stand for a replay block, or null when the block has none, so it stays in the text: a shell run
+ * without its item, or a chat title block that does not parse.
+ */
+private fun replayItemsOf(block: MatchResult): List<JsonElement>? = when (block.groupValues[1]) {
+    ShellCommandInfo -> shellItemOf(block.groupValues[2])?.let { listOf(it) }
+    ChatTitleInfo -> parseChatTitleCall(block.groupValues[2])?.let { call ->
+        listOf(
+            functionCall(ToolCall(call.id, "function", ToolFunction(SetChatTitleName, call.arguments))),
+            functionCallOutput(call.id, call.output),
+        )
+    }
+    else -> null
+}
+
 /**
  * OpenRouter's web search server tool, run with the chosen [engine] and at most [maxResults] results per search. The
  * count is limited to what the engine allows. OpenRouter runs the search itself and the model answers from its results,
@@ -573,6 +593,12 @@ private fun WebSearchStatus.toBlock(): String = "\n\n```web-search\n${toJson()}\
 private fun ShellCall.toBlock(): String = "\n\n```$ShellCommandInfo\n${toJson()}\n```\n\n"
 
 /**
+ * The set_chat_title call as a fenced `chat-title` block, set apart by blank lines. The reply does not show it, and its
+ * call and result are sent back to the model on later requests (see [assistantInputs]).
+ */
+private fun ChatTitleCall.toBlock(): String = "\n\n```$ChatTitleInfo\n${toJson()}\n```\n\n"
+
+/**
  * The generated image as a fenced `generated-image` block, set apart by blank lines. The block is shown in the reply and
  * stored with it, but its data is left out of the input sent back to the model.
  */
@@ -585,6 +611,12 @@ private val Whitespace = Regex("\\s+")
 
 /** A shell run block as the app writes it: its info string, then its JSON on one line. Group 1 is the JSON. */
 private val ShellRunBlock = Regex("```$ShellCommandInfo\n(.*)\n```")
+
+/**
+ * A block whose record is replayed to the model: a shell run or a chat title call. Group 1 is its info string, and
+ * group 2 its JSON.
+ */
+private val ReplayBlock = Regex("```($ShellCommandInfo|$ChatTitleInfo)\n(.*)\n```")
 
 /** The characters and length of a container id that the API accepts for `container_reference`. */
 private val ContainerIdPattern = Regex("[A-Za-z0-9_-]{1,40}")

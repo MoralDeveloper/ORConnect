@@ -63,5 +63,23 @@ internal fun shortTitle(text: String): String {
 
 private val TitleArgumentsJson = Json { ignoreUnknownKeys = true }
 
+/** The info string of a fence that starts a chat title block. The reply does not show the block. */
+internal const val ChatTitleInfo = "chat-title"
+
+/**
+ * A set_chat_title call the model made in a reply, written by the app as a fenced `chat-title` block, as JSON such as
+ * `{"id":"call_1","arguments":"{\"title\":\"Trip\"}","output":"The chat is titled ..."}`. The app replays the call and
+ * its result to the model on later requests, so the model keeps the record of it, as it does for shell runs.
+ */
+@Serializable
+internal data class ChatTitleCall(val id: String, val arguments: String, val output: String)
+
+/** Reads the JSON of a chat title block, or returns null when it is malformed. */
+internal fun parseChatTitleCall(json: String): ChatTitleCall? =
+    runCatching { Json.decodeFromString<ChatTitleCall>(json) }.getOrNull()
+
+/** The JSON of the block, on one line so that no line of it can close the fence. */
+internal fun ChatTitleCall.toJson(): String = Json.encodeToString(this)
+
 @Serializable
 private class SetChatTitleArguments(val title: String? = null)
