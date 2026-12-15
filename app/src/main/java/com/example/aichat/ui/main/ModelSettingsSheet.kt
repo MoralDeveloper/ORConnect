@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import com.example.aichat.R
 import com.example.aichat.data.models.ModelProvider
@@ -153,13 +154,6 @@ internal fun ColumnScope.ModelSettingsContent(
     Column(
         modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
     ) {
-        SwitchRow(
-            headline = R.string.model_settings_zero_data_retention,
-            icon = R.drawable.ic_shield_lock,
-            checked = zeroDataRetentionEnabled,
-            onCheckedChange = onZeroDataRetentionChange,
-            onRowClick = { onZeroDataRetentionChange(!zeroDataRetentionEnabled) },
-        )
         DropdownValueRow(
             headline = R.string.model_settings_provider,
             icon = R.drawable.ic_cloud,
@@ -172,6 +166,13 @@ internal fun ColumnScope.ModelSettingsContent(
             menuOpen = providerMenuOpen,
             onMenuOpenChange = onProviderMenuOpenChange,
             onSelect = onProviderChange,
+        )
+        SwitchRow(
+            headline = R.string.model_settings_zero_data_retention,
+            icon = R.drawable.ic_shield_lock,
+            checked = zeroDataRetentionEnabled,
+            onCheckedChange = onZeroDataRetentionChange,
+            onRowClick = { onZeroDataRetentionChange(!zeroDataRetentionEnabled) },
         )
         SwitchRow(
             headline = R.string.model_settings_streaming,
@@ -223,9 +224,10 @@ internal fun ColumnScope.ModelSettingsContent(
 
 /**
  * A row with the value in use, such as the reasoning effort. [valueLabel] is the value shown on the row, or null for
- * none. Tapping the row opens a Material 3 Expressive menu of [options], in the order given, with a check on
- * [selected]. Picking an option closes the menu and passes it to [onSelect]. When [enabled] is false, the row is greyed
- * out and does not open.
+ * none. The headline takes at least 40% of the row's width, and the value takes the rest, right-aligned, so a long
+ * value cannot squeeze the headline. Tapping the row opens a Material 3 Expressive menu of [options], in the order
+ * given, with a check on [selected]. Picking an option closes the menu and passes it to [onSelect]. When [enabled] is
+ * false, the row is greyed out and does not open.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -262,13 +264,15 @@ internal fun <T> DropdownValueRow(
                 text = stringResource(headline),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(2f),
             )
             if (valueLabel != null) {
                 Text(
                     text = valueLabel,
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(3f),
                 )
                 Spacer(Modifier.width(ServerToolsRowTrailingGap))
             }
