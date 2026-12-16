@@ -471,6 +471,20 @@ class MainViewModelTest {
     }
 
     @Test
+    fun aVideoWhoseFrameCannotBeReadIsSentWithoutASize() {
+        viewModel = newViewModel(readMedia = { MediaRead.Ready("data:video/mp4;base64,AAAA") })
+        viewModel.onModelSelect(VIDEO)
+        viewModel.onMediaSelected(listOf(Uri.parse("content://media/picker/0/item/1")))
+
+        viewModel.onInputChange("What happens?")
+        viewModel.onSend()
+
+        val sent = viewModel.uiState.value.messages.first()
+        assertEquals(listOf("data:video/mp4;base64,AAAA"), sent.videos)
+        assertEquals(listOf(null), sent.videoSizes)
+    }
+
+    @Test
     fun aGeneratedImageIsDecodedWhenItsBlockArrivesInTheReply() {
         val image = GeneratedImage(pngDataUrl(width = 6, height = 4))
         chatService.reply = flowOf("\n\n```$GeneratedImageInfo\n${image.toJson()}\n```\n\n")

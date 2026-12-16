@@ -74,6 +74,11 @@ data class ChatMessage(
     val imageSizes: List<PictureSize?> = emptyList(),
     /** Videos sent with a user message, as base64 data URLs. They are kept so later requests show them to the model again. */
     val videos: List<String> = emptyList(),
+    /**
+     * The size in pixels of the first frame of each video in [videos], in the same order, so a saved chat can reserve the
+     * height of its videos before their frames are decoded. Null for a video whose frame could not be read.
+     */
+    val videoSizes: List<PictureSize?> = emptyList(),
 )
 
 /** The size of a picture in pixels, as recorded with a chat message. */

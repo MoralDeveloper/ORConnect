@@ -192,7 +192,10 @@ data class MainUiState(
         get() = fileParserEngine.takeIf { it in fileParserEngineOptions } ?: DefaultFileParserEngine
 }
 
-/** A picked item ready to send: its data URL, and for a picture its size in pixels when it could be decoded. */
+/**
+ * A picked item ready to send: its data URL, and its size in pixels when it could be decoded. A picture's size is the
+ * picture's; a video's is the size of its first frame.
+ */
 private class EncodedMedia(val dataUrl: String, val size: PictureSize?) {
     val isVideo: Boolean get() = isVideoDataUrl(dataUrl)
 }
@@ -339,12 +342,14 @@ class MainViewModel(
                 }
                 val media = encodeMedia(reads)
                 val pictures = media.filterNot { it.isVideo }
+                val videos = media.filter { it.isVideo }
                 val history = state.messages + ChatMessage(
                     ChatRole.USER,
                     text,
                     images = pictures.map { it.dataUrl },
                     imageSizes = pictures.map { it.size },
-                    videos = media.filter { it.isVideo }.map { it.dataUrl },
+                    videos = videos.map { it.dataUrl },
+                    videoSizes = videos.map { it.size },
                 )
                 _uiState.update {
                     it.copy(
@@ -396,17 +401,14 @@ class MainViewModel(
     }
 
     /**
-     * Decodes each picture, in the order picked, to record its size in pixels, so the bubble of the message is drawn at
-     * its final size when it is added. Videos have no picture to decode, so they keep no size. Call it after
-     * [mediaProblem] has found every item readable.
+     * Decodes each picture, and the first frame of each video, in the order picked, to record its size in pixels, so the
+     * bubble of the message is drawn at its final size when it is added. Call it after [mediaProblem] has found every
+     * item readable.
      */
     private suspend fun encodeMedia(reads: List<MediaRead>): List<EncodedMedia> {
         val dataUrls = reads.filterIsInstance<MediaRead.Ready>().map { it.dataUrl }
         return withContext(imageDispatcher) {
-            dataUrls.map { dataUrl ->
-                val size = if (isVideoDataUrl(dataUrl)) null else prewarmSentImage(dataUrl)?.pictureSize()
-                EncodedMedia(dataUrl, size)
-            }
+            dataUrls.map { dataUrl -> EncodedMedia(dataUrl, prewarmSentMedia(dataUrl)?.pictureSize()) }
         }
     }
 

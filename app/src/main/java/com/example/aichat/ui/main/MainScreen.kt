@@ -540,7 +540,9 @@ private fun MessageBubble(message: ChatMessage) {
                 verticalArrangement = Arrangement.spacedBy(MessageImagesGap),
             ) {
                 if (message.images.isNotEmpty()) SentImages(message.images, message.imageSizes)
-                message.videos.forEach { SentVideo() }
+                message.videos.forEachIndexed { index, dataUrl ->
+                    SentVideo(dataUrl, message.videoSizes.getOrNull(index))
+                }
                 if (message.content.isNotEmpty()) {
                     Surface(
                         shape = MaterialTheme.shapes.large,

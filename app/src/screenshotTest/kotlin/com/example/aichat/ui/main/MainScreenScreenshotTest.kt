@@ -439,8 +439,12 @@ fun MainScreenSentImageLandscape() {
     }
 }
 
+// A stand-in for a video: its frame is the sample picture, which is cached under the video's data URL, as a preview
+// cannot decode a video.
+private const val SampleVideoUrl = "data:video/mp4;base64,AAAA"
+
 private val SentVideoConversation = listOf(
-    ChatMessage(ChatRole.USER, "What happens in this clip?", videos = listOf("data:video/mp4;base64,AAAA")),
+    ChatMessage(ChatRole.USER, "What happens in this clip?", videos = listOf(SampleVideoUrl)),
     ChatMessage(ChatRole.ASSISTANT, "A yellow disc rolls across a blue background."),
 )
 
@@ -448,6 +452,7 @@ private val SentVideoConversation = listOf(
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
 fun MainScreenSentVideoPortrait() {
+    prewarmSentImage(SampleImageUrl)?.let { cacheSentFrame(SampleVideoUrl, it) }
     AIChatTheme {
         MainContent(
             uiState = MainUiState(
@@ -470,6 +475,7 @@ fun MainScreenSentVideoPortrait() {
 @Preview(showBackground = true, widthDp = 891, heightDp = 411)
 @Composable
 fun MainScreenSentVideoLandscape() {
+    prewarmSentImage(SampleImageUrl)?.let { cacheSentFrame(SampleVideoUrl, it) }
     AIChatTheme {
         MainContent(
             uiState = MainUiState(
@@ -491,6 +497,34 @@ fun MainScreenSentVideoLandscape() {
 // 60x120 (1:2) sample, so it reaches the 300x600 dp limit exactly.
 private const val SampleTallImageUrl =
     "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADwAAAB4CAIAAAAhVwZfAAABb0lEQVR4nOXZwY3bQBQE0VJhg/FpwvHBkWwIG8tG4rMicgSWOSOKVNHvSuD/RmMkApzbj1+/qZEgCZIgCZIgCZIgCZIgCZIgCZIgCZIgCZIgCZIgCZIgCZIgCZIgCZIgCZIgCZKgj33H3T9//u3R+Prea8ttl0+9D7K+Iv3tydBTcfeKvh56Oe7z0T0xMatzPDHx8jTPTbw209MTL0z2HRLPzvdNEk9tSb7GfZ+at++6aNP3A2veuPGiTfdC3w8/G1v2XrHp9yRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBEiRBnh1gxR+LzVY7APFn/gAAAABJRU5ErkJggg=="
+
+// Not cached, so its frame cannot be read and the tile keeps its play button alone.
+private val SentUnreadableVideoConversation = listOf(
+    ChatMessage(ChatRole.USER, "What happens in this clip?", videos = listOf("data:video/webm;base64,BBBB")),
+    ChatMessage(ChatRole.ASSISTANT, "I can't see the clip."),
+)
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun MainScreenSentVideoFrameUnavailablePortrait() {
+    AIChatTheme {
+        MainContent(
+            uiState = MainUiState(
+                messages = SentUnreadableVideoConversation,
+                selectedModel = AddModelsSamples.models.first(),
+            ),
+            onInputChange = {},
+            onSend = {},
+            onAddModelsOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelRemove = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
+            onOpenSettings = {},
+        )
+    }
+}
 
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
