@@ -23,30 +23,36 @@ import androidx.compose.ui.unit.dp
 import com.example.aichat.R
 import com.example.aichat.ui.theme.AIChatTheme
 
-internal const val AudioCardTestTag = "AudioCard"
+internal const val FileCardTestTag = "FileCard"
 
 // The card is as tall as a picked thumbnail, and wide enough for most file names.
-private val AudioCardWidth = 220.dp
-private val AudioCardHeight = 50.dp
+private val FileCardWidth = 220.dp
+private val FileCardHeight = 50.dp
 
-// The audio icon sits at the start of the card, and the file name follows it.
-private val AudioCardIconSize = 24.dp
-private val AudioCardStartPadding = 12.dp
-private val AudioCardIconGap = 8.dp
+// The icon sits at the start of the card, and the file name follows it.
+private val FileCardIconSize = 24.dp
+private val FileCardStartPadding = 12.dp
+private val FileCardIconGap = 8.dp
 
 // The remove button is half the height of the card, as on a thumbnail, and its icon keeps the same ratio to it.
-private val AudioCardRemoveButtonSize = 25.dp
-private val AudioCardRemoveIconSize = 15.dp
-private val AudioCardRemoveEndPadding = 8.dp
+private val FileCardRemoveButtonSize = 25.dp
+private val FileCardRemoveIconSize = 15.dp
+private val FileCardRemoveEndPadding = 8.dp
 
 /**
- * A sound file shown as a card: an audio icon, then its [name] on one line. The card is drawn on surfaceContainerHigh.
- * A picked file also shows a remove button, which calls [onRemove]. A card sent with a message has none.
+ * A sound file or a document shown as a card: an icon, then its [name] on one line. An audio file has an audio icon, and
+ * a document a file icon. A file without a [name] is labelled by its kind. The card is drawn on surfaceContainerHigh.
+ * A picked file also shows a remove button, which calls [onRemove]. A file sent with a message has none.
  */
 @Composable
-internal fun AudioCard(name: String, modifier: Modifier = Modifier, onRemove: (() -> Unit)? = null) {
+internal fun FileCard(
+    name: String?,
+    isAudio: Boolean,
+    modifier: Modifier = Modifier,
+    onRemove: (() -> Unit)? = null,
+) {
     Surface(
-        modifier = modifier.size(AudioCardWidth, AudioCardHeight).testTag(AudioCardTestTag),
+        modifier = modifier.size(FileCardWidth, FileCardHeight).testTag(FileCardTestTag),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -55,30 +61,30 @@ internal fun AudioCard(name: String, modifier: Modifier = Modifier, onRemove: ((
             modifier = Modifier
                 .fillMaxSize()
                 .padding(
-                    start = AudioCardStartPadding,
-                    end = if (onRemove == null) AudioCardStartPadding else AudioCardRemoveEndPadding,
+                    start = FileCardStartPadding,
+                    end = if (onRemove == null) FileCardStartPadding else FileCardRemoveEndPadding,
                 ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                painter = painterResource(R.drawable.ic_audio_file),
+                painter = painterResource(if (isAudio) R.drawable.ic_audio_file else R.drawable.ic_description),
                 contentDescription = null,
-                modifier = Modifier.size(AudioCardIconSize),
+                modifier = Modifier.size(FileCardIconSize),
             )
-            Spacer(Modifier.width(AudioCardIconGap))
+            Spacer(Modifier.width(FileCardIconGap))
             Text(
-                text = name,
+                text = name ?: stringResource(if (isAudio) R.string.audio_file else R.string.file),
                 style = MaterialTheme.typography.bodyLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
             if (onRemove != null) {
-                FilledTonalIconButton(onClick = onRemove, modifier = Modifier.size(AudioCardRemoveButtonSize)) {
+                FilledTonalIconButton(onClick = onRemove, modifier = Modifier.size(FileCardRemoveButtonSize)) {
                     Icon(
                         painter = painterResource(R.drawable.ic_close),
                         contentDescription = stringResource(R.string.remove_media),
-                        modifier = Modifier.size(AudioCardRemoveIconSize),
+                        modifier = Modifier.size(FileCardRemoveIconSize),
                     )
                 }
             }
@@ -88,8 +94,16 @@ internal fun AudioCard(name: String, modifier: Modifier = Modifier, onRemove: ((
 
 @Preview(showBackground = true)
 @Composable
-private fun AudioCardPreview() {
+private fun FileCardPreview() {
     AIChatTheme {
-        AudioCard(name = "interview-final.wav", onRemove = {})
+        FileCard(name = "interview-final.wav", isAudio = true, onRemove = {})
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun DocumentCardPreview() {
+    AIChatTheme {
+        FileCard(name = "quarterly-report.pdf", isAudio = false, onRemove = {})
     }
 }

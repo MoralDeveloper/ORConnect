@@ -95,6 +95,16 @@ data class ChatMessage(
      * file without a name.
      */
     val audioNames: List<String?> = emptyList(),
+    /**
+     * Documents sent with a user message, such as PDFs or text files, as base64 data URLs. They are kept so later requests
+     * send them to the model again.
+     */
+    val files: List<String> = emptyList(),
+    /**
+     * The file name of each document in [files], in the same order, sent with it and shown in place of the file in the
+     * chat. Null for a file without a name.
+     */
+    val fileNames: List<String?> = emptyList(),
 )
 
 /** The size of a picture in pixels, as recorded with a chat message. */
@@ -540,7 +550,8 @@ private fun containerReferenceOf(conversation: List<ChatMessage>): String? =
 
 /**
  * A user message as input content: its text first, then each picture as an input image with automatic detail, as the
- * docs advise for images, then each video as an input video, then each audio file as an input audio.
+ * docs advise for images, then each video as an input video, each audio file as an input audio, and each document as
+ * an input file, named when it has a name.
  */
 private fun userMessage(message: ChatMessage): JsonObject = buildJsonObject {
     put("type", "message")
@@ -568,6 +579,14 @@ private fun userMessage(message: ChatMessage): JsonObject = buildJsonObject {
             addJsonObject {
                 put("type", "input_audio")
                 put("audio_url", dataUrl)
+            }
+        }
+        // The Responses API takes a document as a data URL in file_data, with its name in filename when it has one.
+        message.files.forEachIndexed { index, dataUrl ->
+            addJsonObject {
+                put("type", "input_file")
+                message.fileNames.getOrNull(index)?.let { put("filename", it) }
+                put("file_data", dataUrl)
             }
         }
     }

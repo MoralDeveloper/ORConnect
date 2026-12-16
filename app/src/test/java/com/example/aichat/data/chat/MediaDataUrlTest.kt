@@ -47,11 +47,29 @@ class MediaDataUrlTest {
     }
 
     @Test
+    fun eachSupportedDocumentTypeKeepsItsOwnLabel() {
+        listOf(
+            "application/pdf",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "text/plain",
+            "text/markdown",
+            "text/csv",
+            "text/html",
+            "application/json",
+            "application/x-ndjson",
+        ).forEach { type ->
+            assertEquals("data:$type;base64,AQID", mediaDataUrl(type, byteArrayOf(1, 2, 3)))
+        }
+    }
+
+    @Test
     fun anUnsupportedOrMissingTypeIsNotEncoded() {
         assertNull(mediaDataUrl("image/heic", byteArrayOf(1)))
         assertNull(mediaDataUrl("video/3gpp", byteArrayOf(1)))
         assertNull(mediaDataUrl("audio/ogg", byteArrayOf(1)))
-        assertNull(mediaDataUrl("application/pdf", byteArrayOf(1)))
+        assertNull(mediaDataUrl("application/zip", byteArrayOf(1)))
         assertNull(mediaDataUrl(null, byteArrayOf(1)))
     }
 
@@ -66,6 +84,15 @@ class MediaDataUrlTest {
         assertTrue(isAudioDataUrl("data:audio/wav;base64,AQID"))
         assertFalse(isAudioDataUrl("data:video/mp4;base64,AQID"))
         assertFalse(isAudioDataUrl("data:image/png;base64,AQID"))
+    }
+
+    @Test
+    fun aDocumentDataUrlIsToldApartFromAPictureVideoAndAudio() {
+        assertTrue(isFileDataUrl("data:application/pdf;base64,AQID"))
+        assertTrue(isFileDataUrl("data:text/csv;base64,AQID"))
+        assertFalse(isFileDataUrl("data:image/png;base64,AQID"))
+        assertFalse(isFileDataUrl("data:video/mp4;base64,AQID"))
+        assertFalse(isFileDataUrl("data:audio/wav;base64,AQID"))
     }
 
     @Test

@@ -17,7 +17,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 
 @RunWith(RobolectricTestRunner::class)
-class AudioCardTest {
+class FileCardTest {
 
     @get:Rule
     val composeTestRule = createComposeRule()
@@ -26,16 +26,36 @@ class AudioCardTest {
 
     @Test
     fun theCardShowsTheNameOfTheAudioFile() {
-        setCard(name = "interview.wav")
+        setCard(name = "interview.wav", isAudio = true)
 
         composeTestRule.onNodeWithText("interview.wav").assertIsDisplayed()
-        composeTestRule.onNodeWithTag(AudioCardTestTag).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(FileCardTestTag).assertIsDisplayed()
+    }
+
+    @Test
+    fun theCardShowsTheNameOfADocument() {
+        setCard(name = "report.pdf", isAudio = false)
+
+        composeTestRule.onNodeWithText("report.pdf").assertIsDisplayed()
+        composeTestRule.onNodeWithTag(FileCardTestTag).assertIsDisplayed()
+    }
+
+    @Test
+    fun aFileWithoutANameIsLabelledByItsKind() {
+        setCard(name = null, isAudio = true)
+        composeTestRule.onNodeWithText(context.getString(R.string.audio_file)).assertIsDisplayed()
+    }
+
+    @Test
+    fun aDocumentWithoutANameIsLabelledAsAFile() {
+        setCard(name = null, isAudio = false)
+        composeTestRule.onNodeWithText(context.getString(R.string.file)).assertIsDisplayed()
     }
 
     @Test
     fun aPickedCardHasARemoveButtonThatCallsOnRemove() {
         var removed = 0
-        setCard(name = "interview.wav", onRemove = { removed++ })
+        setCard(name = "report.pdf", isAudio = false, onRemove = { removed++ })
 
         composeTestRule.onAllNodesWithContentDescription(context.getString(R.string.remove_media))
             .assertCountEquals(1)
@@ -47,16 +67,16 @@ class AudioCardTest {
 
     @Test
     fun aSentCardHasNoRemoveButton() {
-        setCard(name = "interview.wav")
+        setCard(name = "report.pdf", isAudio = false)
 
         composeTestRule.onAllNodesWithContentDescription(context.getString(R.string.remove_media))
             .assertCountEquals(0)
     }
 
-    private fun setCard(name: String, onRemove: (() -> Unit)? = null) {
+    private fun setCard(name: String?, isAudio: Boolean, onRemove: (() -> Unit)? = null) {
         composeTestRule.setContent {
             AIChatTheme {
-                AudioCard(name = name, onRemove = onRemove)
+                FileCard(name = name, isAudio = isAudio, onRemove = onRemove)
             }
         }
     }

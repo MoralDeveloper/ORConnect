@@ -79,9 +79,9 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.aichat.R
-import com.example.aichat.data.chat.PickedAudio
+import com.example.aichat.data.chat.PickedFile
 import com.example.aichat.data.chat.SupportedFileMimeTypes
-import com.example.aichat.data.chat.pickedAudio
+import com.example.aichat.data.chat.pickedFile
 import com.example.aichat.ui.theme.AIChatTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
@@ -527,16 +527,16 @@ private fun FloatingActionButtonMenuScope.InputBarMenuItem(
 }
 
 /**
- * A picked item in the input bar. An audio file is shown as an [AudioCard] with its name, and a picture or video as a
- * [MediaThumbnail]. The kind is read from the item, so a thumbnail is shown until an audio file is recognized.
+ * A picked item in the input bar. An audio file or a document is shown as a [FileCard] with its name, and a picture or
+ * video as a [MediaThumbnail]. The kind is read from the item, so a thumbnail is shown until a file is recognized.
  */
 @Composable
 private fun PickedMediaItem(uri: Uri, onRemove: () -> Unit) {
     val context = LocalContext.current
-    val audio by produceState<PickedAudio?>(initialValue = null, uri) {
-        value = withContext(Dispatchers.IO) { context.contentResolver.pickedAudio(uri) }
+    val file by produceState<PickedFile?>(initialValue = null, uri) {
+        value = withContext(Dispatchers.IO) { context.contentResolver.pickedFile(uri) }
     }
-    val picked = audio
+    val picked = file
     if (picked == null) {
         MediaThumbnail(
             uri = uri,
@@ -544,7 +544,7 @@ private fun PickedMediaItem(uri: Uri, onRemove: () -> Unit) {
             modifier = Modifier.size(MediaThumbnailWidth, MediaThumbnailHeight),
         )
     } else {
-        AudioCard(name = picked.name ?: stringResource(R.string.audio_file), onRemove = onRemove)
+        FileCard(name = picked.name, isAudio = picked.isAudio, onRemove = onRemove)
     }
 }
 

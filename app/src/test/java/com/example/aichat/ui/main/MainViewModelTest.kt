@@ -636,6 +636,57 @@ class MainViewModelTest {
     }
 
     @Test
+    fun aPickedDocumentIsSentWithItsName() {
+        viewModel = newViewModel(readMedia = { MediaRead.Ready("data:application/pdf;base64,AAAA", name = "report.pdf") })
+        viewModel.onModelSelect(FILE_MODEL)
+        viewModel.onMediaSelected(listOf(Uri.parse("content://media/picker/0/item/1")))
+
+        viewModel.onInputChange("Summarize this")
+        viewModel.onSend()
+
+        val sent = viewModel.uiState.value.messages.first()
+        assertEquals(listOf("data:application/pdf;base64,AAAA"), sent.files)
+        assertEquals(listOf("report.pdf"), sent.fileNames)
+        assertTrue(sent.images.isEmpty())
+        assertTrue(sent.audios.isEmpty())
+        assertTrue(viewModel.uiState.value.pickedMedia.isEmpty())
+    }
+
+    @Test
+    fun aPickedDocumentIsNotSentToAModelThatCannotReadFiles() {
+        viewModel = newViewModel(readMedia = { MediaRead.Ready("data:application/pdf;base64,AAAA", name = "report.pdf") })
+        viewModel.onModelSelect(VISION)
+        viewModel.onMediaSelected(listOf(Uri.parse("content://media/picker/0/item/1")))
+
+        viewModel.onInputChange("Summarize this")
+        viewModel.onSend()
+
+        val state = viewModel.uiState.value
+        assertEquals(ReplyError.FilesNotSupported, state.replyError)
+        assertEquals("Summarize this", state.inputText)
+        assertEquals(1, state.pickedMedia.size)
+        assertFalse(state.replying)
+        assertTrue(chatService.requests.isEmpty())
+    }
+
+    @Test
+    fun aDocumentLargerThanTheLimitKeepsTheTextAndSendsNothing() {
+        viewModel = newViewModel(readMedia = { MediaRead.FileTooLarge })
+        viewModel.onModelSelect(FILE_MODEL)
+        viewModel.onMediaSelected(listOf(Uri.parse("content://media/picker/0/item/1")))
+
+        viewModel.onInputChange("Summarize this")
+        viewModel.onSend()
+
+        val state = viewModel.uiState.value
+        assertEquals(ReplyError.FileTooLarge, state.replyError)
+        assertEquals("Summarize this", state.inputText)
+        assertEquals(1, state.pickedMedia.size)
+        assertFalse(state.replying)
+        assertTrue(chatService.requests.isEmpty())
+    }
+
+    @Test
     fun anAudioFileLargerThanTheLimitKeepsTheTextAndSendsNothing() {
         viewModel = newViewModel(readMedia = { MediaRead.AudioTooLarge })
         viewModel.onModelSelect(AUDIO)

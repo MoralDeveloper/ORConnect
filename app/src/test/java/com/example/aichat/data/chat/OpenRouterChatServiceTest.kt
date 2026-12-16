@@ -200,6 +200,36 @@ class OpenRouterChatServiceTest {
     }
 
     @Test
+    fun aUserMessageWithDocumentsSendsEachAsAnInputFileWithItsName() {
+        enqueueStream(event("[DONE]"))
+        val pdf = "data:application/pdf;base64,DDDD"
+        val text = "data:text/plain;base64,EEEE"
+
+        runBlocking {
+            service.streamReply(
+                apiKey = "sk-test",
+                model = "google/gemini-2.5-pro",
+                messages = listOf(
+                    ChatMessage(
+                        ChatRole.USER,
+                        "Summarize",
+                        files = listOf(pdf, text),
+                        fileNames = listOf("report.pdf", null),
+                    ),
+                ),
+            ).collect {}
+        }
+
+        val input = bodyOf(server.takeRequest())["input"]!!.jsonArray.single().jsonObject
+        val parts = input["content"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(listOf("input_text", "input_file", "input_file"), parts.map { it["type"]?.jsonPrimitive?.contentOrNull })
+        assertEquals("report.pdf", parts[1]["filename"]?.jsonPrimitive?.contentOrNull)
+        assertEquals(pdf, parts[1]["file_data"]?.jsonPrimitive?.contentOrNull)
+        assertNull(parts[2]["filename"])
+        assertEquals(text, parts[2]["file_data"]?.jsonPrimitive?.contentOrNull)
+    }
+
+    @Test
     fun aUserMessageWithoutImagesKeepsItsTextOnlyContent() {
         enqueueStream(event("[DONE]"))
 

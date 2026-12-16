@@ -632,3 +632,80 @@ fun MainScreenAudioNotSupportedPortrait() {
         )
     }
 }
+
+private val SentDocumentConversation = listOf(
+    ChatMessage(
+        ChatRole.USER,
+        "Summarize this report.",
+        files = listOf("data:application/pdf;base64,AAAA"),
+        fileNames = listOf("quarterly-report.pdf"),
+    ),
+    ChatMessage(ChatRole.ASSISTANT, "The report covers revenue, hiring, and the plan for the next quarter."),
+)
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun MainScreenSentDocumentPortrait() {
+    AIChatTheme {
+        MainContent(
+            uiState = MainUiState(
+                messages = SentDocumentConversation,
+                selectedModel = AddModelsSamples.models.first(),
+            ),
+            onInputChange = {},
+            onSend = {},
+            onAddModelsOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelRemove = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
+            onOpenSettings = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun MainScreenSentDocumentLandscape() {
+    AIChatTheme {
+        MainContent(
+            uiState = MainUiState(
+                messages = SentDocumentConversation,
+                selectedModel = AddModelsSamples.models.first(),
+            ),
+            onInputChange = {},
+            onSend = {},
+            onAddModelsOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelRemove = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
+            onOpenSettings = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun MainScreenFilesNotSupportedPortrait() {
+    AIChatTheme {
+        MainContent(
+            uiState = MainUiState(
+                inputText = "Summarize this report.",
+                replyError = ReplyError.FilesNotSupported,
+                selectedModel = AddModelsSamples.models.first(),
+            ),
+            onInputChange = {},
+            onSend = {},
+            onAddModelsOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelRemove = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
+            onOpenSettings = {},
+        )
+    }
+}

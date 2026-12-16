@@ -12,6 +12,7 @@ import com.example.aichat.data.chat.MediaRead
 import com.example.aichat.data.chat.PictureSize
 import com.example.aichat.data.chat.SavedChat
 import com.example.aichat.data.chat.isAudioDataUrl
+import com.example.aichat.data.chat.isFileDataUrl
 import com.example.aichat.data.chat.isVideoDataUrl
 import com.example.aichat.data.chat.shortTitle
 import com.example.aichat.data.models.ModelProvider
@@ -75,9 +76,15 @@ sealed interface ReplyError {
     /** A picked audio file is larger than [MaxAudioMegabytes]. The text and the picked items are kept. */
     data object AudioTooLarge : ReplyError
 
+    /** The selected model cannot read documents. The text and the picked items are kept. */
+    data object FilesNotSupported : ReplyError
+
+    /** A picked document is larger than [MaxFileMegabytes]. The text and the picked items are kept. */
+    data object FileTooLarge : ReplyError
+
     /**
-     * A picked item is not a supported picture, video, or audio file, or cannot be read. The text and the picked items
-     * are kept.
+     * A picked item is not a supported picture, video, audio file, or document, or cannot be read. The text and the picked
+     * items are kept.
      */
     data object UnreadableImage : ReplyError
 }
@@ -204,12 +211,13 @@ data class MainUiState(
 
 /**
   * A picked item ready to send: its data URL, the preview of a video, its size in pixels when it could be decoded, and
-  * the file name of an audio file. A picture's size is the picture's; a video's is the size of its preview.
+  * the file name of an audio file or a document. A picture's size is the picture's; a video's is the size of its preview.
   */
 private class EncodedMedia(val dataUrl: String, val preview: String?, val size: PictureSize?, val name: String?) {
     val isVideo: Boolean get() = isVideoDataUrl(dataUrl)
     val isAudio: Boolean get() = isAudioDataUrl(dataUrl)
-    val isPicture: Boolean get() = !isVideo && !isAudio
+    val isFile: Boolean get() = isFileDataUrl(dataUrl)
+    val isPicture: Boolean get() = !isVideo && !isAudio && !isFile
 }
 
 
@@ -357,6 +365,7 @@ class MainViewModel(
                 val pictures = media.filter { it.isPicture }
                 val videos = media.filter { it.isVideo }
                 val audios = media.filter { it.isAudio }
+                val files = media.filter { it.isFile }
                 val history = state.messages + ChatMessage(
                     ChatRole.USER,
                     text,
@@ -367,6 +376,8 @@ class MainViewModel(
                     videoSizes = videos.map { it.size },
                     audios = audios.map { it.dataUrl },
                     audioNames = audios.map { it.name },
+                    files = files.map { it.dataUrl },
+                    fileNames = files.map { it.name },
                 )
                 _uiState.update {
                     it.copy(
@@ -399,7 +410,8 @@ class MainViewModel(
 
     /**
      * The problem with sending [reads] to [model], or null when every item can be sent. A video needs a model that
-     * reads videos, an audio file one that reads audio, and a picture one that reads images.
+     * reads videos, an audio file one that reads audio, a document one that reads files, and a picture one that reads
+     * images.
      */
     private fun mediaProblem(model: OpenRouterModel, reads: List<MediaRead>): ReplyError? {
         for (read in reads) {
@@ -407,11 +419,13 @@ class MainViewModel(
                 is MediaRead.Ready -> when {
                     isVideoDataUrl(read.dataUrl) -> if (model.supportsVideoInput) null else ReplyError.VideosNotSupported
                     isAudioDataUrl(read.dataUrl) -> if (model.supportsAudioInput) null else ReplyError.AudioNotSupported
+                    isFileDataUrl(read.dataUrl) -> if (model.supportsFileInput) null else ReplyError.FilesNotSupported
                     model.supportsImageInput -> null
                     else -> ReplyError.ImagesNotSupported
                 }
                 MediaRead.VideoTooLarge -> ReplyError.VideoTooLarge
                 MediaRead.AudioTooLarge -> ReplyError.AudioTooLarge
+                MediaRead.FileTooLarge -> ReplyError.FileTooLarge
                 MediaRead.Unreadable -> ReplyError.UnreadableImage
             }
             if (problem != null) return problem
@@ -421,16 +435,17 @@ class MainViewModel(
 
     /**
       * Decodes each picture, and the preview of each video, in the order picked, to record its size in pixels, so the
-      * bubble of the message is drawn at its final size when it is added. An audio file has neither, as it is shown by
-      * its name. Call it after [mediaProblem] has found every item readable.
+      * bubble of the message is drawn at its final size when it is added. An audio file or a document has neither, as
+      * it is shown by its name. Call it after [mediaProblem] has found every item readable.
       */
     private suspend fun encodeMedia(reads: List<MediaRead>): List<EncodedMedia> {
         val ready = reads.filterIsInstance<MediaRead.Ready>()
         return withContext(imageDispatcher) {
             ready.map { read ->
-                // A picture is shown as itself, and a video as its preview. An audio file is not shown as a picture.
+                // A picture is shown as itself, and a video as its preview. An audio file or a document is not shown
+                // as a picture.
                 val shown = when {
-                    isAudioDataUrl(read.dataUrl) -> null
+                    isAudioDataUrl(read.dataUrl) || isFileDataUrl(read.dataUrl) -> null
                     isVideoDataUrl(read.dataUrl) -> read.preview
                     else -> read.dataUrl
                 }
