@@ -32,8 +32,11 @@ private val VideoMimeTypes = mapOf(
 
 /** The outcome of reading a picked item for a request. */
 sealed interface MediaRead {
-    /** The item as a data URL, such as `data:image/png;base64,...` or `data:video/mp4;base64,...`. */
-    data class Ready(val dataUrl: String) : MediaRead
+    /**
+     * The item as a data URL, such as `data:image/png;base64,...` or `data:video/mp4;base64,...`. A video also has
+     * [preview], the same JPEG thumbnail the input shows for it, or null when the system has none.
+     */
+    data class Ready(val dataUrl: String, val preview: String? = null) : MediaRead
 
     /** The item is a video larger than [MaxVideoMegabytes]. */
     data object VideoTooLarge : MediaRead
@@ -74,7 +77,9 @@ internal fun ContentResolver.readMediaDataUrl(uri: Uri): MediaRead {
         } ?: return MediaRead.Unreadable
         when {
             isVideo && bytes.size > MaxVideoBytes -> MediaRead.VideoTooLarge
-            else -> mediaDataUrl(mimeType, bytes)?.let { MediaRead.Ready(it) } ?: MediaRead.Unreadable
+            else -> mediaDataUrl(mimeType, bytes)?.let { dataUrl ->
+                MediaRead.Ready(dataUrl, preview = if (isVideo) loadMediaPreview(uri)?.toJpegDataUrl() else null)
+            } ?: MediaRead.Unreadable
         }
     } catch (error: IOException) {
         MediaRead.Unreadable

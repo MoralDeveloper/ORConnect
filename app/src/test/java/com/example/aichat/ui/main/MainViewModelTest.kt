@@ -471,7 +471,24 @@ class MainViewModelTest {
     }
 
     @Test
-    fun aVideoWhoseFrameCannotBeReadIsSentWithoutASize() {
+    fun aVideoIsSentWithThePreviewThatTheInputShowsForIt() {
+        val preview = pngDataUrl(width = 16, height = 9)
+        viewModel = newViewModel(readMedia = { MediaRead.Ready("data:video/mp4;base64,AAAA", preview) })
+        viewModel.onModelSelect(VIDEO)
+        viewModel.onMediaSelected(listOf(Uri.parse("content://media/picker/0/item/1")))
+
+        viewModel.onInputChange("What happens?")
+        viewModel.onSend()
+
+        val sent = viewModel.uiState.value.messages.first()
+        assertEquals(listOf("data:video/mp4;base64,AAAA"), sent.videos)
+        assertEquals(listOf(preview), sent.videoPreviews)
+        assertEquals(listOf(PictureSize(16, 9)), sent.videoSizes)
+        assertNotNull(cachedSentImage(preview))
+    }
+
+    @Test
+    fun aVideoWithoutAPreviewIsSentWithoutOne() {
         viewModel = newViewModel(readMedia = { MediaRead.Ready("data:video/mp4;base64,AAAA") })
         viewModel.onModelSelect(VIDEO)
         viewModel.onMediaSelected(listOf(Uri.parse("content://media/picker/0/item/1")))
@@ -481,6 +498,7 @@ class MainViewModelTest {
 
         val sent = viewModel.uiState.value.messages.first()
         assertEquals(listOf("data:video/mp4;base64,AAAA"), sent.videos)
+        assertEquals(listOf(null), sent.videoPreviews)
         assertEquals(listOf(null), sent.videoSizes)
     }
 

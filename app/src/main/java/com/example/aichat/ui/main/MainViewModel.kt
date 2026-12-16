@@ -193,12 +193,13 @@ data class MainUiState(
 }
 
 /**
- * A picked item ready to send: its data URL, and its size in pixels when it could be decoded. A picture's size is the
- * picture's; a video's is the size of its first frame.
- */
-private class EncodedMedia(val dataUrl: String, val size: PictureSize?) {
+  * A picked item ready to send: its data URL, the preview of a video, and its size in pixels when it could be decoded.
+  * A picture's size is the picture's; a video's is the size of its preview.
+  */
+private class EncodedMedia(val dataUrl: String, val preview: String?, val size: PictureSize?) {
     val isVideo: Boolean get() = isVideoDataUrl(dataUrl)
 }
+
 
 class MainViewModel(
     private val settingsRepository: SettingsRepository,
@@ -349,6 +350,7 @@ class MainViewModel(
                     images = pictures.map { it.dataUrl },
                     imageSizes = pictures.map { it.size },
                     videos = videos.map { it.dataUrl },
+                    videoPreviews = videos.map { it.preview },
                     videoSizes = videos.map { it.size },
                 )
                 _uiState.update {
@@ -401,16 +403,21 @@ class MainViewModel(
     }
 
     /**
-     * Decodes each picture, and the first frame of each video, in the order picked, to record its size in pixels, so the
-     * bubble of the message is drawn at its final size when it is added. Call it after [mediaProblem] has found every
-     * item readable.
-     */
+      * Decodes each picture, and the preview of each video, in the order picked, to record its size in pixels, so the
+      * bubble of the message is drawn at its final size when it is added. Call it after [mediaProblem] has found every
+      * item readable.
+      */
     private suspend fun encodeMedia(reads: List<MediaRead>): List<EncodedMedia> {
-        val dataUrls = reads.filterIsInstance<MediaRead.Ready>().map { it.dataUrl }
+        val ready = reads.filterIsInstance<MediaRead.Ready>()
         return withContext(imageDispatcher) {
-            dataUrls.map { dataUrl -> EncodedMedia(dataUrl, prewarmSentMedia(dataUrl)?.pictureSize()) }
+            ready.map { read ->
+                // A picture is shown as itself, and a video as its preview.
+                val shown = if (isVideoDataUrl(read.dataUrl)) read.preview else read.dataUrl
+                EncodedMedia(read.dataUrl, read.preview, shown?.let { prewarmSentImage(it)?.pictureSize() })
+            }
         }
     }
+
 
     /**
      * Streams the reply into the last message and saves the chat as [chatId] when the reply ends or is stopped. A

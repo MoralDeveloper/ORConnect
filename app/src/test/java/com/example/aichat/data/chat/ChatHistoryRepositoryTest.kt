@@ -52,17 +52,19 @@ class ChatHistoryRepositoryTest {
     }
 
     @Test
-    fun theSizesOfSentVideoFramesAreReadBackInTheirOrder() {
+    fun theSizesOfSentVideoPreviewsAreReadBackInTheirOrder() {
         val message = ChatMessage(
             ChatRole.USER,
             "Look",
             videos = listOf("data:video/mp4;base64,QUJD", "data:video/webm;base64,REVG"),
+            videoPreviews = listOf("data:image/jpeg;base64,SlBH", null),
             videoSizes = listOf(PictureSize(16, 9), null),
         )
         ChatHistoryRepository(file).saveChat(SavedChat("chat-1", "Look", listOf(message)))
 
         val saved = ChatHistoryRepository(file).loadChats().single().messages.single()
 
+        assertEquals(listOf("data:image/jpeg;base64,SlBH", null), saved.videoPreviews)
         assertEquals(listOf(PictureSize(16, 9), null), saved.videoSizes)
     }
 

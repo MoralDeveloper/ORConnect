@@ -75,8 +75,14 @@ data class ChatMessage(
     /** Videos sent with a user message, as base64 data URLs. They are kept so later requests show them to the model again. */
     val videos: List<String> = emptyList(),
     /**
-     * The size in pixels of the first frame of each video in [videos], in the same order, so a saved chat can reserve the
-     * height of its videos before their frames are decoded. Null for a video whose frame could not be read.
+     * The preview of each video in [videos], in the same order, as a JPEG data URL. It is the thumbnail the input showed
+     * for the video, and a saved chat shows it in place of the video. Null for a video without a preview. It is not sent
+     * to the model.
+     */
+    val videoPreviews: List<String?> = emptyList(),
+    /**
+     * The size in pixels of each preview in [videoPreviews], in the same order, so a saved chat can reserve the height of
+     * its videos before their previews are decoded. Null for a video without a preview.
      */
     val videoSizes: List<PictureSize?> = emptyList(),
 )
