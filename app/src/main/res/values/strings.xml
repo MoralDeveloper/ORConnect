@@ -103,6 +103,7 @@
     <string name="shell_prompt">shell</string>
     <string name="generated_image_description">Generated image</string>
     <string name="sent_image_description">Sent image</string>
+    <string name="sent_video_description">Sent video</string>
     <plurals name="web_search_results">
         <item quantity="one">%d result</item>
         <item quantity="other">%d results</item>
@@ -117,7 +118,9 @@
     <string name="reply_error_interrupted">Reply interrupted</string>
     <string name="reply_error_failed">Couldn\'t get a reply: %1$s</string>
     <string name="reply_error_images_not_supported">This model can\'t read images. Pick another model or remove the images.</string>
-    <string name="reply_error_unsupported_image">Only JPEG, PNG, WebP, and GIF images can be sent. Remove the other files.</string>
+    <string name="reply_error_videos_not_supported">This model can\'t read videos. Pick another model or remove the videos.</string>
+    <string name="reply_error_video_too_large">Videos over %1$d MB can\'t be sent. Remove the larger videos.</string>
+    <string name="reply_error_unsupported_image">Only JPEG, PNG, WebP, and GIF images and MP4, MPEG, MOV, and WebM videos can be sent. Remove the other files.</string>
     <string-array name="intro_subtitles">
         <item>Any new ideas to explore?</item>
         <item>What should we build today?</item>

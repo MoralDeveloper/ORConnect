@@ -175,6 +175,25 @@ class ModelsRepositoryTest {
     }
 
     @Test
+    fun aModelAcceptsVideoWhenTheCatalogListsVideoAsAnInputType() {
+        val transport = FakeTransport { url, _ ->
+            if (url.contains("offset=0")) {
+                """{"data":[
+                    {"id":"a/video","name":"Video","architecture":{"input_modalities":["text","image","video"]}},
+                    {"id":"a/text","name":"Text","architecture":{"input_modalities":["text","image"]}},
+                    {"id":"a/unlisted","name":"Unlisted"}
+                ]}"""
+            } else {
+                catalogJson()
+            }
+        }
+
+        val models = runBlocking { ModelsRepository(settings, transport).loadModels() }
+
+        assertEquals(listOf(true, false, false), models.map { it.supportsVideoInput })
+    }
+
+    @Test
     fun aModelReasonsOnEveryRequestWhenTheCatalogSaysReasoningIsMandatory() {
         val transport = FakeTransport { url, _ ->
             if (url.contains("offset=0")) {

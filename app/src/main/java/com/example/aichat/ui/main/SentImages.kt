@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -16,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -32,6 +34,11 @@ private val SentImagesGap = 8.dp
 // The largest box a picture may take in a message. A picture keeps its proportions and is scaled down to fit the box.
 private val SentImageMaxWidth = 300.dp
 private val SentImageMaxHeight = 600.dp
+
+// A video tile is 16:9, the usual shape of a video, at the width of a picture.
+private val SentVideoWidth = 300.dp
+private val SentVideoHeight = 169.dp
+private val SentVideoIconSize = 48.dp
 
 private const val MaxCachedSentImageKilobytes = 16 * 1024
 
@@ -95,6 +102,28 @@ private fun SentImage(dataUrl: String, size: PictureSize?) {
             contentDescription = stringResource(R.string.sent_image_description),
             contentScale = ContentScale.FillBounds,
             modifier = Modifier.size(width, height).clip(shape),
+        )
+    }
+}
+
+/**
+ * A video sent with a user message. Its data cannot be drawn as a frame, so it is shown as a tile of the same width as
+ * a picture, with a play icon.
+ */
+@Composable
+internal fun SentVideo(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .size(SentVideoWidth, SentVideoHeight)
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_play_arrow),
+            contentDescription = stringResource(R.string.sent_video_description),
+            modifier = Modifier.size(SentVideoIconSize),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

@@ -8,8 +8,10 @@ import com.example.aichat.data.chat.ChatInterruptedException
 import com.example.aichat.data.chat.ChatMessage
 import com.example.aichat.data.chat.ChatRole
 import com.example.aichat.data.chat.ChatService
+import com.example.aichat.data.chat.MediaRead
 import com.example.aichat.data.chat.PictureSize
 import com.example.aichat.data.chat.SavedChat
+import com.example.aichat.data.chat.isVideoDataUrl
 import com.example.aichat.data.chat.shortTitle
 import com.example.aichat.data.models.ModelProvider
 import com.example.aichat.data.models.ModelsRepository
@@ -60,7 +62,13 @@ sealed interface ReplyError {
     /** The selected model cannot read images. The text and the picked items are kept. */
     data object ImagesNotSupported : ReplyError
 
-    /** A picked item is not a JPEG, PNG, WebP, or GIF, or cannot be read. The text and the picked items are kept. */
+    /** The selected model cannot read videos. The text and the picked items are kept. */
+    data object VideosNotSupported : ReplyError
+
+    /** A picked video is larger than [MaxVideoMegabytes]. The text and the picked items are kept. */
+    data object VideoTooLarge : ReplyError
+
+    /** A picked item is not a supported picture or video, or cannot be read. The text and the picked items are kept. */
     data object UnreadableImage : ReplyError
 }
 
@@ -184,16 +192,18 @@ data class MainUiState(
         get() = fileParserEngine.takeIf { it in fileParserEngineOptions } ?: DefaultFileParserEngine
 }
 
-/** A picked picture ready to send: its data URL, and its size in pixels when it could be decoded. */
-private class EncodedPicture(val dataUrl: String, val size: PictureSize?)
+/** A picked item ready to send: its data URL, and for a picture its size in pixels when it could be decoded. */
+private class EncodedMedia(val dataUrl: String, val size: PictureSize?) {
+    val isVideo: Boolean get() = isVideoDataUrl(dataUrl)
+}
 
 class MainViewModel(
     private val settingsRepository: SettingsRepository,
     private val chatService: ChatService,
     private val chatHistoryRepository: ChatHistoryRepository,
     private val modelsRepository: ModelsRepository,
-    // Reads a picked item and returns it as a data URL, or null when it cannot be sent.
-    private val encodeImage: (Uri) -> String?,
+    // Reads a picked item as a data URL that can be sent, or says why it cannot be.
+    private val readMedia: (Uri) -> MediaRead,
     random: Random = Random.Default,
     // Loads and saves run here. One thread runs them in the order they were started, so a save never overtakes
     // an earlier one.
@@ -314,28 +324,27 @@ class MainViewModel(
             _uiState.update { it.copy(replyError = problem) }
             return
         }
-        val media = state.pickedMedia
-        if (media.isNotEmpty() && !model.supportsImageInput) {
-            _uiState.update { it.copy(replyError = ReplyError.ImagesNotSupported) }
-            return
-        }
 
         val chatId = state.currentChatId ?: UUID.randomUUID().toString()
         // Replying is set first, so a second send cannot start while the picked files are read.
         _uiState.update { it.copy(replying = true, replyError = null) }
         replyJob = viewModelScope.launch {
             try {
-                val pictures = encodeImages(media)
-                if (pictures == null) {
+                val reads = readPickedMedia(state.pickedMedia)
+                val problem = mediaProblem(model, reads)
+                if (problem != null) {
                     // Nothing was sent, so the text and the picked items stay in the input for another try.
-                    _uiState.update { it.copy(replyError = ReplyError.UnreadableImage) }
+                    _uiState.update { it.copy(replyError = problem) }
                     return@launch
                 }
+                val media = encodeMedia(reads)
+                val pictures = media.filterNot { it.isVideo }
                 val history = state.messages + ChatMessage(
                     ChatRole.USER,
                     text,
                     images = pictures.map { it.dataUrl },
                     imageSizes = pictures.map { it.size },
+                    videos = media.filter { it.isVideo }.map { it.dataUrl },
                 )
                 _uiState.update {
                     it.copy(
@@ -362,17 +371,42 @@ class MainViewModel(
         replyJob?.cancel()
     }
 
+    /** Reads the picked items on the storage thread, in the order they were picked. */
+    private suspend fun readPickedMedia(media: List<Uri>): List<MediaRead> =
+        withContext(storageDispatcher) { media.map(readMedia) }
+
     /**
-     * Encodes each picked item as a data URL, in the order picked, with its size in pixels. Returns null when one of
-     * them cannot be sent. The files are read on the storage thread, as they are read in full. Each picture is then
-     * decoded, so the bubble of the message is drawn at its final size when it is added.
+     * The problem with sending [reads] to [model], or null when every item can be sent. A video needs a model that
+     * reads videos, and a picture needs one that reads images.
      */
-    private suspend fun encodeImages(media: List<Uri>): List<EncodedPicture>? {
-        val dataUrls = withContext(storageDispatcher) {
-            media.map { encodeImage(it) ?: return@withContext null }
-        } ?: return null
+    private fun mediaProblem(model: OpenRouterModel, reads: List<MediaRead>): ReplyError? {
+        for (read in reads) {
+            val problem = when (read) {
+                is MediaRead.Ready -> when {
+                    isVideoDataUrl(read.dataUrl) -> if (model.supportsVideoInput) null else ReplyError.VideosNotSupported
+                    model.supportsImageInput -> null
+                    else -> ReplyError.ImagesNotSupported
+                }
+                MediaRead.VideoTooLarge -> ReplyError.VideoTooLarge
+                MediaRead.Unreadable -> ReplyError.UnreadableImage
+            }
+            if (problem != null) return problem
+        }
+        return null
+    }
+
+    /**
+     * Decodes each picture, in the order picked, to record its size in pixels, so the bubble of the message is drawn at
+     * its final size when it is added. Videos have no picture to decode, so they keep no size. Call it after
+     * [mediaProblem] has found every item readable.
+     */
+    private suspend fun encodeMedia(reads: List<MediaRead>): List<EncodedMedia> {
+        val dataUrls = reads.filterIsInstance<MediaRead.Ready>().map { it.dataUrl }
         return withContext(imageDispatcher) {
-            dataUrls.map { EncodedPicture(it, prewarmSentImage(it)?.pictureSize()) }
+            dataUrls.map { dataUrl ->
+                val size = if (isVideoDataUrl(dataUrl)) null else prewarmSentImage(dataUrl)?.pictureSize()
+                EncodedMedia(dataUrl, size)
+            }
         }
     }
 

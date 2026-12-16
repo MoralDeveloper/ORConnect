@@ -56,6 +56,9 @@ data class OpenRouterModel(
 
     /** True when the model accepts files, such as PDFs, as input. Only such a model can use the native PDF engine. */
     val supportsFileInput: Boolean get() = FileModality in architecture.inputModalities
+
+    /** True when the model accepts video as input. */
+    val supportsVideoInput: Boolean get() = VideoModality in architecture.inputModalities
 }
 
 /**
@@ -90,6 +93,7 @@ private const val TOOLS_PARAMETER = "tools"
 private const val AudioModality = "audio"
 private const val ImageModality = "image"
 private const val FileModality = "file"
+private const val VideoModality = "video"
 
 /** The `native_tools` key that marks an endpoint which runs web search itself. */
 private const val NativeWebSearchTool = "openrouter:web_search"

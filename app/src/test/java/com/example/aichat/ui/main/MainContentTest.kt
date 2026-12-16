@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.example.aichat.R
 import com.example.aichat.data.chat.ChatMessage
 import com.example.aichat.data.chat.ChatRole
+import com.example.aichat.data.chat.MaxVideoMegabytes
 import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.ui.theme.AIChatTheme
 import org.junit.Assert.assertEquals
@@ -236,6 +237,31 @@ class MainContentTest {
         setMain(MainUiState(replyError = ReplyError.ImagesNotSupported))
 
         composeTestRule.onNodeWithText(context.getString(R.string.reply_error_images_not_supported)).assertIsDisplayed()
+    }
+
+    @Test
+    fun videosSentToAModelThatCannotReadThemAreReported() {
+        setMain(MainUiState(replyError = ReplyError.VideosNotSupported))
+
+        composeTestRule.onNodeWithText(context.getString(R.string.reply_error_videos_not_supported)).assertIsDisplayed()
+    }
+
+    @Test
+    fun aVideoOverTheSizeLimitIsReportedWithTheLimit() {
+        setMain(MainUiState(replyError = ReplyError.VideoTooLarge))
+
+        composeTestRule.onNodeWithText(
+            context.getString(R.string.reply_error_video_too_large, MaxVideoMegabytes),
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    fun aSentVideoIsShownAsAVideoTile() {
+        val video = ChatMessage(ChatRole.USER, "What happens?", videos = listOf("data:video/mp4;base64,AAAA"))
+        setMain(MainUiState(messages = listOf(video)))
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.sent_video_description))
+            .assertIsDisplayed()
     }
 
     @Test

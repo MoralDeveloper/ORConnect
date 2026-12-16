@@ -232,6 +232,75 @@ fun MainScreenImagesNotSupportedLandscape() {
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
+fun MainScreenVideosNotSupportedPortrait() {
+    AIChatTheme {
+        MainContent(
+            uiState = MainUiState(
+                inputText = "What happens?",
+                replyError = ReplyError.VideosNotSupported,
+                selectedModel = AddModelsSamples.models.first(),
+            ),
+            onInputChange = {},
+            onSend = {},
+            onAddModelsOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelRemove = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
+            onOpenSettings = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun MainScreenVideosNotSupportedLandscape() {
+    AIChatTheme {
+        MainContent(
+            uiState = MainUiState(
+                inputText = "What happens?",
+                replyError = ReplyError.VideosNotSupported,
+                selectedModel = AddModelsSamples.models.first(),
+            ),
+            onInputChange = {},
+            onSend = {},
+            onAddModelsOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelRemove = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
+            onOpenSettings = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun MainScreenVideoTooLargePortrait() {
+    AIChatTheme {
+        MainContent(
+            uiState = MainUiState(
+                inputText = "What happens?",
+                replyError = ReplyError.VideoTooLarge,
+                selectedModel = AddModelsSamples.models.first(),
+            ),
+            onInputChange = {},
+            onSend = {},
+            onAddModelsOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelRemove = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
+            onOpenSettings = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
 fun MainScreenUnreadableImagePortrait() {
     AIChatTheme {
         MainContent(
@@ -356,6 +425,55 @@ fun MainScreenSentImageLandscape() {
         MainContent(
             uiState = MainUiState(
                 messages = SentImageConversation,
+                selectedModel = AddModelsSamples.models.first(),
+            ),
+            onInputChange = {},
+            onSend = {},
+            onAddModelsOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelRemove = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
+            onOpenSettings = {},
+        )
+    }
+}
+
+private val SentVideoConversation = listOf(
+    ChatMessage(ChatRole.USER, "What happens in this clip?", videos = listOf("data:video/mp4;base64,AAAA")),
+    ChatMessage(ChatRole.ASSISTANT, "A yellow disc rolls across a blue background."),
+)
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun MainScreenSentVideoPortrait() {
+    AIChatTheme {
+        MainContent(
+            uiState = MainUiState(
+                messages = SentVideoConversation,
+                selectedModel = AddModelsSamples.models.first(),
+            ),
+            onInputChange = {},
+            onSend = {},
+            onAddModelsOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelRemove = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
+            onOpenSettings = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun MainScreenSentVideoLandscape() {
+    AIChatTheme {
+        MainContent(
+            uiState = MainUiState(
+                messages = SentVideoConversation,
                 selectedModel = AddModelsSamples.models.first(),
             ),
             onInputChange = {},

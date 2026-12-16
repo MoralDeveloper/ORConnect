@@ -1,0 +1,67 @@
+package com.example.aichat.data.chat
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayInputStream
+
+class MediaDataUrlTest {
+
+    @Test
+    fun aSupportedImageIsEncodedWithItsRealMimeType() {
+        val url = mediaDataUrl("image/webp", byteArrayOf(1, 2, 3))
+
+        assertEquals("data:image/webp;base64,AQID", url)
+    }
+
+    @Test
+    fun eachSupportedImageTypeKeepsItsOwnLabel() {
+        listOf("image/png", "image/jpeg", "image/gif").forEach { type ->
+            assertEquals("data:$type;base64,AQID", mediaDataUrl(type, byteArrayOf(1, 2, 3)))
+        }
+    }
+
+    @Test
+    fun eachSupportedVideoTypeKeepsItsOwnLabel() {
+        listOf("video/mp4", "video/mpeg", "video/mov", "video/webm").forEach { type ->
+            assertEquals("data:$type;base64,AQID", mediaDataUrl(type, byteArrayOf(1, 2, 3)))
+        }
+    }
+
+    @Test
+    fun quickTimeMovieIsSentAsVideoMov() {
+        assertEquals("data:video/mov;base64,AQID", mediaDataUrl("video/quicktime", byteArrayOf(1, 2, 3)))
+    }
+
+    @Test
+    fun anUnsupportedOrMissingTypeIsNotEncoded() {
+        assertNull(mediaDataUrl("image/heic", byteArrayOf(1)))
+        assertNull(mediaDataUrl("video/3gpp", byteArrayOf(1)))
+        assertNull(mediaDataUrl("audio/wav", byteArrayOf(1)))
+        assertNull(mediaDataUrl("application/pdf", byteArrayOf(1)))
+        assertNull(mediaDataUrl(null, byteArrayOf(1)))
+    }
+
+    @Test
+    fun aVideoDataUrlIsToldApartFromAPicture() {
+        assertTrue(isVideoDataUrl("data:video/mp4;base64,AQID"))
+        assertFalse(isVideoDataUrl("data:image/png;base64,AQID"))
+    }
+
+    @Test
+    fun aStreamNoLongerThanTheLimitIsReadWhole() {
+        val bytes = ByteArray(10) { it.toByte() }
+
+        assertEquals(bytes.toList(), ByteArrayInputStream(bytes).readUpTo(limit = 10).toList())
+        assertEquals(bytes.toList(), ByteArrayInputStream(bytes).readUpTo(limit = 64).toList())
+    }
+
+    @Test
+    fun aStreamLongerThanTheLimitIsFoundToBeOverIt() {
+        val bytes = ByteArray(100_000)
+
+        assertTrue(ByteArrayInputStream(bytes).readUpTo(limit = 10).size > 10)
+    }
+}

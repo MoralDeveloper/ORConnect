@@ -156,6 +156,28 @@ class OpenRouterChatServiceTest {
     }
 
     @Test
+    fun aUserMessageWithVideosSendsEachVideoAsAnInputVideoAfterItsImages() {
+        enqueueStream(event("[DONE]"))
+        val picture = "data:image/png;base64,AAAA"
+        val video = "data:video/mp4;base64,BBBB"
+
+        runBlocking {
+            service.streamReply(
+                apiKey = "sk-test",
+                model = "google/gemini-3-flash-preview",
+                messages = listOf(
+                    ChatMessage(ChatRole.USER, "What happens?", images = listOf(picture), videos = listOf(video)),
+                ),
+            ).collect {}
+        }
+
+        val input = bodyOf(server.takeRequest())["input"]!!.jsonArray.single().jsonObject
+        val parts = input["content"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(listOf("input_text", "input_image", "input_video"), parts.map { it["type"]?.jsonPrimitive?.contentOrNull })
+        assertEquals(video, parts.last()["video_url"]?.jsonPrimitive?.contentOrNull)
+    }
+
+    @Test
     fun aUserMessageWithoutImagesKeepsItsTextOnlyContent() {
         enqueueStream(event("[DONE]"))
 

@@ -83,6 +83,8 @@ import com.example.aichat.data.chat.ChatHistoryRepository
 import com.example.aichat.data.chat.ChatMessage
 import com.example.aichat.data.chat.ChatRole
 import com.example.aichat.data.chat.ChatService
+import com.example.aichat.data.chat.MaxVideoMegabytes
+import com.example.aichat.data.chat.MediaRead
 import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.data.settings.SettingsRepository
@@ -134,10 +136,10 @@ fun MainScreen(
     settingsRepository: SettingsRepository,
     chatService: ChatService,
     chatHistoryRepository: ChatHistoryRepository,
-    encodeImage: (Uri) -> String?,
+    readMedia: (Uri) -> MediaRead,
     onOpenSettings: () -> Unit,
     viewModel: MainViewModel = viewModel {
-        MainViewModel(settingsRepository, chatService, chatHistoryRepository, modelsRepository, encodeImage)
+        MainViewModel(settingsRepository, chatService, chatHistoryRepository, modelsRepository, readMedia)
     },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -538,6 +540,7 @@ private fun MessageBubble(message: ChatMessage) {
                 verticalArrangement = Arrangement.spacedBy(MessageImagesGap),
             ) {
                 if (message.images.isNotEmpty()) SentImages(message.images, message.imageSizes)
+                message.videos.forEach { SentVideo() }
                 if (message.content.isNotEmpty()) {
                     Surface(
                         shape = MaterialTheme.shapes.large,
@@ -578,6 +581,8 @@ private fun ReplyError.message(): String = when (this) {
     ReplyError.Interrupted -> stringResource(R.string.reply_error_interrupted)
     is ReplyError.Failed -> stringResource(R.string.reply_error_failed, detail)
     ReplyError.ImagesNotSupported -> stringResource(R.string.reply_error_images_not_supported)
+    ReplyError.VideosNotSupported -> stringResource(R.string.reply_error_videos_not_supported)
+    ReplyError.VideoTooLarge -> stringResource(R.string.reply_error_video_too_large, MaxVideoMegabytes)
     ReplyError.UnreadableImage -> stringResource(R.string.reply_error_unsupported_image)
 }
 

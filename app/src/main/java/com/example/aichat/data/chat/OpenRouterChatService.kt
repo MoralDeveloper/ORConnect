@@ -72,6 +72,8 @@ data class ChatMessage(
      * size was not read.
      */
     val imageSizes: List<PictureSize?> = emptyList(),
+    /** Videos sent with a user message, as base64 data URLs. They are kept so later requests show them to the model again. */
+    val videos: List<String> = emptyList(),
 )
 
 /** The size of a picture in pixels, as recorded with a chat message. */
@@ -517,7 +519,7 @@ private fun containerReferenceOf(conversation: List<ChatMessage>): String? =
 
 /**
  * A user message as input content: its text first, then each picture as an input image with automatic detail, as the
- * docs advise for images.
+ * docs advise for images, then each video as an input video.
  */
 private fun userMessage(message: ChatMessage): JsonObject = buildJsonObject {
     put("type", "message")
@@ -532,6 +534,12 @@ private fun userMessage(message: ChatMessage): JsonObject = buildJsonObject {
                 put("type", "input_image")
                 put("image_url", dataUrl)
                 put("detail", "auto")
+            }
+        }
+        message.videos.forEach { dataUrl ->
+            addJsonObject {
+                put("type", "input_video")
+                put("video_url", dataUrl)
             }
         }
     }

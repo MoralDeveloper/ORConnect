@@ -8,6 +8,7 @@ import com.example.aichat.data.chat.ChatMessage
 import com.example.aichat.data.chat.ChatRole
 import com.example.aichat.data.chat.ChatService
 import com.example.aichat.data.chat.ChatStreamException
+import com.example.aichat.data.chat.MediaRead
 import com.example.aichat.data.chat.PictureSize
 import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.models.ModelArchitecture
@@ -70,13 +71,13 @@ class MainViewModelTest {
         settingsRepository: SettingsRepository = settings,
         random: Random = Random.Default,
         modelsTransport: ModelsTransport = CatalogTransport(EmptyCatalog),
-        encodeImage: (Uri) -> String? = { uri -> "data:image/png;base64,${uri.lastPathSegment}" },
+        readMedia: (Uri) -> MediaRead = { uri -> MediaRead.Ready("data:image/png;base64,${uri.lastPathSegment}") },
     ) = MainViewModel(
         settingsRepository,
         chatService,
         ChatHistoryRepository(chatFile),
         ModelsRepository(settingsRepository, modelsTransport),
-        encodeImage,
+        readMedia,
         random,
         storageDispatcher = Dispatchers.Unconfined,
         imageDispatcher = Dispatchers.Unconfined,
@@ -458,7 +459,7 @@ class MainViewModelTest {
     @Test
     fun aPickedPictureIsDecodedBeforeItsMessageIsAdded() {
         val picture = pngDataUrl(width = 5, height = 7)
-        viewModel = newViewModel(encodeImage = { picture })
+        viewModel = newViewModel(readMedia = { MediaRead.Ready(picture) })
         viewModel.onModelSelect(VISION)
         viewModel.onMediaSelected(listOf(Uri.parse("content://media/picker/0/item/1")))
 
@@ -513,9 +514,66 @@ class MainViewModelTest {
     }
 
     @Test
+    fun pickedVideosAreSentAfterThePicturesOfTheUserMessage() {
+        viewModel = newViewModel(readMedia = { uri ->
+            if (uri.lastPathSegment == "clip") {
+                MediaRead.Ready("data:video/mp4;base64,clip")
+            } else {
+                MediaRead.Ready("data:image/png;base64,photo")
+            }
+        })
+        viewModel.onModelSelect(VIDEO)
+        viewModel.onMediaSelected(
+            listOf(Uri.parse("content://media/picker/0/item/clip"), Uri.parse("content://media/picker/0/item/photo")),
+        )
+
+        viewModel.onInputChange("What happens?")
+        viewModel.onSend()
+
+        val sent = chatService.requests.single().messages.single()
+        assertEquals(listOf("data:image/png;base64,photo"), sent.images)
+        assertEquals(listOf("data:video/mp4;base64,clip"), sent.videos)
+        assertTrue(viewModel.uiState.value.pickedMedia.isEmpty())
+    }
+
+    @Test
+    fun pickedVideosAreNotSentToAModelThatCannotReadThem() {
+        viewModel = newViewModel(readMedia = { MediaRead.Ready("data:video/mp4;base64,clip") })
+        viewModel.onModelSelect(VISION)
+        viewModel.onMediaSelected(listOf(Uri.parse("content://media/picker/0/item/1")))
+
+        viewModel.onInputChange("What happens?")
+        viewModel.onSend()
+
+        val state = viewModel.uiState.value
+        assertEquals(ReplyError.VideosNotSupported, state.replyError)
+        assertEquals("What happens?", state.inputText)
+        assertEquals(1, state.pickedMedia.size)
+        assertFalse(state.replying)
+        assertTrue(chatService.requests.isEmpty())
+    }
+
+    @Test
+    fun aVideoLargerThanTheLimitKeepsTheTextAndSendsNothing() {
+        viewModel = newViewModel(readMedia = { MediaRead.VideoTooLarge })
+        viewModel.onModelSelect(VIDEO)
+        viewModel.onMediaSelected(listOf(Uri.parse("content://media/picker/0/item/1")))
+
+        viewModel.onInputChange("What happens?")
+        viewModel.onSend()
+
+        val state = viewModel.uiState.value
+        assertEquals(ReplyError.VideoTooLarge, state.replyError)
+        assertEquals("What happens?", state.inputText)
+        assertEquals(1, state.pickedMedia.size)
+        assertFalse(state.replying)
+        assertTrue(chatService.requests.isEmpty())
+    }
+
+    @Test
     fun anUnreadableImageKeepsTheTextAndThePickedItemsAndSendsNothing() {
         val unreadable = Uri.parse("content://media/picker/0/item/9")
-        viewModel = newViewModel(encodeImage = { null })
+        viewModel = newViewModel(readMedia = { MediaRead.Unreadable })
         viewModel.onModelSelect(VISION)
         viewModel.onMediaSelected(listOf(unreadable))
 
@@ -1600,6 +1658,11 @@ class MainViewModelTest {
             "google/gemini-2.5-pro",
             "Google: Gemini 2.5 Pro",
             architecture = ModelArchitecture(listOf("text", "image", "file")),
+        )
+        val VIDEO = OpenRouterModel(
+            "google/gemini-2.5-flash",
+            "Google: Gemini 2.5 Flash",
+            architecture = ModelArchitecture(listOf("text", "image", "video")),
         )
         val CLAUDE = OpenRouterModel("anthropic/claude-sonnet-4.5", "Anthropic: Claude Sonnet 4.5")
         val ANTHROPIC_PROVIDER = ModelProvider("Anthropic", "anthropic")
