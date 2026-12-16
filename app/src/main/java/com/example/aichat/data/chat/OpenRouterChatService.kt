@@ -85,6 +85,16 @@ data class ChatMessage(
      * its videos before their previews are decoded. Null for a video without a preview.
      */
     val videoSizes: List<PictureSize?> = emptyList(),
+    /**
+     * Audio files sent with a user message, as base64 data URLs. They are kept so later requests send them to the model
+     * again.
+     */
+    val audios: List<String> = emptyList(),
+    /**
+     * The file name of each audio file in [audios], in the same order, shown in place of the file in the chat. Null for a
+     * file without a name.
+     */
+    val audioNames: List<String?> = emptyList(),
 )
 
 /** The size of a picture in pixels, as recorded with a chat message. */
@@ -530,7 +540,7 @@ private fun containerReferenceOf(conversation: List<ChatMessage>): String? =
 
 /**
  * A user message as input content: its text first, then each picture as an input image with automatic detail, as the
- * docs advise for images, then each video as an input video.
+ * docs advise for images, then each video as an input video, then each audio file as an input audio.
  */
 private fun userMessage(message: ChatMessage): JsonObject = buildJsonObject {
     put("type", "message")
@@ -551,6 +561,13 @@ private fun userMessage(message: ChatMessage): JsonObject = buildJsonObject {
             addJsonObject {
                 put("type", "input_video")
                 put("video_url", dataUrl)
+            }
+        }
+        // The Responses API takes audio as a data URL, such as data:audio/wav;base64,...
+        message.audios.forEach { dataUrl ->
+            addJsonObject {
+                put("type", "input_audio")
+                put("audio_url", dataUrl)
             }
         }
     }

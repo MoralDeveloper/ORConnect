@@ -555,3 +555,80 @@ fun MainScreenSentTallImagePortrait() {
         )
     }
 }
+
+private val SentAudioConversation = listOf(
+    ChatMessage(
+        ChatRole.USER,
+        "Summarize this recording.",
+        audios = listOf("data:audio/wav;base64,AAAA"),
+        audioNames = listOf("interview-final.wav"),
+    ),
+    ChatMessage(ChatRole.ASSISTANT, "The speaker describes how the team planned the release."),
+)
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun MainScreenSentAudioPortrait() {
+    AIChatTheme {
+        MainContent(
+            uiState = MainUiState(
+                messages = SentAudioConversation,
+                selectedModel = AddModelsSamples.models.first(),
+            ),
+            onInputChange = {},
+            onSend = {},
+            onAddModelsOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelRemove = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
+            onOpenSettings = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun MainScreenSentAudioLandscape() {
+    AIChatTheme {
+        MainContent(
+            uiState = MainUiState(
+                messages = SentAudioConversation,
+                selectedModel = AddModelsSamples.models.first(),
+            ),
+            onInputChange = {},
+            onSend = {},
+            onAddModelsOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelRemove = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
+            onOpenSettings = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun MainScreenAudioNotSupportedPortrait() {
+    AIChatTheme {
+        MainContent(
+            uiState = MainUiState(
+                inputText = "Summarize this recording.",
+                replyError = ReplyError.AudioNotSupported,
+                selectedModel = AddModelsSamples.models.first(),
+            ),
+            onInputChange = {},
+            onSend = {},
+            onAddModelsOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelRemove = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
+            onOpenSettings = {},
+        )
+    }
+}

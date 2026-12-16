@@ -83,6 +83,7 @@ import com.example.aichat.data.chat.ChatHistoryRepository
 import com.example.aichat.data.chat.ChatMessage
 import com.example.aichat.data.chat.ChatRole
 import com.example.aichat.data.chat.ChatService
+import com.example.aichat.data.chat.MaxAudioMegabytes
 import com.example.aichat.data.chat.MaxVideoMegabytes
 import com.example.aichat.data.chat.MediaRead
 import com.example.aichat.data.models.ModelsRepository
@@ -543,6 +544,9 @@ private fun MessageBubble(message: ChatMessage) {
                 message.videos.forEachIndexed { index, _ ->
                     SentVideo(message.videoPreviews.getOrNull(index), message.videoSizes.getOrNull(index))
                 }
+                message.audios.forEachIndexed { index, _ ->
+                    AudioCard(name = message.audioNames.getOrNull(index) ?: stringResource(R.string.audio_file))
+                }
                 if (message.content.isNotEmpty()) {
                     Surface(
                         shape = MaterialTheme.shapes.large,
@@ -585,6 +589,8 @@ private fun ReplyError.message(): String = when (this) {
     ReplyError.ImagesNotSupported -> stringResource(R.string.reply_error_images_not_supported)
     ReplyError.VideosNotSupported -> stringResource(R.string.reply_error_videos_not_supported)
     ReplyError.VideoTooLarge -> stringResource(R.string.reply_error_video_too_large, MaxVideoMegabytes)
+    ReplyError.AudioNotSupported -> stringResource(R.string.reply_error_audio_not_supported)
+    ReplyError.AudioTooLarge -> stringResource(R.string.reply_error_audio_too_large, MaxAudioMegabytes)
     ReplyError.UnreadableImage -> stringResource(R.string.reply_error_unsupported_image)
 }
 

@@ -49,6 +49,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -65,6 +66,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -77,9 +79,13 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.aichat.R
+import com.example.aichat.data.chat.PickedAudio
 import com.example.aichat.data.chat.SupportedFileMimeTypes
+import com.example.aichat.data.chat.pickedAudio
 import com.example.aichat.ui.theme.AIChatTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.withContext
 
 internal const val InputBarTestTag = "InputBar"
 
@@ -138,8 +144,9 @@ private val InputBarImeSettleTolerance = 24.dp
  *
   * Picking "Gallery" from the plus menu opens the system photo picker for any images and videos. Picking "Files"
   * opens the system document picker, which offers only the file types OpenRouter reads. The chosen items are passed
-  * to [onMediaSelected], and [media] is shown as thumbnails above the text field. Each thumbnail's remove button
-  * passes its item to [onMediaRemove]. Nothing is passed to [onMediaSelected] when the picker is cancelled.
+  * to [onMediaSelected], and [media] is shown above the text field: pictures and videos as thumbnails, and audio files
+  * as cards with their names. Each item's remove button passes it to [onMediaRemove]. Nothing is passed to
+  * [onMediaSelected] when the picker is cancelled.
   */
 @Composable
 fun InputBar(
@@ -397,11 +404,7 @@ internal fun InputBarContent(
                         horizontalArrangement = Arrangement.spacedBy(MediaThumbnailGap),
                     ) {
                         items(media, key = { it }) { uri ->
-                            MediaThumbnail(
-                                uri = uri,
-                                onRemove = { onMediaRemove(uri) },
-                                modifier = Modifier.size(MediaThumbnailWidth, MediaThumbnailHeight),
-                            )
+                            PickedMediaItem(uri = uri, onRemove = { onMediaRemove(uri) })
                         }
                     }
                 }
@@ -521,6 +524,28 @@ private fun FloatingActionButtonMenuScope.InputBarMenuItem(
         text = { Text(stringResource(label)) },
         icon = { Icon(painter = painterResource(icon), contentDescription = null) },
     )
+}
+
+/**
+ * A picked item in the input bar. An audio file is shown as an [AudioCard] with its name, and a picture or video as a
+ * [MediaThumbnail]. The kind is read from the item, so a thumbnail is shown until an audio file is recognized.
+ */
+@Composable
+private fun PickedMediaItem(uri: Uri, onRemove: () -> Unit) {
+    val context = LocalContext.current
+    val audio by produceState<PickedAudio?>(initialValue = null, uri) {
+        value = withContext(Dispatchers.IO) { context.contentResolver.pickedAudio(uri) }
+    }
+    val picked = audio
+    if (picked == null) {
+        MediaThumbnail(
+            uri = uri,
+            onRemove = onRemove,
+            modifier = Modifier.size(MediaThumbnailWidth, MediaThumbnailHeight),
+        )
+    } else {
+        AudioCard(name = picked.name ?: stringResource(R.string.audio_file), onRemove = onRemove)
+    }
 }
 
 /**

@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.example.aichat.R
 import com.example.aichat.data.chat.ChatMessage
 import com.example.aichat.data.chat.ChatRole
+import com.example.aichat.data.chat.MaxAudioMegabytes
 import com.example.aichat.data.chat.MaxVideoMegabytes
 import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.ui.theme.AIChatTheme
@@ -262,6 +263,35 @@ class MainContentTest {
 
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.sent_video_description))
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun audioSentToAModelThatCannotReadItIsReported() {
+        setMain(MainUiState(replyError = ReplyError.AudioNotSupported))
+
+        composeTestRule.onNodeWithText(context.getString(R.string.reply_error_audio_not_supported)).assertIsDisplayed()
+    }
+
+    @Test
+    fun anAudioFileOverTheSizeLimitIsReportedWithTheLimit() {
+        setMain(MainUiState(replyError = ReplyError.AudioTooLarge))
+
+        composeTestRule.onNodeWithText(
+            context.getString(R.string.reply_error_audio_too_large, MaxAudioMegabytes),
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    fun aSentAudioFileIsShownAsACardWithItsName() {
+        val audio = ChatMessage(
+            ChatRole.USER,
+            "Summarize this",
+            audios = listOf("data:audio/wav;base64,AAAA"),
+            audioNames = listOf("interview.wav"),
+        )
+        setMain(MainUiState(messages = listOf(audio)))
+
+        composeTestRule.onNodeWithText("interview.wav").assertIsDisplayed()
     }
 
     @Test

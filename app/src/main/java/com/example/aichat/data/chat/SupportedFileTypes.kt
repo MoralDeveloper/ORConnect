@@ -17,6 +17,7 @@ internal val SupportedFileMimeTypes: List<String> = listOf(
     "video/webm",
     // Audio, read by audio models through the Responses API.
     "audio/wav",
+    "audio/x-wav",
     "audio/mpeg",
     // Documents.
     "application/pdf",

@@ -178,6 +178,28 @@ class OpenRouterChatServiceTest {
     }
 
     @Test
+    fun aUserMessageWithAudioSendsEachAudioFileAsAnInputAudioAfterItsVideos() {
+        enqueueStream(event("[DONE]"))
+        val video = "data:video/mp4;base64,BBBB"
+        val audio = "data:audio/wav;base64,CCCC"
+
+        runBlocking {
+            service.streamReply(
+                apiKey = "sk-test",
+                model = "google/gemini-2.5-flash",
+                messages = listOf(
+                    ChatMessage(ChatRole.USER, "Listen", videos = listOf(video), audios = listOf(audio)),
+                ),
+            ).collect {}
+        }
+
+        val input = bodyOf(server.takeRequest())["input"]!!.jsonArray.single().jsonObject
+        val parts = input["content"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(listOf("input_text", "input_video", "input_audio"), parts.map { it["type"]?.jsonPrimitive?.contentOrNull })
+        assertEquals(audio, parts.last()["audio_url"]?.jsonPrimitive?.contentOrNull)
+    }
+
+    @Test
     fun aUserMessageWithoutImagesKeepsItsTextOnlyContent() {
         enqueueStream(event("[DONE]"))
 

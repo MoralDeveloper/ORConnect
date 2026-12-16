@@ -603,6 +603,56 @@ class MainViewModelTest {
     }
 
     @Test
+    fun aPickedAudioFileIsSentWithItsName() {
+        viewModel = newViewModel(readMedia = { MediaRead.Ready("data:audio/wav;base64,AAAA", name = "interview.wav") })
+        viewModel.onModelSelect(AUDIO)
+        viewModel.onMediaSelected(listOf(Uri.parse("content://media/picker/0/item/1")))
+
+        viewModel.onInputChange("Summarize this")
+        viewModel.onSend()
+
+        val sent = viewModel.uiState.value.messages.first()
+        assertEquals(listOf("data:audio/wav;base64,AAAA"), sent.audios)
+        assertEquals(listOf("interview.wav"), sent.audioNames)
+        assertTrue(sent.images.isEmpty())
+        assertTrue(viewModel.uiState.value.pickedMedia.isEmpty())
+    }
+
+    @Test
+    fun pickedAudioIsNotSentToAModelThatCannotReadIt() {
+        viewModel = newViewModel(readMedia = { MediaRead.Ready("data:audio/mpeg;base64,AAAA", name = "song.mp3") })
+        viewModel.onModelSelect(VIDEO)
+        viewModel.onMediaSelected(listOf(Uri.parse("content://media/picker/0/item/1")))
+
+        viewModel.onInputChange("Summarize this")
+        viewModel.onSend()
+
+        val state = viewModel.uiState.value
+        assertEquals(ReplyError.AudioNotSupported, state.replyError)
+        assertEquals("Summarize this", state.inputText)
+        assertEquals(1, state.pickedMedia.size)
+        assertFalse(state.replying)
+        assertTrue(chatService.requests.isEmpty())
+    }
+
+    @Test
+    fun anAudioFileLargerThanTheLimitKeepsTheTextAndSendsNothing() {
+        viewModel = newViewModel(readMedia = { MediaRead.AudioTooLarge })
+        viewModel.onModelSelect(AUDIO)
+        viewModel.onMediaSelected(listOf(Uri.parse("content://media/picker/0/item/1")))
+
+        viewModel.onInputChange("Summarize this")
+        viewModel.onSend()
+
+        val state = viewModel.uiState.value
+        assertEquals(ReplyError.AudioTooLarge, state.replyError)
+        assertEquals("Summarize this", state.inputText)
+        assertEquals(1, state.pickedMedia.size)
+        assertFalse(state.replying)
+        assertTrue(chatService.requests.isEmpty())
+    }
+
+    @Test
     fun anUnreadableImageKeepsTheTextAndThePickedItemsAndSendsNothing() {
         val unreadable = Uri.parse("content://media/picker/0/item/9")
         viewModel = newViewModel(readMedia = { MediaRead.Unreadable })
@@ -1695,6 +1745,11 @@ class MainViewModelTest {
             "google/gemini-2.5-flash",
             "Google: Gemini 2.5 Flash",
             architecture = ModelArchitecture(listOf("text", "image", "video")),
+        )
+        val AUDIO = OpenRouterModel(
+            "openai/gpt-audio",
+            "OpenAI: GPT Audio",
+            architecture = ModelArchitecture(listOf("text", "audio")),
         )
         val CLAUDE = OpenRouterModel("anthropic/claude-sonnet-4.5", "Anthropic: Claude Sonnet 4.5")
         val ANTHROPIC_PROVIDER = ModelProvider("Anthropic", "anthropic")

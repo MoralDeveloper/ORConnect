@@ -36,10 +36,21 @@ class MediaDataUrlTest {
     }
 
     @Test
+    fun eachSupportedAudioTypeIsSentWithItsLabel() {
+        assertEquals("data:audio/wav;base64,AQID", mediaDataUrl("audio/wav", byteArrayOf(1, 2, 3)))
+        assertEquals("data:audio/mpeg;base64,AQID", mediaDataUrl("audio/mpeg", byteArrayOf(1, 2, 3)))
+    }
+
+    @Test
+    fun aWaveFileReportedAsXWavIsSentAsAudioWav() {
+        assertEquals("data:audio/wav;base64,AQID", mediaDataUrl("audio/x-wav", byteArrayOf(1, 2, 3)))
+    }
+
+    @Test
     fun anUnsupportedOrMissingTypeIsNotEncoded() {
         assertNull(mediaDataUrl("image/heic", byteArrayOf(1)))
         assertNull(mediaDataUrl("video/3gpp", byteArrayOf(1)))
-        assertNull(mediaDataUrl("audio/wav", byteArrayOf(1)))
+        assertNull(mediaDataUrl("audio/ogg", byteArrayOf(1)))
         assertNull(mediaDataUrl("application/pdf", byteArrayOf(1)))
         assertNull(mediaDataUrl(null, byteArrayOf(1)))
     }
@@ -48,6 +59,13 @@ class MediaDataUrlTest {
     fun aVideoDataUrlIsToldApartFromAPicture() {
         assertTrue(isVideoDataUrl("data:video/mp4;base64,AQID"))
         assertFalse(isVideoDataUrl("data:image/png;base64,AQID"))
+    }
+
+    @Test
+    fun anAudioDataUrlIsToldApartFromAPictureAndAVideo() {
+        assertTrue(isAudioDataUrl("data:audio/wav;base64,AQID"))
+        assertFalse(isAudioDataUrl("data:video/mp4;base64,AQID"))
+        assertFalse(isAudioDataUrl("data:image/png;base64,AQID"))
     }
 
     @Test
