@@ -1,15 +1,20 @@
 package com.example.aichat.ui.main
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import com.example.aichat.R
 import com.example.aichat.ui.theme.AIChatTheme
 import org.junit.Assert.assertEquals
@@ -39,25 +44,46 @@ class CameraSheetTest {
     }
 
     @Test
-    fun flashButtonCallsOnFlashClick() {
+    fun flashItemCallsOnFlashClick() {
         var flashClicks = 0
-        showCameraSheet(onFlashClick = { flashClicks++ })
+        showCameraSheet(moreMenuExpanded = true, onFlashClick = { flashClicks++ })
 
-        composeTestRule.onNodeWithContentDescription(context.getString(R.string.flash_on)).performClick()
+        composeTestRule.onNodeWithText(context.getString(R.string.flash_on)).performClick()
         composeTestRule.waitForIdle()
 
         assertEquals(1, flashClicks)
     }
 
     @Test
-    fun switchButtonCallsOnSwitchClick() {
+    fun switchItemCallsOnSwitchClick() {
         var switches = 0
-        showCameraSheet(onSwitchClick = { switches++ })
+        showCameraSheet(moreMenuExpanded = true, onSwitchClick = { switches++ })
 
-        composeTestRule.onNodeWithContentDescription(context.getString(R.string.switch_camera)).performClick()
+        composeTestRule.onNodeWithText(context.getString(R.string.switch_camera)).performClick()
         composeTestRule.waitForIdle()
 
         assertEquals(1, switches)
+    }
+
+    @Test
+    fun pickingAMenuItemClosesTheMenu() {
+        showCameraSheet(moreMenuExpanded = true)
+
+        composeTestRule.onNodeWithText(context.getString(R.string.switch_camera)).performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText(context.getString(R.string.switch_camera)).assertIsNotDisplayed()
+    }
+
+    @Test
+    fun moreButtonOpensTheFlashAndSwitchItems() {
+        showCameraSheet()
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.more_options)).performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText(context.getString(R.string.flash_on)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.switch_camera)).assertIsDisplayed()
     }
 
     @Test
@@ -72,17 +98,10 @@ class CameraSheetTest {
     }
 
     @Test
-    fun flashButtonOffersTurningTheFlashOffWhileItIsOn() {
-        showCameraSheet(flashOn = true)
+    fun flashItemOffersTurningTheFlashOffWhileItIsOn() {
+        showCameraSheet(flashOn = true, moreMenuExpanded = true)
 
-        composeTestRule.onNodeWithContentDescription(context.getString(R.string.flash_off)).assertIsDisplayed()
-    }
-
-    @Test
-    fun moreButtonIsDisabled() {
-        showCameraSheet()
-
-        composeTestRule.onNodeWithContentDescription(context.getString(R.string.more_options)).assertIsNotEnabled()
+        composeTestRule.onNodeWithText(context.getString(R.string.flash_off)).assertIsDisplayed()
     }
 
     @Test
@@ -111,10 +130,16 @@ class CameraSheetTest {
         composeTestRule.onNodeWithText(context.getString(R.string.camera_unavailable)).assertIsDisplayed()
     }
 
+    @Test
+    fun sheetContentIsThe63PercentOfTheScreenLessTheDragHandle() {
+        assertEquals(513.33, cameraSheetContentHeight(891.dp).value.toDouble(), 0.01)
+    }
+
     private fun showCameraSheet(
         permissionGranted: Boolean = true,
         flashOn: Boolean = false,
         error: CameraError? = null,
+        moreMenuExpanded: Boolean = false,
         onBackClick: () -> Unit = {},
         onShutterClick: () -> Unit = {},
         onFlashClick: () -> Unit = {},
@@ -122,12 +147,16 @@ class CameraSheetTest {
         onAllowClick: () -> Unit = {},
     ) {
         composeTestRule.setContent {
+            // The menu's open state is kept here, so the tests can open and close it like the real sheet does.
+            var menuExpanded by remember { mutableStateOf(moreMenuExpanded) }
             AIChatTheme {
                 CameraSheetContent(
                     surfaceRequest = null,
                     permissionGranted = permissionGranted,
                     flashOn = flashOn,
                     error = error,
+                    moreMenuExpanded = menuExpanded,
+                    onMoreMenuExpandedChange = { menuExpanded = it },
                     onBackClick = onBackClick,
                     onShutterClick = onShutterClick,
                     onFlashClick = onFlashClick,

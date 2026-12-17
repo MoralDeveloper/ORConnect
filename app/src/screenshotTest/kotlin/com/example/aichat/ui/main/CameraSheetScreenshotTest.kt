@@ -13,47 +13,69 @@ import com.example.aichat.ui.theme.AIChatTheme
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
 fun CameraSheetIdleScreenshot() {
-    CameraSheetScreenshot(permissionGranted = true, flashOn = false, error = null)
+    CameraSheetScreenshot(permissionGranted = true, flashOn = false, moreMenuExpanded = false, error = null)
 }
 
 @PreviewTest
 @Preview(showBackground = true, widthDp = 891, heightDp = 411)
 @Composable
 fun CameraSheetIdleLandscapeScreenshot() {
-    CameraSheetScreenshot(permissionGranted = true, flashOn = false, error = null)
+    CameraSheetScreenshot(permissionGranted = true, flashOn = false, moreMenuExpanded = false, error = null)
 }
 
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
-fun CameraSheetFlashOnScreenshot() {
-    CameraSheetScreenshot(permissionGranted = true, flashOn = true, error = null)
+fun CameraSheetMoreMenuScreenshot() {
+    CameraSheetScreenshot(permissionGranted = true, flashOn = false, moreMenuExpanded = true, error = null)
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun CameraSheetMoreMenuFlashOnScreenshot() {
+    CameraSheetScreenshot(permissionGranted = true, flashOn = true, moreMenuExpanded = true, error = null)
 }
 
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
 fun CameraSheetPermissionNeededScreenshot() {
-    CameraSheetScreenshot(permissionGranted = false, flashOn = false, error = null)
+    CameraSheetScreenshot(permissionGranted = false, flashOn = false, moreMenuExpanded = false, error = null)
 }
 
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
 fun CameraSheetCaptureErrorScreenshot() {
-    CameraSheetScreenshot(permissionGranted = true, flashOn = false, error = CameraError.CaptureFailed)
+    CameraSheetScreenshot(
+        permissionGranted = true,
+        flashOn = false,
+        moreMenuExpanded = false,
+        error = CameraError.CaptureFailed,
+    )
 }
 
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
 fun CameraSheetUnavailableScreenshot() {
-    CameraSheetScreenshot(permissionGranted = true, flashOn = false, error = CameraError.Unavailable)
+    CameraSheetScreenshot(
+        permissionGranted = true,
+        flashOn = false,
+        moreMenuExpanded = false,
+        error = CameraError.Unavailable,
+    )
 }
 
 // The live preview needs a camera, so the screenshots show the controls over the empty viewfinder background.
 @Composable
-private fun CameraSheetScreenshot(permissionGranted: Boolean, flashOn: Boolean, error: CameraError?) {
+private fun CameraSheetScreenshot(
+    permissionGranted: Boolean,
+    flashOn: Boolean,
+    moreMenuExpanded: Boolean,
+    error: CameraError?,
+) {
     AIChatTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
             CameraSheetContent(
@@ -61,6 +83,8 @@ private fun CameraSheetScreenshot(permissionGranted: Boolean, flashOn: Boolean, 
                 permissionGranted = permissionGranted,
                 flashOn = flashOn,
                 error = error,
+                moreMenuExpanded = moreMenuExpanded,
+                onMoreMenuExpandedChange = {},
                 onBackClick = {},
                 onShutterClick = {},
                 onFlashClick = {},
