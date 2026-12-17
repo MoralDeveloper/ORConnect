@@ -293,7 +293,10 @@ private fun CameraMoreMenu(
     }
 }
 
-/** One labeled row of the more menu. Choosing it runs [onClick]. */
+/**
+ * One icon-only item of the more menu. Choosing it runs [onClick]. The [label] is kept as the icon's content
+ * description so screen readers still announce the action.
+ */
 @Composable
 private fun FloatingActionButtonMenuScope.CameraMenuItem(
     @StringRes label: Int,
@@ -302,8 +305,8 @@ private fun FloatingActionButtonMenuScope.CameraMenuItem(
 ) {
     FloatingActionButtonMenuItem(
         onClick = onClick,
-        text = { Text(stringResource(label)) },
-        icon = { Icon(painter = painterResource(icon), contentDescription = null) },
+        text = {},
+        icon = { Icon(painter = painterResource(icon), contentDescription = stringResource(label)) },
         containerColor = MaterialTheme.colorScheme.inverseSurface,
         contentColor = MaterialTheme.colorScheme.inverseOnSurface,
     )

@@ -48,7 +48,7 @@ class CameraSheetTest {
         var flashClicks = 0
         showCameraSheet(moreMenuExpanded = true, onFlashClick = { flashClicks++ })
 
-        composeTestRule.onNodeWithText(context.getString(R.string.flash_on)).performClick()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.flash_on)).performClick()
         composeTestRule.waitForIdle()
 
         assertEquals(1, flashClicks)
@@ -59,7 +59,7 @@ class CameraSheetTest {
         var switches = 0
         showCameraSheet(moreMenuExpanded = true, onSwitchClick = { switches++ })
 
-        composeTestRule.onNodeWithText(context.getString(R.string.switch_camera)).performClick()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.switch_camera)).performClick()
         composeTestRule.waitForIdle()
 
         assertEquals(1, switches)
@@ -69,10 +69,10 @@ class CameraSheetTest {
     fun pickingAMenuItemClosesTheMenu() {
         showCameraSheet(moreMenuExpanded = true)
 
-        composeTestRule.onNodeWithText(context.getString(R.string.switch_camera)).performClick()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.switch_camera)).performClick()
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithText(context.getString(R.string.switch_camera)).assertIsNotDisplayed()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.switch_camera)).assertIsNotDisplayed()
     }
 
     @Test
@@ -82,8 +82,8 @@ class CameraSheetTest {
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.more_options)).performClick()
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithText(context.getString(R.string.flash_on)).assertIsDisplayed()
-        composeTestRule.onNodeWithText(context.getString(R.string.switch_camera)).assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.flash_on)).assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.switch_camera)).assertIsDisplayed()
     }
 
     @Test
@@ -101,7 +101,7 @@ class CameraSheetTest {
     fun flashItemOffersTurningTheFlashOffWhileItIsOn() {
         showCameraSheet(flashOn = true, moreMenuExpanded = true)
 
-        composeTestRule.onNodeWithText(context.getString(R.string.flash_off)).assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.flash_off)).assertIsDisplayed()
     }
 
     @Test
