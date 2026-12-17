@@ -76,7 +76,7 @@ private val ControlsHorizontalPadding = 24.dp
 private val ControlsBottomPadding = 24.dp
 
 // FloatingActionButtonMenu insets its button by 16dp at the bottom and the side. The menu's padding makes up the rest,
-// so the more button lines up with the back button.
+// so the more button is inset from the edges the same way as the bottom row's controls.
 private val FabMenuButtonInset = 16.dp
 
 // The sheet covers this share of the screen height, drag handle included. The handle has 22dp of padding above and
@@ -233,7 +233,8 @@ internal fun CameraSheetContent(
                 .navigationBarsPadding()
                 .padding(
                     end = ControlsHorizontalPadding - FabMenuButtonInset,
-                    bottom = ControlsBottomPadding - FabMenuButtonInset,
+                    // Centers the more button on the row's center line, where the back button and shutter sit.
+                    bottom = ControlsBottomPadding + (ShutterSize - ControlButtonSize) / 2 - FabMenuButtonInset,
                 ),
         )
     }

@@ -135,6 +135,21 @@ class CameraSheetTest {
         assertEquals(513.33, cameraSheetContentHeight(891.dp).value.toDouble(), 0.01)
     }
 
+    @Test
+    fun moreButtonCentersOnTheSameRowAsTheBackButtonAndShutter() {
+        showCameraSheet()
+
+        val back = composeTestRule.onNodeWithContentDescription(context.getString(R.string.back))
+            .fetchSemanticsNode().boundsInRoot.center.y.toDouble()
+        val shutter = composeTestRule.onNodeWithContentDescription(context.getString(R.string.take_photo))
+            .fetchSemanticsNode().boundsInRoot.center.y.toDouble()
+        val more = composeTestRule.onNodeWithContentDescription(context.getString(R.string.more_options))
+            .fetchSemanticsNode().boundsInRoot.center.y.toDouble()
+
+        assertEquals(back, shutter, 0.5)
+        assertEquals(back, more, 0.5)
+    }
+
     private fun showCameraSheet(
         permissionGranted: Boolean = true,
         flashOn: Boolean = false,
