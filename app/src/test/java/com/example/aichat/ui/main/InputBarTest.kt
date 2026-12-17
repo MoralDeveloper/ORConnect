@@ -369,6 +369,34 @@ class InputBarTest {
     }
 
     @Test
+    fun choosingCameraFromThePlusMenuOpensTheCameraSheet() {
+        showInputBar()
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText(context.getString(R.string.camera)).performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.take_photo)).assertIsDisplayed()
+    }
+
+    @Test
+    fun theBackButtonClosesTheCameraSheet() {
+        showInputBar()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText(context.getString(R.string.camera)).performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
+
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodesWithContentDescription(context.getString(R.string.take_photo))
+                .fetchSemanticsNodes().isEmpty()
+        }
+    }
+
+    @Test
     fun pickedMediaShowsAsThumbnailsAboveThePlaceholder() {
         composeTestRule.setContent {
             AIChatTheme {

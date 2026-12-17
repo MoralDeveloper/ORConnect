@@ -142,12 +142,15 @@ private val InputBarImeSettleTolerance = 24.dp
  * "Server Tools" is picked from the plus menu. [onModelSettingsClick] runs when "Model Settings" is picked, and that
  * item is listed only while [modelSelected] is true.
  *
-  * Picking "Gallery" from the plus menu opens the system photo picker for any images and videos. Picking "Files"
-  * opens the system document picker, which offers only the file types OpenRouter reads. The chosen items are passed
-  * to [onMediaSelected], and [media] is shown above the text field: pictures and videos as thumbnails, and audio files
-  * as cards with their names. Each item's remove button passes it to [onMediaRemove]. Nothing is passed to
-  * [onMediaSelected] when the picker is cancelled.
-  */
+ * Picking "Gallery" from the plus menu opens the system photo picker for any images and videos. Picking "Files"
+ * opens the system document picker, which offers only the file types OpenRouter reads. The chosen items are passed
+ * to [onMediaSelected], and [media] is shown above the text field: pictures and videos as thumbnails, and audio files
+ * as cards with their names. Each item's remove button passes it to [onMediaRemove]. Nothing is passed to
+ * [onMediaSelected] when the picker is cancelled.
+ *
+ * Picking "Camera" opens [CameraSheet]. A photo taken there is passed to [onMediaSelected] as well, and the sheet
+ * closes.
+ */
 @Composable
 fun InputBar(
     text: String,
@@ -199,6 +202,7 @@ fun InputBar(
     // The highest keyboard inset since it was last fully hidden. A smaller inset means the keyboard is hiding.
     var imePeakBottom by remember { mutableIntStateOf(0) }
     var menuExpanded by remember { mutableStateOf(false) }
+    var cameraOpen by remember { mutableStateOf(false) }
     val expansion by animateDpAsState(
         // Text keeps the bar wide, even after the keyboard hides.
         targetValue = if (text.isNotEmpty() || (focused && !collapsing)) InputBarFocusedExpansion else 0.dp,
@@ -263,6 +267,7 @@ fun InputBar(
         onModelSettingsClick = onModelSettingsClick,
         onGalleryClick = { pickMedia.launch(PickVisualMediaRequest(ImageAndVideo)) },
         onFilesClick = { pickFiles.launch(SupportedFileMimeTypes.toTypedArray()) },
+        onCameraClick = { cameraOpen = true },
         media = media,
         onMediaRemove = onMediaRemove,
         modifier = modifier,
@@ -284,6 +289,15 @@ fun InputBar(
             },
         onBarClick = { currentReopenKeyboard() },
     )
+    if (cameraOpen) {
+        CameraSheet(
+            onPhotoTaken = { uri ->
+                cameraOpen = false
+                onMediaSelected(listOf(uri))
+            },
+            onDismissRequest = { cameraOpen = false },
+        )
+    }
 }
 
 /**
@@ -291,7 +305,8 @@ fun InputBar(
  * tests can pin the width, the media and the menu. [media] is shown as thumbnails above the text field.
  * [fieldModifier] is applied to the text field, [onMenuExpandedChange] is called by the plus button, and
  * [onBarClick] runs when the bar is tapped. [onChatSettingsClick] runs when "Chat settings" is picked from the plus
- * menu, [onGalleryClick] runs when "Gallery" is picked, and [onFilesClick] runs when "Files" is picked. [modelSelected]
+ * menu, [onGalleryClick] runs when "Gallery" is picked, [onFilesClick] runs when "Files" is picked, and [onCameraClick]
+ * runs when "Camera" is picked. [modelSelected]
  * lists the "Model Settings" item, which calls [onModelSettingsClick]. [showSend]
  * swaps the primary button from voice mode to send, which calls [onSend] when [sendEnabled] is true. [streaming]
  * swaps it to a red stop button instead, which calls [onStop].
@@ -313,6 +328,7 @@ internal fun InputBarContent(
     onModelSettingsClick: () -> Unit = {},
     onGalleryClick: () -> Unit = {},
     onFilesClick: () -> Unit = {},
+    onCameraClick: () -> Unit = {},
     showSend: Boolean = false,
     sendEnabled: Boolean = true,
     onSend: () -> Unit = {},
@@ -344,7 +360,10 @@ internal fun InputBarContent(
             InputBarMenuItem(
                 label = R.string.camera,
                 icon = R.drawable.ic_photo_camera,
-                onClick = { onMenuExpandedChange(false) },
+                onClick = {
+                    onMenuExpandedChange(false)
+                    onCameraClick()
+                },
             )
             InputBarMenuItem(
                 label = R.string.gallery,

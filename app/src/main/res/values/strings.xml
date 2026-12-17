@@ -46,6 +46,15 @@
     <string name="no_favorite_models">No favorite models yet</string>
     <string name="no_recent_models">No recent models yet</string>
     <string name="camera">Camera</string>
+    <string name="take_photo">Take photo</string>
+    <string name="flash_on">Flash on</string>
+    <string name="flash_off">Flash off</string>
+    <string name="switch_camera">Switch camera</string>
+    <string name="more_options">More options</string>
+    <string name="camera_permission_needed">Allow camera access to take a photo</string>
+    <string name="allow_camera">Allow</string>
+    <string name="camera_capture_error">Couldn\'t take the photo</string>
+    <string name="camera_unavailable">Camera unavailable</string>
     <string name="gallery">Gallery</string>
     <string name="selected_media">Selected media</string>
     <string name="remove_media">Remove media</string>
