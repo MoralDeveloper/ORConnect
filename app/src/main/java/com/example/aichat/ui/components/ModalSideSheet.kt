@@ -67,7 +67,7 @@ internal const val ModalSideSheetPanelTag = "ModalSideSheetPanel"
 private const val SideSheetWidthFraction = 0.75f
 
 // Space around the sheet content, kept clear of the status and navigation bars.
-private val SideSheetPadding = 24.dp
+private val SideSheetPadding = 8.dp
 
 // Space between the headline row and the sheet content.
 private val SideSheetHeaderGap = 16.dp
