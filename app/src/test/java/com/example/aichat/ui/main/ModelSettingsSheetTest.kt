@@ -20,6 +20,7 @@ import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
@@ -30,6 +31,7 @@ import com.example.aichat.data.settings.FileParserEngine
 import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.ui.theme.AIChatTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -131,6 +133,32 @@ class ModelSettingsSheetTest {
 
         composeTestRule.onNodeWithText(context.getString(R.string.model_settings_reasoning_effort)).assertIsEnabled()
         composeTestRule.onNodeWithText(context.getString(R.string.reasoning_effort_medium)).assertIsDisplayed()
+    }
+
+    @Test
+    fun aShortValueIsOnlyAsWideAsItsTextAndTheHeadlineTakesTheRest() {
+        setSheet(reasoningEnabled = true, reasoningEffort = "medium")
+
+        val headline = textBounds(context.getString(R.string.model_settings_reasoning_effort))
+        val value = textBounds(context.getString(R.string.reasoning_effort_medium))
+
+        assertTrue(value.width < 0.6f * (headline.width + value.width))
+        assertEquals(headline.right.toDouble(), value.left.toDouble(), 1.0)
+    }
+
+    @Test
+    fun aLongValueTakesAtMostSixtyPercentOfTheRowTextAndTheHeadlineKeepsTheRest() {
+        // One word with no break points, so the value is as wide as it can get.
+        val longName = "ProviderNameWithoutAnySpacesThatIsFarLongerThanTheRowTextAreaCanHold"
+        val provider = ModelProvider(longName, "long")
+        setSheet(modelProviders = listOf(provider), activeProvider = provider)
+
+        val headline = textBounds(context.getString(R.string.model_settings_provider))
+        val value = textBounds(longName)
+        val textWidth = headline.width + value.width
+
+        assertTrue(value.width <= 0.6f * textWidth + 1f)
+        assertTrue(headline.width >= 0.4f * textWidth - 1f)
     }
 
     @Test
@@ -511,6 +539,10 @@ class ModelSettingsSheetTest {
         val text = samplingField(label).fetchSemanticsNode().config[SemanticsProperties.EditableText].text
         assertEquals(expected, text)
     }
+
+    /** The bounds of the text node [text], in the unmerged tree, so a row's clickable area does not hide it. */
+    private fun textBounds(text: String) = composeTestRule.onNodeWithText(text, useUnmergedTree = true)
+        .fetchSemanticsNode().boundsInRoot
 
     private fun zeroDataRetentionSwitch() = composeTestRule.onNode(
         isToggleable() and hasContentDescription(context.getString(R.string.model_settings_zero_data_retention)),

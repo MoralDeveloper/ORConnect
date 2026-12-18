@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.collection.intListOf
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CheckableDropdownMenuItem
@@ -222,12 +224,16 @@ internal fun ColumnScope.ModelSettingsContent(
     }
 }
 
+// The most of a dropdown row's text width that its value can take. The headline keeps the rest.
+private const val ValueMaxWidthFraction = 0.6f
+
 /**
  * A row with the value in use, such as the reasoning effort. [valueLabel] is the value shown on the row, or null for
- * none. The headline takes at least 40% of the row's width, and the value takes the rest, right-aligned, so a long
- * value cannot squeeze the headline. Tapping the row opens a Material 3 Expressive menu of [options], in the order
- * given, with a check on [selected]. Picking an option closes the menu and passes it to [onSelect]. When [enabled] is
- * false, the row is greyed out and does not open.
+ * none. The value is as wide as its text, but takes at most 60% of the row's text width, which is the row less its icon
+ * and arrow. The headline takes the rest, so it is always at least 40%, and a long value wraps instead of squeezing it.
+ * Tapping the row opens a Material 3 Expressive menu of [options], in the order given, with a check on [selected].
+ * Picking an option closes the menu and passes it to [onSelect]. When [enabled] is false, the row is greyed out and
+ * does not open.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -260,20 +266,30 @@ internal fun <T> DropdownValueRow(
                 tint = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.width(ServerToolsRowIconGap))
-            Text(
-                text = stringResource(headline),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(2f),
-            )
+            BoxWithConstraints(modifier = Modifier.weight(1f)) {
+                val valueMaxWidth = maxWidth * ValueMaxWidthFraction
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(headline),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (valueLabel != null) {
+                        Text(
+                            text = valueLabel,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.widthIn(max = valueMaxWidth),
+                        )
+                    }
+                }
+            }
             if (valueLabel != null) {
-                Text(
-                    text = valueLabel,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.weight(3f),
-                )
                 Spacer(Modifier.width(ServerToolsRowTrailingGap))
             }
             Icon(
