@@ -78,6 +78,9 @@ internal fun sideSheetWidth(windowWidth: Dp): Dp = minOf(windowWidth * SideSheet
 // Space around the sheet content, kept clear of the status and navigation bars.
 private val SideSheetPadding = 8.dp
 
+// Extra space on each side of the headline row, so the headline and close button sit 16dp from the panel edges.
+private val SideSheetTitleInset = 8.dp
+
 // Space between the headline row and the sheet content.
 private val SideSheetHeaderGap = 16.dp
 
@@ -206,7 +209,9 @@ internal fun ModalSideSheetContent(
                 .padding(SideSheetPadding),
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = SideSheetTitleInset),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {

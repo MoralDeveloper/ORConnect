@@ -200,6 +200,17 @@ class ModalSideSheetTest {
         assertEquals(with(composeTestRule.density) { 500.dp.toPx() }, panelWidth.toFloat(), 1f)
     }
 
+    @Test
+    fun theHeadlineSitsSixteenDpFromThePanelEdge() {
+        setSheet {}
+
+        val panel = composeTestRule.onNode(hasTestTag(ModalSideSheetPanelTag), useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInWindow
+        val headline = composeTestRule.onNodeWithText(HEADLINE, useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInWindow
+        assertEquals(with(composeTestRule.density) { 16.dp.toPx() }, headline.left - panel.left, 1f)
+    }
+
     private fun setSheet(onDismissRequest: () -> Unit) {
         composeTestRule.setContent {
             AIChatTheme {
