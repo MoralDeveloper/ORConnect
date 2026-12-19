@@ -202,7 +202,8 @@ fun InputBar(
     var reopening by remember { mutableStateOf(false) }
     // The highest keyboard inset since it was last fully hidden. A smaller inset means the keyboard is hiding.
     var imePeakBottom by remember { mutableIntStateOf(0) }
-    var menuExpanded by remember { mutableStateOf(false) }
+    // Saved so that the plus menu stays open across a rotation.
+    var menuExpanded by rememberSaveable { mutableStateOf(false) }
     // Saved so that the camera sheet stays open across a rotation.
     var cameraOpen by rememberSaveable { mutableStateOf(false) }
     val expansion by animateDpAsState(

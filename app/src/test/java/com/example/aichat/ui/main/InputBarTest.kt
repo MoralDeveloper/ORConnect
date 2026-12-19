@@ -19,6 +19,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -470,6 +471,28 @@ class InputBarTest {
             assertEquals(old.top, new.top, 0.5f)
             assertEquals(old.bottom, new.bottom, 0.5f)
         }
+    }
+
+    @Test
+    fun theOpenPlusMenuSurvivesAStateRestore() {
+        val restorationTester = StateRestorationTester(composeTestRule)
+        restorationTester.setContent {
+            AIChatTheme {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                    InputBar(
+                        text = input.value,
+                        onTextChange = { input.value = it },
+                        imeInsets = FakeImeInsets(imeBottom),
+                    )
+                }
+            }
+        }
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
+        composeTestRule.waitForIdle()
+
+        restorationTester.emulateSavedInstanceStateRestore()
+
+        composeTestRule.onNodeWithText(context.getString(R.string.camera)).assertIsDisplayed()
     }
 
     @Test
