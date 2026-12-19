@@ -125,6 +125,10 @@ private val InputBarBottomSpacing = 12.dp
 // with the reference layout.
 private val InputBarSideInset = 25.dp
 
+// Widest the input bar may grow, including its side inset. The bar stays at this width on expanded windows while the
+// rest of the screen fills the window. It equals the old 640dp content cap less the main content's 18dp side padding.
+private val InputBarMaxWidth = 604.dp
+
 // Space between messages, and the widest a message bubble may grow before it wraps.
 private val MessageSpacing = 12.dp
 private val MaxBubbleWidth = 480.dp
@@ -330,6 +334,7 @@ fun MainContent(
                     .fillMaxWidth()
                     .barBackground(MaterialTheme.colorScheme.background, fadeAtBottom = false)
                     .onSizeChanged { inputBarHeight = with(density) { it.height.toDp() } },
+                contentAlignment = Alignment.BottomCenter,
             ) {
                 InputBar(
                     text = uiState.inputText,
@@ -345,6 +350,7 @@ fun MainContent(
                     onMediaSelected = onMediaSelected,
                     onMediaRemove = onMediaRemove,
                     modifier = Modifier
+                        .widthIn(max = InputBarMaxWidth)
                         .padding(start = InputBarSideInset, end = InputBarSideInset, bottom = InputBarBottomSpacing),
                 )
             }
