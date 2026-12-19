@@ -28,11 +28,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldDecorator
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FloatingActionButtonMenu
 import androidx.compose.material3.FloatingActionButtonMenuItem
@@ -52,6 +56,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -76,6 +81,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
@@ -88,6 +94,7 @@ import com.example.aichat.data.chat.pickedFile
 import com.example.aichat.ui.theme.AIChatTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal const val InputBarTestTag = "InputBar"
@@ -359,6 +366,11 @@ internal fun InputBarContent(
     // The bar's full height, which grows with the text. The menu is lifted above it.
     val density = LocalDensity.current
     var barHeight by remember { mutableStateOf(InputBarMinHeight) }
+    // The text scrolls inside this state once it reaches InputBarMaxLines, and the caret is kept in view.
+    val fieldScrollState = rememberScrollState()
+    val caretRequester = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
+    val fieldMaxHeight = with(density) { MaterialTheme.typography.titleLarge.lineHeight.toDp() } * InputBarMaxLines
     // The menu opens above the bar as an overlay, so it takes no space and the content above the bar stays put.
     Box(modifier = modifier.fillMaxWidth().expandedWidth(expansion)) {
         FloatingActionButtonMenu(
@@ -466,33 +478,51 @@ internal fun InputBarContent(
                         )
                     }
                     Spacer(Modifier.width(LeadingTextGap))
-                    BasicTextField(
-                        state = fieldState,
-                        // Enter inserts a line break, and the keyboard shows a return key for it.
-                        lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = InputBarMaxLines),
-                        textStyle = MaterialTheme.typography.titleLarge.copy(
-                            color = MaterialTheme.colorScheme.onSurface,
-                        ),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        // At least the height of the icon buttons, so one line is centered on the same line as the icons.
-                        modifier = fieldModifier
+                    // The field is not limited to lines itself. This box holds up to InputBarMaxLines and scrolls the
+                    // field, so the caret is brought into view from each new layout. The field's own scroll follows the
+                    // caret one edit late, which hid the newest line.
+                    Box(
+                        modifier = Modifier
                             .weight(1f)
-                            .heightIn(min = ActionButtonSize),
-                        decorator = TextFieldDecorator { innerTextField ->
-                            Box(contentAlignment = Alignment.CenterStart) {
-                                if (showPlaceholder) {
-                                    Text(
-                                        text = stringResource(R.string.input_placeholder),
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                            .heightIn(max = fieldMaxHeight)
+                            .verticalScroll(fieldScrollState),
+                    ) {
+                        BasicTextField(
+                            state = fieldState,
+                            // Enter inserts a line break, and the keyboard shows a return key for it.
+                            lineLimits = TextFieldLineLimits.MultiLine(),
+                            textStyle = MaterialTheme.typography.titleLarge.copy(
+                                color = MaterialTheme.colorScheme.onSurface,
+                            ),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            onTextLayout = { getLayout ->
+                                scope.launch {
+                                    val layout = getLayout() ?: return@launch
+                                    val caret = fieldState.selection.end.coerceIn(0, layout.layoutInput.text.length)
+                                    caretRequester.bringIntoView(layout.getCursorRect(caret))
                                 }
-                                innerTextField()
-                            }
-                        },
-                    )
+                            },
+                            // At least the height of the icon buttons, so one line is centered on the same line as the icons.
+                            modifier = fieldModifier
+                                .fillMaxWidth()
+                                .heightIn(min = ActionButtonSize)
+                                .bringIntoViewRequester(caretRequester),
+                            decorator = TextFieldDecorator { innerTextField ->
+                                Box(contentAlignment = Alignment.CenterStart) {
+                                    if (showPlaceholder) {
+                                        Text(
+                                            text = stringResource(R.string.input_placeholder),
+                                            style = MaterialTheme.typography.titleLarge,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    innerTextField()
+                                }
+                            },
+                        )
+                    }
                     IconButton(
                         onClick = {},
                         modifier = Modifier.size(ActionButtonSize),
