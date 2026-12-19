@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
@@ -73,7 +74,9 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -371,15 +374,30 @@ internal fun InputBarContent(
     val caretRequester = remember { BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
     val fieldMaxHeight = with(density) { MaterialTheme.typography.titleLarge.lineHeight.toDp() } * InputBarMaxLines
+    // The menu can be no taller than the space between the top of the bar and the top of the screen. It scrolls
+    // when its items do not fit in that space, such as in a short landscape window.
+    val topInset = WindowInsets.safeDrawing.getTop(density).toFloat()
+    // Zero until the bar is placed. A scrolling menu must never be measured with an unbounded height.
+    var menuMaxHeight by remember { mutableStateOf(0.dp) }
+    val menuScrollState = rememberScrollState()
     // The menu opens above the bar as an overlay, so it takes no space and the content above the bar stays put.
-    Box(modifier = modifier.fillMaxWidth().expandedWidth(expansion)) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .expandedWidth(expansion)
+            .onGloballyPositioned { coordinates ->
+                val spaceAboveBar = (coordinates.positionInWindow().y - topInset).coerceAtLeast(0f)
+                menuMaxHeight = with(density) { spaceAboveBar.toDp() }
+            },
+    ) {
         FloatingActionButtonMenu(
             expanded = menuExpanded,
             button = {},
             horizontalAlignment = Alignment.Start,
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .liftedBy(barHeight + menuGap),
+                .liftedBy(barHeight + menuGap, maxHeight = menuMaxHeight)
+                .verticalScroll(menuScrollState),
         ) {
             InputBarMenuItem(
                 label = R.string.camera,
@@ -633,8 +651,10 @@ private fun Modifier.expandedWidth(extra: Dp): Modifier = layout { measurable, c
  * Moves the content up by [lift] from the bottom of its parent without giving it any space there. The content
  * is drawn and hit-tested outside the parent's bounds, so it can overlap the layout above the parent.
  */
-private fun Modifier.liftedBy(lift: Dp): Modifier = layout { measurable, constraints ->
-    val placeable = measurable.measure(Constraints(maxWidth = constraints.maxWidth))
+private fun Modifier.liftedBy(lift: Dp, maxHeight: Dp): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(
+        Constraints(maxWidth = constraints.maxWidth, maxHeight = maxHeight.roundToPx()),
+    )
     val liftPx = lift.roundToPx()
     layout(0, 0) {
         placeable.placeRelative(x = 0, y = -(placeable.height + liftPx))

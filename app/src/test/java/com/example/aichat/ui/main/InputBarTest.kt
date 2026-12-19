@@ -2,6 +2,8 @@ package com.example.aichat.ui.main
 
 import android.net.Uri
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -30,10 +32,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.aichat.R
@@ -349,14 +353,17 @@ class InputBarTest {
         val menuExpanded = mutableStateOf(false)
         composeTestRule.setContent {
             AIChatTheme {
-                InputBarContent(
-                    fieldState = rememberTextFieldState(),
-                    showPlaceholder = true,
-                    expansion = 0.dp,
-                    menuExpanded = menuExpanded.value,
-                    onMenuExpandedChange = { menuExpanded.value = it },
-                    onGalleryClick = { requests++ },
-                )
+                // The bar sits at the bottom of the screen, as in the main screen, so the menu has room above it.
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                    InputBarContent(
+                        fieldState = rememberTextFieldState(),
+                        showPlaceholder = true,
+                        expansion = 0.dp,
+                        menuExpanded = menuExpanded.value,
+                        onMenuExpandedChange = { menuExpanded.value = it },
+                        onGalleryClick = { requests++ },
+                    )
+                }
             }
         }
 
@@ -510,6 +517,18 @@ class InputBarTest {
     }
 
     @Test
+    fun aMenuTallerThanTheSpaceAboveTheBarScrollsInsteadOfLeavingItemsOffscreen() {
+        showInputBar(modelSelected = true, screenHeight = 240.dp)
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
+        composeTestRule.waitForIdle()
+
+        // The first item is on screen, and the last one can be scrolled into view.
+        composeTestRule.onNodeWithText(context.getString(R.string.camera)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.model_settings)).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
     fun theVoiceModeButtonShowsWhileTheInputIsEmpty() {
         showInputBar()
 
@@ -622,10 +641,16 @@ class InputBarTest {
         onChatSettingsClick: () -> Unit = {},
         modelSelected: Boolean = false,
         onModelSettingsClick: () -> Unit = {},
+        screenHeight: Dp? = null,
     ) {
         composeTestRule.setContent {
             AIChatTheme {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                val screen = if (screenHeight == null) {
+                    Modifier.fillMaxSize()
+                } else {
+                    Modifier.fillMaxWidth().height(screenHeight)
+                }
+                Box(modifier = screen, contentAlignment = Alignment.BottomCenter) {
                     CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
                         InputBar(
                             text = input.value,
