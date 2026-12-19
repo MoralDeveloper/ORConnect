@@ -1,5 +1,6 @@
 package com.example.aichat.data.chat
 
+import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -82,5 +83,29 @@ class ChatAttachmentsTest {
         assertNull(attachments.read(removed))
         assertNotNull(attachments.read(kept))
         assertFalse(File(directory, removed).exists())
+    }
+
+    @Test
+    fun aFileWrittenInChunksIsTheSameDataUrlAsItsWholeDataUrl() {
+        // Sizes around the chunk size and in each remainder mod 3, so the padding of the last chunk is covered.
+        val chunk = 3 * 16 * 1024
+        for (size in listOf(0, 1, 2, 3, 4, chunk - 1, chunk, chunk + 1, 2 * chunk + 2)) {
+            val bytes = ByteArray(size) { (it * 31 % 256).toByte() }
+            val reference = attachments.save("image/png", bytes)
+
+            val written = Buffer()
+            attachments.openDataUrl(reference)!!.use { it.writeTo(written) }
+
+            assertEquals("size $size", attachments.dataUrl(reference), written.readUtf8())
+        }
+    }
+
+    @Test
+    fun aMissingFileIsNotOpenedForChunkedWriting() {
+        val reference = attachments.save("image/png", byteArrayOf(1))
+        File(directory, reference).delete()
+
+        assertNull(attachments.openDataUrl(reference))
+        assertNull(attachments.openDataUrl("not-a-reference"))
     }
 }

@@ -21,7 +21,6 @@ import kotlin.time.Duration.Companion.seconds
 private const val ChatDirectoryName = "chats"
 private const val LegacyChatHistoryFileName = "chats.json"
 private const val AttachmentsDirectoryName = "attachments"
-private const val RequestLogTag = "OpenRouterRequest"
 private const val StreamLogTag = "OpenRouterStream"
 
 // Logcat drops lines longer than about 4000 bytes, so a long JSON is logged in pieces of this many characters.
@@ -50,7 +49,6 @@ class MainActivity : ComponentActivity() {
         OpenRouterChatService(
             client = OkHttpClient.Builder().readTimeout(60.seconds).build(),
             attachments = chatAttachments,
-            onRequest = { body -> if (isDebuggable()) logJson(RequestLogTag, body) },
             onStreamPayload = { payload -> if (isDebuggable()) logJson(StreamLogTag, payload) },
         )
     }

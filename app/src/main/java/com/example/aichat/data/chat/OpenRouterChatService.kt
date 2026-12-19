@@ -33,13 +33,12 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okio.BufferedSource
 import java.io.EOFException
@@ -175,8 +174,9 @@ class ChatInterruptedException : IOException("The stream ended before it was com
  * [ChatService] over OkHttp. The request is streamed: the body is read line by line as it arrives, so each text
  * fragment is emitted as soon as its line is complete. Cancelling the collector cancels the HTTP call.
  *
- * The files of the attachments in [attachments] are read when each request is built, so a conversation holds only
- * their references. An attachment whose file is missing is left out of the request.
+ * The files of the attachments in [attachments] are read while the request body is sent, in chunks, so a conversation
+ * holds only their references and no request holds a whole file as one String. An attachment whose file is missing is
+ * left out of the request.
  *
  * With tools, a round whose reply calls tools runs those calls, sends their results back, and streams the model's
  * next round. Each round's tool calls are collected by index as their fragments arrive, and are read once the round ends.
@@ -185,8 +185,6 @@ class OpenRouterChatService(
     private val client: OkHttpClient,
     private val attachments: ChatAttachments,
     private val endpoint: String = DefaultEndpoint,
-    /** Receives the JSON body of each request before it is sent. It is not called by default. */
-    private val onRequest: (String) -> Unit = {},
     /** Receives the raw JSON payload of each streamed `data:` event as it arrives, or the whole body of a response that was not streamed. It is not called by default. */
     private val onStreamPayload: (String) -> Unit = {},
 ) : ChatService {
@@ -284,12 +282,11 @@ class OpenRouterChatService(
         tools: List<JsonElement>?,
         options: RequestOptions,
     ): StreamedRound {
-        val body = RequestJson.encodeToString(
+        val fields = RequestJson.encodeToJsonElement(
             ResponsesRequest.serializer(),
             ResponsesRequest(
                 model = model,
                 instructions = instructions,
-                input = inputOf(conversation, attachments),
                 stream = options.streaming,
                 tools = tools,
                 provider = providerPreferences(options.zeroDataRetention, options.providerTag),
@@ -308,13 +305,13 @@ class OpenRouterChatService(
                 repetitionPenalty = options.sampling.repetitionPenalty,
                 seed = options.sampling.seed,
             ),
-        )
-        onRequest(body)
+        ).jsonObject
+        val body = ResponsesRequestBody(fields, inputOf(conversation), attachments)
         val request = Request.Builder()
             .url(endpoint)
             .header("Authorization", "Bearer $apiKey")
             .apply { OpenRouterAttribution.headers.forEach { (name, value) -> header(name, value) } }
-            .post(body.toRequestBody(JsonMediaType))
+            .post(body)
             .build()
         val call = client.newCall(request)
         // Reading the body blocks, so it cannot notice cancellation on its own. The call is cancelled instead.
@@ -431,7 +428,6 @@ class OpenRouterChatService(
     private class ResponsesRequest(
         val model: String,
         val instructions: String,
-        val input: List<JsonElement>,
         val stream: Boolean,
         val tools: List<JsonElement>? = null,
         val provider: ProviderPreferences? = null,
@@ -468,10 +464,6 @@ class OpenRouterChatService(
 
     private companion object {
         const val DefaultEndpoint = "https://openrouter.ai/api/v1/responses"
-        val JsonMediaType = "application/json".toMediaType()
-
-        /** Null properties are left out of the request, so an unset `tools` or `provider` is not sent as null. */
-        val RequestJson = Json { explicitNulls = false }
     }
 }
 
@@ -494,13 +486,13 @@ private class RequestOptions(
  * user message is input text, and an assistant message is output text, with its shell runs and function calls. The
  * result of a call is a function call output.
  */
-private fun inputOf(conversation: List<ChatMessage>, attachments: ChatAttachments): List<JsonElement> =
+private fun inputOf(conversation: List<ChatMessage>): List<InputItem> =
     conversation.flatMapIndexed { index, message ->
         when (message.role) {
-            ChatRole.SYSTEM -> listOf(inputMessage("system", message.content))
-            ChatRole.USER -> listOf(userMessage(message, attachments))
-            ChatRole.ASSISTANT -> assistantInputs(index, message)
-            ChatRole.TOOL -> listOf(functionCallOutput(message.toolCallId.orEmpty(), message.content))
+            ChatRole.SYSTEM -> listOf(JsonItem(inputMessage("system", message.content)))
+            ChatRole.USER -> listOf(userMessage(message))
+            ChatRole.ASSISTANT -> assistantInputs(index, message).map(::JsonItem)
+            ChatRole.TOOL -> listOf(JsonItem(functionCallOutput(message.toolCallId.orEmpty(), message.content)))
         }
     }
 
@@ -555,55 +547,41 @@ private fun containerReferenceOf(conversation: List<ChatMessage>): String? =
 /**
  * A user message as input content: its text first, then each picture as an input image with automatic detail, as the
  * docs advise for images, then each video as an input video, each audio file as an input audio, and each document as
- * an input file, named when it has a name. Each attachment is read from its file here, and left out when the file is
- * missing.
+ * an input file, named when it has a name. The files are read when the body is written (see [ResponsesRequestBody]),
+ * and a file that is missing is left out.
  */
-private fun userMessage(message: ChatMessage, attachments: ChatAttachments): JsonObject = buildJsonObject {
-    put("type", "message")
-    put("role", "user")
-    putJsonArray("content") {
-        addJsonObject {
+private fun userMessage(message: ChatMessage): UserItem = UserItem(
+    buildList {
+        add(JsonPart(buildJsonObject {
             put("type", "input_text")
             put("text", message.content)
-        }
+        }))
         message.images.forEach { reference ->
-            attachments.dataUrl(reference)?.let { dataUrl ->
-                addJsonObject {
-                    put("type", "input_image")
-                    put("image_url", dataUrl)
-                    put("detail", "auto")
-                }
-            }
+            add(FilePart(buildJsonObject {
+                put("type", "input_image")
+                put("detail", "auto")
+            }, dataKey = "image_url", reference = reference))
         }
         message.videos.forEach { reference ->
-            attachments.dataUrl(reference)?.let { dataUrl ->
-                addJsonObject {
-                    put("type", "input_video")
-                    put("video_url", dataUrl)
-                }
-            }
+            add(FilePart(buildJsonObject { put("type", "input_video") }, dataKey = "video_url", reference = reference))
         }
         // The Responses API takes audio as a data URL, such as data:audio/wav;base64,...
         message.audios.forEach { reference ->
-            attachments.dataUrl(reference)?.let { dataUrl ->
-                addJsonObject {
-                    put("type", "input_audio")
-                    put("audio_url", dataUrl)
-                }
-            }
+            add(FilePart(buildJsonObject { put("type", "input_audio") }, dataKey = "audio_url", reference = reference))
         }
         // The Responses API takes a document as a data URL in file_data, with its name in filename when it has one.
         message.files.forEachIndexed { index, reference ->
-            attachments.dataUrl(reference)?.let { dataUrl ->
-                addJsonObject {
+            add(FilePart(
+                buildJsonObject {
                     put("type", "input_file")
                     message.fileNames.getOrNull(index)?.let { put("filename", it) }
-                    put("file_data", dataUrl)
-                }
-            }
+                },
+                dataKey = "file_data",
+                reference = reference,
+            ))
         }
     }
-}
+)
 
 private fun inputMessage(role: String, text: String): JsonObject = buildJsonObject {
     put("type", "message")

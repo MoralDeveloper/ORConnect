@@ -1,7 +1,10 @@
 package com.example.aichat.data.chat
 
+import okio.BufferedSink
+import java.io.Closeable
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.util.Base64
 import java.util.UUID
 
@@ -60,6 +63,20 @@ class ChatAttachments(private val directory: File) {
         return "$DataPrefix$label$Base64Marker${Base64.getEncoder().encodeToString(bytes)}"
     }
 
+    /**
+     * Opens the file [reference] to be written as a data URL by [DataUrlFile.writeTo]. Returns null when the file is
+     * missing or cannot be read. The result must be closed.
+     */
+    fun openDataUrl(reference: String): DataUrlFile? {
+        val label = labelOf(reference) ?: return null
+        val input = try {
+            fileOf(reference)?.inputStream()
+        } catch (error: IOException) {
+            null
+        } ?: return null
+        return DataUrlFile(label, input)
+    }
+
     /** Deletes the files that [references] name. A file that is already gone is skipped. */
     fun delete(references: Iterable<String>) {
         references.forEach { reference -> fileOf(reference)?.delete() }
@@ -70,6 +87,51 @@ class ChatAttachments(private val directory: File) {
 
     private fun labelOf(reference: String): String? =
         if (ReferencePattern.matches(reference)) reference.substringAfter('.').replace('_', '/') else null
+
+    /**
+     * An attachment file, open to be written as a base64 data URL in chunks, so the whole URL is never held in memory.
+     * Close it when done.
+     */
+    class DataUrlFile internal constructor(private val label: String, private val input: InputStream) : Closeable {
+
+        /**
+         * Writes the data URL, such as `data:image/png;base64,...`, to [sink], reading and encoding the file in chunks.
+         */
+        fun writeTo(sink: BufferedSink) {
+            sink.writeUtf8("$DataPrefix$label$Base64Marker")
+            val encoder = Base64.getEncoder()
+            val chunk = ByteArray(ChunkBytes)
+            while (true) {
+                val count = readChunk(chunk)
+                if (count == 0) return
+                // Each full chunk is a multiple of three bytes, so its encoding has no padding and the chunks join up.
+                // Only the last chunk can be shorter, and its padding is the padding of the whole data.
+                sink.write(encoder.encode(chunk.copyOf(count)))
+            }
+        }
+
+        /**
+         * Fills [buffer] from the file and returns how many bytes it holds. It is shorter only at the end of the file.
+         */
+        private fun readChunk(buffer: ByteArray): Int {
+            var total = 0
+            while (total < buffer.size) {
+                val count = input.read(buffer, total, buffer.size - total)
+                if (count < 0) break
+                total += count
+            }
+            return total
+        }
+
+        override fun close() {
+            input.close()
+        }
+
+        private companion object {
+            // A multiple of three, so every chunk but the last encodes without padding.
+            const val ChunkBytes = 3 * 16 * 1024
+        }
+    }
 
     private companion object {
         const val DataPrefix = "data:"

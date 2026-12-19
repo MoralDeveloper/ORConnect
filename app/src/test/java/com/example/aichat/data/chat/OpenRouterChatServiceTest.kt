@@ -35,6 +35,7 @@ import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.ui.reply.parseChartSpec
 import java.io.File
 import java.time.ZoneId
+import java.util.Base64
 import java.util.concurrent.TimeUnit
 
 class OpenRouterChatServiceTest {
@@ -257,6 +258,44 @@ class OpenRouterChatServiceTest {
 
         val input = bodyOf(server.takeRequest())["input"]!!.jsonArray.single().jsonObject
         assertEquals(listOf("input_text"), input["content"]!!.jsonArray.map { it.jsonObject["type"]?.jsonPrimitive?.contentOrNull })
+    }
+
+    @Test
+    fun aLargeAttachmentIsSentAsItsWholeDataUrlInTheStreamedBody() {
+        enqueueStream(event("[DONE]"))
+        val bytes = ByteArray(300_001) { (it % 253).toByte() }
+        val dataUrl = "data:image/png;base64," + Base64.getEncoder().encodeToString(bytes)
+
+        runBlocking {
+            service.streamReply(
+                apiKey = "sk-test",
+                model = "google/gemini-3-flash-preview",
+                messages = listOf(ChatMessage(ChatRole.USER, "Big", images = listOf(stored(dataUrl)))),
+            ).collect {}
+        }
+
+        val parts = bodyOf(server.takeRequest())["input"]!!.jsonArray.single().jsonObject["content"]!!.jsonArray
+        assertEquals(dataUrl, parts.last().jsonObject["image_url"]?.jsonPrimitive?.contentOrNull)
+    }
+
+    @Test
+    fun aMissingAttachmentFileIsLeftOutOfTheStreamedBodyWithoutBreakingIt() {
+        enqueueStream(event("[DONE]"))
+        val second = "data:image/jpeg;base64,BBBB"
+        val missing = stored("data:image/png;base64,AAAA")
+        File(File(folder.root, "attachments"), missing).delete()
+
+        runBlocking {
+            service.streamReply(
+                apiKey = "sk-test",
+                model = "google/gemini-3-flash-preview",
+                messages = listOf(ChatMessage(ChatRole.USER, "Two", images = listOf(missing, stored(second)))),
+            ).collect {}
+        }
+
+        val parts = bodyOf(server.takeRequest())["input"]!!.jsonArray.single().jsonObject["content"]!!.jsonArray
+        assertEquals(listOf("input_text", "input_image"), parts.map { it.jsonObject["type"]?.jsonPrimitive?.contentOrNull })
+        assertEquals(second, parts.last().jsonObject["image_url"]?.jsonPrimitive?.contentOrNull)
     }
 
     @Test
