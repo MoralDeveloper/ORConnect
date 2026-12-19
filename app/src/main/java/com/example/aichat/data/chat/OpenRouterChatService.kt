@@ -64,7 +64,10 @@ data class ChatMessage(
     val content: String,
     @SerialName("tool_calls") val toolCalls: List<ToolCall>? = null,
     @SerialName("tool_call_id") val toolCallId: String? = null,
-    /** Pictures sent with a user message, as base64 data URLs. They are kept so later requests show them to the model again. */
+    /**
+     * Pictures sent with a user message, as references to their files in [ChatAttachments]. They are kept so later
+     * requests show them to the model again.
+     */
     val images: List<String> = emptyList(),
     /**
      * The size in pixels of each picture in [images], in the same order, so a saved chat can reserve the height of its
@@ -72,32 +75,28 @@ data class ChatMessage(
      * size was not read.
      */
     val imageSizes: List<PictureSize?> = emptyList(),
-    /** Videos sent with a user message, as base64 data URLs. They are kept so later requests show them to the model again. */
+    /** Videos sent with a user message, as references to their files in [ChatAttachments]. */
     val videos: List<String> = emptyList(),
     /**
-     * The preview of each video in [videos], in the same order, as a JPEG data URL. It is the thumbnail the input showed
-     * for the video, and a saved chat shows it in place of the video. Null for a video without a preview. It is not sent
-     * to the model.
+     * The preview of each video in [videos], in the same order, as a reference to a JPEG file. It is the thumbnail the
+     * input showed for the video, and a saved chat shows it in place of the video. Null for a video without a preview.
+     * It is not sent to the model.
      */
     val videoPreviews: List<String?> = emptyList(),
     /**
-     * The size in pixels of each preview in [videoPreviews], in the same order, so a saved chat can reserve the height of
-     * its videos before their previews are decoded. Null for a video without a preview.
+     * The size in pixels of each preview in [videoPreviews], in the same order, so a saved chat can reserve the height
+     * of its videos before their previews are decoded. Null for a video without a preview.
      */
     val videoSizes: List<PictureSize?> = emptyList(),
-    /**
-     * Audio files sent with a user message, as base64 data URLs. They are kept so later requests send them to the model
-     * again.
-     */
+    /** Audio files sent with a user message, as references to their files in [ChatAttachments]. */
     val audios: List<String> = emptyList(),
     /**
-     * The file name of each audio file in [audios], in the same order, shown in place of the file in the chat. Null for a
-     * file without a name.
+     * The file name of each audio file in [audios], in the same order, shown in place of the file in the chat. Null for
+     * a file without a name.
      */
     val audioNames: List<String?> = emptyList(),
     /**
-     * Documents sent with a user message, such as PDFs or text files, as base64 data URLs. They are kept so later requests
-     * send them to the model again.
+     * Documents sent with a user message, such as PDFs or text files, as references to their files in [ChatAttachments].
      */
     val files: List<String> = emptyList(),
     /**
@@ -106,6 +105,7 @@ data class ChatMessage(
      */
     val fileNames: List<String?> = emptyList(),
 )
+
 
 /** The size of a picture in pixels, as recorded with a chat message. */
 @Serializable
@@ -175,11 +175,15 @@ class ChatInterruptedException : IOException("The stream ended before it was com
  * [ChatService] over OkHttp. The request is streamed: the body is read line by line as it arrives, so each text
  * fragment is emitted as soon as its line is complete. Cancelling the collector cancels the HTTP call.
  *
+ * The files of the attachments in [attachments] are read when each request is built, so a conversation holds only
+ * their references. An attachment whose file is missing is left out of the request.
+ *
  * With tools, a round whose reply calls tools runs those calls, sends their results back, and streams the model's
  * next round. Each round's tool calls are collected by index as their fragments arrive, and are read once the round ends.
  */
 class OpenRouterChatService(
     private val client: OkHttpClient,
+    private val attachments: ChatAttachments,
     private val endpoint: String = DefaultEndpoint,
     /** Receives the JSON body of each request before it is sent. It is not called by default. */
     private val onRequest: (String) -> Unit = {},
@@ -285,7 +289,7 @@ class OpenRouterChatService(
             ResponsesRequest(
                 model = model,
                 instructions = instructions,
-                input = inputOf(conversation),
+                input = inputOf(conversation, attachments),
                 stream = options.streaming,
                 tools = tools,
                 provider = providerPreferences(options.zeroDataRetention, options.providerTag),
@@ -490,11 +494,11 @@ private class RequestOptions(
  * user message is input text, and an assistant message is output text, with its shell runs and function calls. The
  * result of a call is a function call output.
  */
-private fun inputOf(conversation: List<ChatMessage>): List<JsonElement> =
+private fun inputOf(conversation: List<ChatMessage>, attachments: ChatAttachments): List<JsonElement> =
     conversation.flatMapIndexed { index, message ->
         when (message.role) {
             ChatRole.SYSTEM -> listOf(inputMessage("system", message.content))
-            ChatRole.USER -> listOf(userMessage(message))
+            ChatRole.USER -> listOf(userMessage(message, attachments))
             ChatRole.ASSISTANT -> assistantInputs(index, message)
             ChatRole.TOOL -> listOf(functionCallOutput(message.toolCallId.orEmpty(), message.content))
         }
@@ -551,9 +555,10 @@ private fun containerReferenceOf(conversation: List<ChatMessage>): String? =
 /**
  * A user message as input content: its text first, then each picture as an input image with automatic detail, as the
  * docs advise for images, then each video as an input video, each audio file as an input audio, and each document as
- * an input file, named when it has a name.
+ * an input file, named when it has a name. Each attachment is read from its file here, and left out when the file is
+ * missing.
  */
-private fun userMessage(message: ChatMessage): JsonObject = buildJsonObject {
+private fun userMessage(message: ChatMessage, attachments: ChatAttachments): JsonObject = buildJsonObject {
     put("type", "message")
     put("role", "user")
     putJsonArray("content") {
@@ -561,32 +566,40 @@ private fun userMessage(message: ChatMessage): JsonObject = buildJsonObject {
             put("type", "input_text")
             put("text", message.content)
         }
-        message.images.forEach { dataUrl ->
-            addJsonObject {
-                put("type", "input_image")
-                put("image_url", dataUrl)
-                put("detail", "auto")
+        message.images.forEach { reference ->
+            attachments.dataUrl(reference)?.let { dataUrl ->
+                addJsonObject {
+                    put("type", "input_image")
+                    put("image_url", dataUrl)
+                    put("detail", "auto")
+                }
             }
         }
-        message.videos.forEach { dataUrl ->
-            addJsonObject {
-                put("type", "input_video")
-                put("video_url", dataUrl)
+        message.videos.forEach { reference ->
+            attachments.dataUrl(reference)?.let { dataUrl ->
+                addJsonObject {
+                    put("type", "input_video")
+                    put("video_url", dataUrl)
+                }
             }
         }
         // The Responses API takes audio as a data URL, such as data:audio/wav;base64,...
-        message.audios.forEach { dataUrl ->
-            addJsonObject {
-                put("type", "input_audio")
-                put("audio_url", dataUrl)
+        message.audios.forEach { reference ->
+            attachments.dataUrl(reference)?.let { dataUrl ->
+                addJsonObject {
+                    put("type", "input_audio")
+                    put("audio_url", dataUrl)
+                }
             }
         }
         // The Responses API takes a document as a data URL in file_data, with its name in filename when it has one.
-        message.files.forEachIndexed { index, dataUrl ->
-            addJsonObject {
-                put("type", "input_file")
-                message.fileNames.getOrNull(index)?.let { put("filename", it) }
-                put("file_data", dataUrl)
+        message.files.forEachIndexed { index, reference ->
+            attachments.dataUrl(reference)?.let { dataUrl ->
+                addJsonObject {
+                    put("type", "input_file")
+                    message.fileNames.getOrNull(index)?.let { put("filename", it) }
+                    put("file_data", dataUrl)
+                }
             }
         }
     }

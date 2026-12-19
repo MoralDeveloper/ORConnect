@@ -16,7 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
-import com.example.aichat.data.chat.SavedChat
+import com.example.aichat.data.chat.ChatSummary
 import com.example.aichat.ui.components.ModalSideSheetContent
 import com.example.aichat.ui.components.ModalSideSheetSide
 import com.example.aichat.ui.theme.AIChatTheme
@@ -110,7 +110,7 @@ private fun ChatActionsOnScreen(pinned: Boolean) {
 
 // Places the sheet panel at the start edge, as the dialog does on screen.
 @Composable
-private fun ChatHistoryOnScreen(chats: List<SavedChat>, actionsEnabled: Boolean = true) {
+private fun ChatHistoryOnScreen(chats: List<ChatSummary>, actionsEnabled: Boolean = true) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
         ModalSideSheetContent(headline = "Chats", onCloseClick = {}, side = ModalSideSheetSide.Start) {
             ChatHistoryContent(

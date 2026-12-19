@@ -1,5 +1,6 @@
 package com.example.aichat.ui.main
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -26,6 +27,7 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import com.example.aichat.R
+import com.example.aichat.data.chat.ChatAttachments
 import com.example.aichat.data.chat.ChatMessage
 import com.example.aichat.data.chat.ChatRole
 import com.example.aichat.data.chat.MaxAudioMegabytes
@@ -39,6 +41,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 class MainContentTest {
@@ -52,6 +55,10 @@ class MainContentTest {
     /** A 1 by 1 PNG, as a data URL. */
     private val sampleImage =
         "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+
+    /** The attachments of the chat, which hold the sample picture as a file, as a sent message does. */
+    private val attachments = ChatAttachments(File(context.filesDir, "main-content-attachments"))
+    private val sampleImageReference by lazy { requireNotNull(attachments.saveDataUrl(sampleImage)) }
 
     @Test
     fun openingTheMenuDoesNotMoveTheTitleOrSubtitle() {
@@ -187,7 +194,7 @@ class MainContentTest {
         val imageDescription = context.getString(R.string.sent_image_description)
         setMain(
             MainUiState(
-                messages = listOf(ChatMessage(ChatRole.USER, "What do you see?", images = listOf(sampleImage))),
+                messages = listOf(ChatMessage(ChatRole.USER, "What do you see?", images = listOf(sampleImageReference))),
             ),
         )
         composeTestRule.waitUntil(timeoutMillis = 5_000) {
@@ -591,18 +598,20 @@ class MainContentTest {
     ): (MainUiState) -> Unit {
         var state by mutableStateOf(uiState)
         composeTestRule.setContent {
-            AIChatTheme {
-                MainContent(
-                    uiState = state,
-                    onInputChange = {},
-                    onSend = {},
-                    onAddModelsOpenChange = onAddModelsOpenChange,
-                    onModelMenuOpenChange = onModelMenuOpenChange,
-                    onModelRemove = onModelRemove,
-                    onChatsOpenChange = onChatsOpenChange,
-                    onNewChat = onNewChat,
-                    onOpenSettings = {},
-                )
+            CompositionLocalProvider(LocalChatAttachments provides attachments) {
+                AIChatTheme {
+                    MainContent(
+                        uiState = state,
+                        onInputChange = {},
+                        onSend = {},
+                        onAddModelsOpenChange = onAddModelsOpenChange,
+                        onModelMenuOpenChange = onModelMenuOpenChange,
+                        onModelRemove = onModelRemove,
+                        onChatsOpenChange = onChatsOpenChange,
+                        onNewChat = onNewChat,
+                        onOpenSettings = {},
+                    )
+                }
             }
         }
         return { state = it }

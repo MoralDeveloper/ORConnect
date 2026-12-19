@@ -3,17 +3,18 @@ package com.example.aichat.ui.main
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.aichat.data.chat.ChatAttachments
 import com.example.aichat.data.chat.ChatHistoryRepository
 import com.example.aichat.data.chat.ChatInterruptedException
 import com.example.aichat.data.chat.ChatMessage
 import com.example.aichat.data.chat.ChatRole
 import com.example.aichat.data.chat.ChatService
+import com.example.aichat.data.chat.ChatSummary
+import com.example.aichat.data.chat.JpegPreviewLabel
+import com.example.aichat.data.chat.MediaKind
 import com.example.aichat.data.chat.MediaRead
 import com.example.aichat.data.chat.PictureSize
 import com.example.aichat.data.chat.SavedChat
-import com.example.aichat.data.chat.isAudioDataUrl
-import com.example.aichat.data.chat.isFileDataUrl
-import com.example.aichat.data.chat.isVideoDataUrl
 import com.example.aichat.data.chat.shortTitle
 import com.example.aichat.data.models.ModelProvider
 import com.example.aichat.data.models.ModelsRepository
@@ -160,7 +161,7 @@ data class MainUiState(
      */
     val nativeWebSearchModelIds: Set<String> = emptySet(),
     /** Saved chats, most recently updated first. */
-    val chats: List<SavedChat> = emptyList(),
+    val chats: List<ChatSummary> = emptyList(),
     /** The saved chat the conversation belongs to. It is null until the first message of a new chat is sent. */
     val currentChatId: String? = null,
     /** The model the user selected. It answers chat messages. Null when no model is selected. */
@@ -210,15 +211,20 @@ data class MainUiState(
 }
 
 /**
-  * A picked item ready to send: its data URL, the preview of a video, its size in pixels when it could be decoded, and
-  * the file name of an audio file or a document. A picture's size is the picture's; a video's is the size of its preview.
-  */
-private class EncodedMedia(val dataUrl: String, val preview: String?, val size: PictureSize?, val name: String?) {
-    val isVideo: Boolean get() = isVideoDataUrl(dataUrl)
-    val isAudio: Boolean get() = isAudioDataUrl(dataUrl)
-    val isFile: Boolean get() = isFileDataUrl(dataUrl)
-    val isPicture: Boolean get() = !isVideo && !isAudio && !isFile
-}
+ * A picked item saved as a file of the chat: the reference of its file, the reference of its video preview, its size
+ * in pixels when it could be decoded, and the file name of an audio file or a document. A picture's size is the
+ * picture's; a video's is the size of its preview.
+ */
+private class StoredMedia(
+    val kind: MediaKind,
+    val reference: String,
+    val preview: String?,
+    val size: PictureSize?,
+    val name: String?,
+)
+
+/** A picked item that is written to its files, with the references of the files. */
+private class SavedMedia(val read: MediaRead.Ready, val reference: String, val previewReference: String?)
 
 
 class MainViewModel(
@@ -226,8 +232,10 @@ class MainViewModel(
     private val chatService: ChatService,
     private val chatHistoryRepository: ChatHistoryRepository,
     private val modelsRepository: ModelsRepository,
-    // Reads a picked item as a data URL that can be sent, or says why it cannot be.
+    // Reads a picked item as bytes that can be sent, or says why it cannot be.
     private val readMedia: (Uri) -> MediaRead,
+    // Keeps the files of the pictures, videos, audio files, and documents of the chats.
+    private val attachments: ChatAttachments,
     random: Random = Random.Default,
     // Loads and saves run here. One thread runs them in the order they were started, so a save never overtakes
     // an earlier one.
@@ -361,22 +369,28 @@ class MainViewModel(
                     _uiState.update { it.copy(replyError = problem) }
                     return@launch
                 }
-                val media = encodeMedia(reads)
-                val pictures = media.filter { it.isPicture }
-                val videos = media.filter { it.isVideo }
-                val audios = media.filter { it.isAudio }
-                val files = media.filter { it.isFile }
+                val media = try {
+                    storeMedia(reads)
+                } catch (failure: IOException) {
+                    // The picked items could not be written, so nothing was sent and they stay in the input.
+                    _uiState.update { it.copy(replyError = ReplyError.UnreadableImage) }
+                    return@launch
+                }
+                val pictures = media.filter { it.kind == MediaKind.Picture }
+                val videos = media.filter { it.kind == MediaKind.Video }
+                val audios = media.filter { it.kind == MediaKind.Audio }
+                val files = media.filter { it.kind == MediaKind.File }
                 val history = state.messages + ChatMessage(
                     ChatRole.USER,
                     text,
-                    images = pictures.map { it.dataUrl },
+                    images = pictures.map { it.reference },
                     imageSizes = pictures.map { it.size },
-                    videos = videos.map { it.dataUrl },
+                    videos = videos.map { it.reference },
                     videoPreviews = videos.map { it.preview },
                     videoSizes = videos.map { it.size },
-                    audios = audios.map { it.dataUrl },
+                    audios = audios.map { it.reference },
                     audioNames = audios.map { it.name },
-                    files = files.map { it.dataUrl },
+                    files = files.map { it.reference },
                     fileNames = files.map { it.name },
                 )
                 _uiState.update {
@@ -416,12 +430,11 @@ class MainViewModel(
     private fun mediaProblem(model: OpenRouterModel, reads: List<MediaRead>): ReplyError? {
         for (read in reads) {
             val problem = when (read) {
-                is MediaRead.Ready -> when {
-                    isVideoDataUrl(read.dataUrl) -> if (model.supportsVideoInput) null else ReplyError.VideosNotSupported
-                    isAudioDataUrl(read.dataUrl) -> if (model.supportsAudioInput) null else ReplyError.AudioNotSupported
-                    isFileDataUrl(read.dataUrl) -> if (model.supportsFileInput) null else ReplyError.FilesNotSupported
-                    model.supportsImageInput -> null
-                    else -> ReplyError.ImagesNotSupported
+                is MediaRead.Ready -> when (read.kind) {
+                    MediaKind.Video -> if (model.supportsVideoInput) null else ReplyError.VideosNotSupported
+                    MediaKind.Audio -> if (model.supportsAudioInput) null else ReplyError.AudioNotSupported
+                    MediaKind.File -> if (model.supportsFileInput) null else ReplyError.FilesNotSupported
+                    MediaKind.Picture -> if (model.supportsImageInput) null else ReplyError.ImagesNotSupported
                 }
                 MediaRead.VideoTooLarge -> ReplyError.VideoTooLarge
                 MediaRead.AudioTooLarge -> ReplyError.AudioTooLarge
@@ -434,22 +447,45 @@ class MainViewModel(
     }
 
     /**
-      * Decodes each picture, and the preview of each video, in the order picked, to record its size in pixels, so the
-      * bubble of the message is drawn at its final size when it is added. An audio file or a document has neither, as
-      * it is shown by its name. Call it after [mediaProblem] has found every item readable.
-      */
-    private suspend fun encodeMedia(reads: List<MediaRead>): List<EncodedMedia> {
+     * Writes each picked item to a file of its own, and records its size in pixels. The pictures and video previews are
+     * decoded to record their sizes, so the bubble of the message is drawn at its final size when it is added. An audio
+     * file or a document has no size, as it is shown by its name. Writes run on the storage thread and decoding on the
+     * image thread. Call it after [mediaProblem] has found every item readable.
+     */
+    private suspend fun storeMedia(reads: List<MediaRead>): List<StoredMedia> {
         val ready = reads.filterIsInstance<MediaRead.Ready>()
-        return withContext(imageDispatcher) {
+        val saved = withContext(storageDispatcher) {
             ready.map { read ->
-                // A picture is shown as itself, and a video as its preview. An audio file or a document is not shown
-                // as a picture.
-                val shown = when {
-                    isAudioDataUrl(read.dataUrl) || isFileDataUrl(read.dataUrl) -> null
-                    isVideoDataUrl(read.dataUrl) -> read.preview
-                    else -> read.dataUrl
+                SavedMedia(
+                    read = read,
+                    reference = attachments.save(read.label, read.bytes),
+                    previewReference = read.preview?.let { attachments.save(JpegPreviewLabel, it) },
+                )
+            }
+        }
+        return withContext(imageDispatcher) {
+            saved.map { item ->
+                val read = item.read
+                val size = when (read.kind) {
+                    MediaKind.Picture -> prewarmSentImage(item.reference, read.bytes)?.pictureSize()
+                    MediaKind.Video -> {
+                        val preview = read.preview
+                        val reference = item.previewReference
+                        if (preview != null && reference != null) {
+                            prewarmSentImage(reference, preview)?.pictureSize()
+                        } else {
+                            null
+                        }
+                    }
+                    MediaKind.Audio, MediaKind.File -> null
                 }
-                EncodedMedia(read.dataUrl, read.preview, shown?.let { prewarmSentImage(it)?.pictureSize() }, read.name)
+                StoredMedia(
+                    kind = read.kind,
+                    reference = item.reference,
+                    preview = item.previewReference,
+                    size = size,
+                    name = read.name,
+                )
             }
         }
     }
@@ -681,12 +717,22 @@ class MainViewModel(
         _uiState.update { it.copy(messages = emptyList(), currentChatId = null, replyError = null) }
     }
 
-    /** Opens the saved chat [chatId] in the conversation. Ignored while a reply is streaming in. */
+    /**
+     * Opens the saved chat [chatId] in the conversation. Its messages are read from storage first, so the list only
+     * holds the summaries. Ignored while a reply is streaming in, or when the chat cannot be read.
+     */
     fun onChatSelect(chatId: String) {
-        val state = _uiState.value
-        if (state.replying) return
-        val chat = state.chats.firstOrNull { it.id == chatId } ?: return
-        _uiState.update { it.copy(messages = chat.messages, currentChatId = chat.id, replyError = null) }
+        if (_uiState.value.replying) return
+        viewModelScope.launch {
+            val chat = withContext(storageDispatcher) { chatHistoryRepository.loadChat(chatId) } ?: return@launch
+            _uiState.update { state ->
+                if (state.replying) {
+                    state
+                } else {
+                    state.copy(messages = chat.messages, currentChatId = chat.id, replyError = null)
+                }
+            }
+        }
     }
 
     /** Pins the saved chat [chatId], or unpins it when [pinned] is false. Ignored while a reply is streaming in. */
@@ -729,7 +775,7 @@ class MainViewModel(
     /**
      * Runs [change] on the storage thread and lists the chats it returns. A change that cannot be written is dropped.
      */
-    private fun changeSavedChats(change: (ChatHistoryRepository) -> List<SavedChat>) {
+    private fun changeSavedChats(change: (ChatHistoryRepository) -> List<ChatSummary>) {
         viewModelScope.launch {
             val chats = try {
                 withContext(storageDispatcher) { change(chatHistoryRepository) }

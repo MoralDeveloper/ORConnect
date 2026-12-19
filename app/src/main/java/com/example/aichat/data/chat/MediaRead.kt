@@ -6,7 +6,6 @@ import android.provider.OpenableColumns
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
-import java.util.Base64
 
 /**
  * The largest video that is sent, in megabytes. Its base64 form travels in one request, so the limit bounds the memory
@@ -30,8 +29,8 @@ private const val MaxFileBytes = MaxFileMegabytes * 1024 * 1024
 private val PictureMimeTypes = setOf("image/png", "image/jpeg", "image/webp", "image/gif")
 
 /**
- * The MIME types of the audio files the Responses API reads, mapped to the label each is sent with. Android reports some
- * WAV files as audio/x-wav, which is sent as audio/wav.
+ * The MIME types of the audio files the Responses API reads, mapped to the label each is sent with. Android reports
+ * some WAV files as audio/x-wav, which is sent as audio/wav.
  */
 private val AudioMimeTypes = mapOf(
     "audio/wav" to "audio/wav",
@@ -68,15 +67,25 @@ private val FileMimeTypes = setOf(
     "application/x-ndjson",
 )
 
+/** The kinds of picked item. Each kind is sent and shown differently. */
+enum class MediaKind { Picture, Video, Audio, File }
+
 /** The outcome of reading a picked item for a request. */
 sealed interface MediaRead {
     /**
-     * The item as a data URL, such as `data:image/png;base64,...`, `data:video/mp4;base64,...`,
-     * `data:audio/wav;base64,...`, or `data:application/pdf;base64,...`. A video also has [preview], the same JPEG
-     * thumbnail the input shows for it, or null when the system has none. An audio file or a document has [name], the
-     * file name the picker gives it, or null when it has none.
+     * The bytes of the item, and [label], the MIME type it is sent with, such as `image/png`, `video/mp4`, `audio/wav`,
+     * or `application/pdf`. A video also has [preview], the JPEG bytes of the thumbnail the input shows for it, or null
+     * when the system has none. An audio file or a document has [name], the file name the picker gives it, or null when
+     * it has none.
      */
-    data class Ready(val dataUrl: String, val preview: String? = null, val name: String? = null) : MediaRead
+    data class Ready(
+        val label: String,
+        val bytes: ByteArray,
+        val preview: ByteArray? = null,
+        val name: String? = null,
+    ) : MediaRead {
+        val kind: MediaKind get() = mediaKindOf(label)
+    }
 
     /** The item is a video larger than [MaxVideoMegabytes]. */
     data object VideoTooLarge : MediaRead
@@ -91,72 +100,62 @@ sealed interface MediaRead {
     data object Unreadable : MediaRead
 }
 
-/** True when [dataUrl] holds a video, which is sent as an input video rather than an input image. */
-internal fun isVideoDataUrl(dataUrl: String): Boolean = dataUrl.startsWith("data:video/")
-
-/** True when [dataUrl] holds an audio file, which is sent as an input audio rather than an input image. */
-internal fun isAudioDataUrl(dataUrl: String): Boolean = dataUrl.startsWith("data:audio/")
-
-/** True when [dataUrl] holds a document, which is sent as an input file rather than an input image. */
-internal fun isFileDataUrl(dataUrl: String): Boolean =
-    dataUrl.substringBefore(';').removePrefix("data:") in FileMimeTypes
-
 /**
- * [bytes] as a base64 data URL labelled with [mimeType], such as `data:image/png;base64,...`. The label is the real type
- * of the file, which the API needs. Returns null when [mimeType] is not a supported picture, video, audio, or document
- * type.
+ * The label the item of MIME type [mimeType] is sent with, such as `video/mov` for a QuickTime file, or null when the
+ * type is not a supported picture, video, audio, or document type.
  */
-internal fun mediaDataUrl(mimeType: String?, bytes: ByteArray): String? {
-    val label = when {
-        mimeType == null -> return null
-        mimeType in PictureMimeTypes || mimeType in FileMimeTypes -> mimeType
-        mimeType in AudioMimeTypes -> AudioMimeTypes.getValue(mimeType)
-        else -> VideoMimeTypes[mimeType] ?: return null
-    }
-    return "data:$label;base64,${Base64.getEncoder().encodeToString(bytes)}"
+internal fun mediaLabel(mimeType: String?): String? = when {
+    mimeType == null -> null
+    mimeType in PictureMimeTypes || mimeType in FileMimeTypes -> mimeType
+    mimeType in AudioMimeTypes -> AudioMimeTypes.getValue(mimeType)
+    else -> VideoMimeTypes[mimeType]
+}
+
+/** The kind of the item sent with [label], a label that [mediaLabel] returns. */
+internal fun mediaKindOf(label: String): MediaKind = when {
+    label in PictureMimeTypes -> MediaKind.Picture
+    label in FileMimeTypes -> MediaKind.File
+    label.startsWith("audio/") -> MediaKind.Audio
+    else -> MediaKind.Video
 }
 
 /**
- * The picked item at [uri] for a request. Other types are not read. A video over [MaxVideoMegabytes], an audio file over
- * [MaxAudioMegabytes], or a document over [MaxFileMegabytes] is not read in full. Call it off the main thread, as the
- * whole file is read into memory.
+ * The picked item at [uri] for a request. Other types are not read. A video over [MaxVideoMegabytes], an audio file
+ * over [MaxAudioMegabytes], or a document over [MaxFileMegabytes] is not read in full. Call it off the main thread, as
+ * the whole file is read into memory.
  */
-internal fun ContentResolver.readMediaDataUrl(uri: Uri): MediaRead {
-    val mimeType = getType(uri)
-    if (mimeType == null || (mimeType !in PictureMimeTypes && mimeType !in VideoMimeTypes &&
-            mimeType !in AudioMimeTypes && mimeType !in FileMimeTypes)
-    ) {
-        return MediaRead.Unreadable
-    }
-    val isVideo = mimeType in VideoMimeTypes
-    val isAudio = mimeType in AudioMimeTypes
-    val isFile = mimeType in FileMimeTypes
-    val limit = when {
-        isVideo -> MaxVideoBytes
-        isAudio -> MaxAudioBytes
-        isFile -> MaxFileBytes
-        else -> Int.MAX_VALUE
+internal fun ContentResolver.readMedia(uri: Uri): MediaRead {
+    val label = mediaLabel(getType(uri)) ?: return MediaRead.Unreadable
+    val kind = mediaKindOf(label)
+    val limit = when (kind) {
+        MediaKind.Video -> MaxVideoBytes
+        MediaKind.Audio -> MaxAudioBytes
+        MediaKind.File -> MaxFileBytes
+        MediaKind.Picture -> Int.MAX_VALUE
     }
     return try {
         val bytes = openInputStream(uri)?.use { stream -> stream.readUpTo(limit) } ?: return MediaRead.Unreadable
-        when {
-            bytes.size > limit && isVideo -> MediaRead.VideoTooLarge
-            bytes.size > limit && isAudio -> MediaRead.AudioTooLarge
-            bytes.size > limit && isFile -> MediaRead.FileTooLarge
-            else -> mediaDataUrl(mimeType, bytes)?.let { dataUrl ->
-                MediaRead.Ready(
-                    dataUrl,
-                    preview = if (isVideo) loadMediaPreview(uri)?.toJpegDataUrl() else null,
-                    name = if (isAudio || isFile) displayName(uri) else null,
-                )
-            } ?: MediaRead.Unreadable
-        }
+        if (bytes.size > limit) return tooLarge(kind)
+        MediaRead.Ready(
+            label = label,
+            bytes = bytes,
+            preview = if (kind == MediaKind.Video) loadMediaPreview(uri)?.toJpegBytes() else null,
+            name = if (kind == MediaKind.Audio || kind == MediaKind.File) displayName(uri) else null,
+        )
     } catch (error: IOException) {
         MediaRead.Unreadable
     } catch (error: SecurityException) {
         // The picker can revoke access to an item after it was chosen.
         MediaRead.Unreadable
     }
+}
+
+/** The outcome of an item of [kind] that is over its limit. */
+private fun tooLarge(kind: MediaKind): MediaRead = when (kind) {
+    MediaKind.Video -> MediaRead.VideoTooLarge
+    MediaKind.Audio -> MediaRead.AudioTooLarge
+    MediaKind.File -> MediaRead.FileTooLarge
+    MediaKind.Picture -> MediaRead.Unreadable
 }
 
 /**

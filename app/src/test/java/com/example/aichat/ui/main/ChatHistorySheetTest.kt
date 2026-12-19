@@ -12,7 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import com.example.aichat.R
-import com.example.aichat.data.chat.SavedChat
+import com.example.aichat.data.chat.ChatSummary
 import com.example.aichat.ui.theme.AIChatTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -157,7 +157,7 @@ class ChatHistorySheetTest {
     }
 
     private fun setSheet(
-        chats: List<SavedChat> = this.chats,
+        chats: List<ChatSummary> = this.chats,
         actionsEnabled: Boolean = true,
         onNewChat: () -> Unit = {},
         onChatSelect: (String) -> Unit = {},

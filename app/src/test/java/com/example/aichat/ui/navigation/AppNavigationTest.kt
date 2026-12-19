@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.example.aichat.R
+import com.example.aichat.data.chat.ChatAttachments
 import com.example.aichat.data.chat.ChatHistoryRepository
 import com.example.aichat.data.chat.OpenRouterChatService
 import com.example.aichat.data.models.ModelsRepository
@@ -34,13 +35,15 @@ class AppNavigationTest {
     fun theSettingsButtonOpensSettingsAndBackReturnsToTheMainScreen() {
         val preferences = context.getSharedPreferences(SettingsRepository.PreferencesName, Context.MODE_PRIVATE)
         val repository = SettingsRepository(preferences)
+        val attachments = ChatAttachments(File(context.filesDir, "attachments"))
         composeTestRule.setContent {
             AIChatTheme {
                 AppNavigation(
                     settingsRepository = repository,
                     modelsRepository = ModelsRepository(repository),
-                    chatService = OpenRouterChatService(OkHttpClient()),
-                    chatHistoryRepository = ChatHistoryRepository(File(context.filesDir, "chats.json")),
+                    chatService = OpenRouterChatService(client = OkHttpClient(), attachments = attachments),
+                    chatHistoryRepository = ChatHistoryRepository(File(context.filesDir, "chats"), attachments),
+                    chatAttachments = attachments,
                 )
             }
         }

@@ -16,6 +16,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,11 +29,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.aichat.R
+import com.example.aichat.data.chat.ChatAttachments
 import com.example.aichat.data.chat.PictureSize
 import com.example.aichat.ui.components.decodeDownsampledImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.util.Base64
+
+/** The attachments of the chat on screen, which the pictures and video previews of its messages are read from. */
+internal val LocalChatAttachments = staticCompositionLocalOf<ChatAttachments?> { null }
 
 // Space between the pictures of one message, and between the pictures and the text bubble below them.
 private val SentImagesGap = 8.dp
@@ -50,8 +54,6 @@ private val SentVideoIconSize = 32.dp
 
 private const val MaxCachedSentImageKilobytes = 16 * 1024
 
-private const val Base64Marker = ";base64,"
-
 private val SentImageCache = object : LruCache<String, ImageBitmap>(MaxCachedSentImageKilobytes) {
     override fun sizeOf(key: String, value: ImageBitmap): Int =
         ((value.width.toLong() * value.height * 4) / 1024).toInt().coerceAtLeast(1)
@@ -59,12 +61,12 @@ private val SentImageCache = object : LruCache<String, ImageBitmap>(MaxCachedSen
 
 /**
  * The pictures sent with a user message, one above the other, aligned to the end like the message's bubble. Each is
- * given as a base64 data URL, decoded in the background and drawn at its own proportions. [sizes] are the pictures'
- * sizes in pixels, in the same order, when they were recorded.
+ * given by its reference in the chat's attachments, read and decoded in the background and drawn at its own
+ * proportions. [sizes] are the pictures' sizes in pixels, in the same order, when they were recorded.
  */
 @Composable
 internal fun SentImages(
-    dataUrls: List<String>,
+    references: List<String>,
     sizes: List<PictureSize?> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
@@ -73,7 +75,7 @@ internal fun SentImages(
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(SentImagesGap),
     ) {
-        dataUrls.forEachIndexed { index, dataUrl -> SentImage(dataUrl, sizes.getOrNull(index)) }
+        references.forEachIndexed { index, reference -> SentImage(reference, sizes.getOrNull(index)) }
     }
 }
 
@@ -83,10 +85,11 @@ internal fun SentImages(
  * decoded.
  */
 @Composable
-private fun SentImage(dataUrl: String, size: PictureSize?) {
-    val bitmap by produceState<ImageBitmap?>(initialValue = SentImageCache[dataUrl], dataUrl) {
-        value = SentImageCache[dataUrl] ?: withContext(Dispatchers.Default) {
-            decodeSentImage(dataUrl)?.also { SentImageCache.put(dataUrl, it) }
+private fun SentImage(reference: String, size: PictureSize?) {
+    val attachments = LocalChatAttachments.current
+    val bitmap by produceState<ImageBitmap?>(initialValue = SentImageCache[reference], reference, attachments) {
+        value = SentImageCache[reference] ?: withContext(Dispatchers.Default) {
+            decodeSentImageFile(attachments, reference)
         }
     }
     val shape = MaterialTheme.shapes.medium
@@ -115,17 +118,18 @@ private fun SentImage(dataUrl: String, size: PictureSize?) {
 }
 
 /**
- * A video sent with a user message, shown by its [preview], the thumbnail the input showed for it, with a play button
- * over it. The preview is drawn at its own proportions like a picture. While it is decoded, an empty tile is drawn: of
- * the preview's final size when [size] is known, and otherwise 16:9. The tile stays when there is no preview or it
- * cannot be decoded.
+ * A video sent with a user message, shown by its [preview], the reference of the thumbnail the input showed for it,
+ * with a play button over it. The preview is drawn at its own proportions like a picture. While it is decoded, an
+ * empty tile is drawn: of the preview's final size when [size] is known, and otherwise 16:9. The tile stays when there
+ * is no preview or it cannot be decoded.
  */
 @Composable
 internal fun SentVideo(preview: String?, size: PictureSize?, modifier: Modifier = Modifier) {
-    val frame by produceState<ImageBitmap?>(initialValue = preview?.let { SentImageCache[it] }, preview) {
-        value = preview?.let { url ->
-            SentImageCache[url] ?: withContext(Dispatchers.Default) {
-                decodeSentImage(url)?.also { SentImageCache.put(url, it) }
+    val attachments = LocalChatAttachments.current
+    val frame by produceState<ImageBitmap?>(initialValue = preview?.let { SentImageCache[it] }, preview, attachments) {
+        value = preview?.let { reference ->
+            SentImageCache[reference] ?: withContext(Dispatchers.Default) {
+                decodeSentImageFile(attachments, reference)
             }
         }
     }
@@ -168,19 +172,16 @@ internal fun SentVideo(preview: String?, size: PictureSize?, modifier: Modifier 
 }
 
 /**
- * Decodes [dataUrl] into the cache, so the first frame already shows the picture, and returns the decoded picture.
- * Previews call it before they compose, as they cannot wait for the background decode that [SentImage] starts. Null
- * when the picture cannot be decoded.
+ * Decodes the picture of [bytes] into the cache under [reference], so the first frame already shows the picture, and
+ * returns the decoded picture. Previews call it before they compose, as they cannot wait for the background decode that
+ * [SentImage] starts. Null when the picture cannot be decoded.
  */
-internal fun prewarmSentImage(dataUrl: String): ImageBitmap? = prewarmDecoded(dataUrl, ::decodeSentImage)
-
-private fun prewarmDecoded(dataUrl: String, decode: (String) -> ImageBitmap?): ImageBitmap? {
-    SentImageCache[dataUrl]?.let { return it }
-    val decoded = decode(dataUrl) ?: return null
-    SentImageCache.put(dataUrl, decoded)
+internal fun prewarmSentImage(reference: String, bytes: ByteArray): ImageBitmap? {
+    SentImageCache[reference]?.let { return it }
+    val decoded = decodeDownsampledImage(bytes) ?: return null
+    SentImageCache.put(reference, decoded)
     return decoded
 }
-
 
 /**
  * The size of a picture of [pixelWidth] by [pixelHeight] that fits within [maxWidth] and [maxHeight] and keeps its
@@ -193,20 +194,15 @@ internal fun fittedSize(pixelWidth: Int, pixelHeight: Int, maxWidth: Dp, maxHeig
     return height * aspect to height
 }
 
-/** The decoded picture for [dataUrl] if it is cached, or null. */
-internal fun cachedSentImage(dataUrl: String): ImageBitmap? = SentImageCache[dataUrl]
+/** The decoded picture for [reference] if it is cached, or null. */
+internal fun cachedSentImage(reference: String): ImageBitmap? = SentImageCache[reference]
 
 /**
- * Decodes the picture in [dataUrl], downsampled to at most [MaxDecodedImageSide] on its longer side. Call it off the
- * main thread. Returns null when the URL has no base64 payload or the payload is not an image the platform can read.
+ * The picture in the file [reference] of [attachments], decoded into the cache, or null when there are no attachments,
+ * the file is missing, or it is not an image the platform can read. Call it off the main thread.
  */
-private fun decodeSentImage(dataUrl: String): ImageBitmap? {
-    val bytes = base64Payload(dataUrl) ?: return null
-    return decodeDownsampledImage(bytes)
-}
-
-/** The bytes of the base64 payload of [dataUrl], or null when it has none or the payload is not valid base64. */
-private fun base64Payload(dataUrl: String): ByteArray? {
-    val payload = dataUrl.substringAfter(Base64Marker, missingDelimiterValue = "")
-    return runCatching { Base64.getMimeDecoder().decode(payload) }.getOrNull()
+private fun decodeSentImageFile(attachments: ChatAttachments?, reference: String): ImageBitmap? {
+    SentImageCache[reference]?.let { return it }
+    val bytes = attachments?.read(reference) ?: return null
+    return prewarmSentImage(reference, bytes)
 }

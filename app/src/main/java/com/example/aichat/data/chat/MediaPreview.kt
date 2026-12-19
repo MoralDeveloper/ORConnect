@@ -8,7 +8,6 @@ import android.net.Uri
 import android.os.Build
 import android.util.Size
 import java.io.ByteArrayOutputStream
-import java.util.Base64
 
 // Previews are loaded at nine times the size of a tile, so they stay sharp on dense screens. The tile is cropped to
 // fill its bounds, so the preview keeps the same aspect ratio as the tile.
@@ -56,9 +55,12 @@ private fun ContentResolver.legacyMediaPreview(uri: Uri): Bitmap? {
     return openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
 }
 
-/** This bitmap as a JPEG data URL, such as `data:image/jpeg;base64,...`, which a saved chat can keep. */
-internal fun Bitmap.toJpegDataUrl(): String {
+/** The MIME type of a preview, which is kept as a JPEG file. */
+internal const val JpegPreviewLabel = "image/jpeg"
+
+/** This bitmap as JPEG bytes, which a saved chat keeps as a file. */
+internal fun Bitmap.toJpegBytes(): ByteArray {
     val out = ByteArrayOutputStream()
     compress(Bitmap.CompressFormat.JPEG, PreviewJpegQuality, out)
-    return "data:image/jpeg;base64,${Base64.getEncoder().encodeToString(out.toByteArray())}"
+    return out.toByteArray()
 }

@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.example.aichat.data.chat.ChatAttachments
 import com.example.aichat.data.chat.ChatHistoryRepository
 import com.example.aichat.data.chat.OpenRouterChatService
 import com.example.aichat.data.models.ModelsRepository
@@ -17,7 +18,9 @@ import okhttp3.OkHttpClient
 import java.io.File
 import kotlin.time.Duration.Companion.seconds
 
-private const val ChatHistoryFileName = "chats.json"
+private const val ChatDirectoryName = "chats"
+private const val LegacyChatHistoryFileName = "chats.json"
+private const val AttachmentsDirectoryName = "attachments"
 private const val RequestLogTag = "OpenRouterRequest"
 private const val StreamLogTag = "OpenRouterStream"
 
@@ -34,11 +37,19 @@ class MainActivity : ComponentActivity() {
         SettingsRepository(getSharedPreferences(SettingsRepository.PreferencesName, MODE_PRIVATE))
     }
     private val modelsRepository by lazy { ModelsRepository(settingsRepository) }
-    private val chatHistoryRepository by lazy { ChatHistoryRepository(File(filesDir, ChatHistoryFileName)) }
+    private val chatAttachments by lazy { ChatAttachments(File(filesDir, AttachmentsDirectoryName)) }
+    private val chatHistoryRepository by lazy {
+        ChatHistoryRepository(
+            directory = File(filesDir, ChatDirectoryName),
+            attachments = chatAttachments,
+            legacyFile = File(filesDir, LegacyChatHistoryFileName),
+        )
+    }
     // A reply can pause for a long time between chunks, so the read timeout is longer than the default.
     private val chatService by lazy {
         OpenRouterChatService(
             client = OkHttpClient.Builder().readTimeout(60.seconds).build(),
+            attachments = chatAttachments,
             onRequest = { body -> if (isDebuggable()) logJson(RequestLogTag, body) },
             onStreamPayload = { payload -> if (isDebuggable()) logJson(StreamLogTag, payload) },
         )
@@ -56,6 +67,7 @@ class MainActivity : ComponentActivity() {
                     modelsRepository = modelsRepository,
                     chatService = chatService,
                     chatHistoryRepository = chatHistoryRepository,
+                    chatAttachments = chatAttachments,
                 )
             }
         }

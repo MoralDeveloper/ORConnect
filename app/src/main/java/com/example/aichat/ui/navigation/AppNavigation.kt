@@ -22,9 +22,10 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.example.aichat.data.chat.ChatHistoryRepository
+import com.example.aichat.data.chat.ChatAttachments
 import com.example.aichat.data.chat.ChatService
 import com.example.aichat.data.chat.MediaRead
-import com.example.aichat.data.chat.readMediaDataUrl
+import com.example.aichat.data.chat.readMedia
 import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.ui.main.MainScreen
@@ -37,9 +38,10 @@ fun AppNavigation(
     modelsRepository: ModelsRepository,
     chatService: ChatService,
     chatHistoryRepository: ChatHistoryRepository,
+    chatAttachments: ChatAttachments,
 ) {
     val context = LocalContext.current
-    val readMedia: (Uri) -> MediaRead = remember(context) { { uri -> context.contentResolver.readMediaDataUrl(uri) } }
+    val readMedia: (Uri) -> MediaRead = remember(context) { { uri -> context.contentResolver.readMedia(uri) } }
     val backStack = rememberNavBackStack(MainRoute)
     val slideTransition = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
 
@@ -73,6 +75,7 @@ fun AppNavigation(
                         settingsRepository = settingsRepository,
                         chatService = chatService,
                         chatHistoryRepository = chatHistoryRepository,
+                        chatAttachments = chatAttachments,
                         readMedia = readMedia,
                         onOpenSettings = { backStack.add(SettingsRoute) },
                     )

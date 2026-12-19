@@ -22,7 +22,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import com.example.aichat.data.OpenRouterAttribution
 import com.example.aichat.data.settings.DefaultFileParserEngine
 import com.example.aichat.data.settings.DefaultWebSearchEngine
@@ -31,19 +33,31 @@ import com.example.aichat.data.settings.FileParserEngine
 import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.ui.reply.parseChartSpec
+import java.io.File
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
 class OpenRouterChatServiceTest {
 
+    @get:Rule
+    val folder = TemporaryFolder()
+
     private val server = MockWebServer()
+    private val attachments by lazy { ChatAttachments(File(folder.root, "attachments")) }
     private lateinit var service: OpenRouterChatService
 
     @Before
     fun startServer() {
         server.start()
-        service = OpenRouterChatService(OkHttpClient(), server.url("/api/v1/responses").toString())
+        service = OpenRouterChatService(
+            client = OkHttpClient(),
+            attachments = attachments,
+            endpoint = server.url("/api/v1/responses").toString(),
+        )
     }
+
+    /** Stores the data URL [dataUrl] as an attachment file, as the app does when a message is sent, and returns its reference. */
+    private fun stored(dataUrl: String): String = requireNotNull(attachments.saveDataUrl(dataUrl))
 
     @After
     fun stopServer() {
@@ -142,7 +156,7 @@ class OpenRouterChatServiceTest {
             service.streamReply(
                 apiKey = "sk-test",
                 model = "google/gemini-3-flash-preview",
-                messages = listOf(ChatMessage(ChatRole.USER, "What is this?", images = listOf(first, second))),
+                messages = listOf(ChatMessage(ChatRole.USER, "What is this?", images = listOf(stored(first), stored(second)))),
             ).collect {}
         }
 
@@ -166,7 +180,7 @@ class OpenRouterChatServiceTest {
                 apiKey = "sk-test",
                 model = "google/gemini-3-flash-preview",
                 messages = listOf(
-                    ChatMessage(ChatRole.USER, "What happens?", images = listOf(picture), videos = listOf(video)),
+                    ChatMessage(ChatRole.USER, "What happens?", images = listOf(stored(picture)), videos = listOf(stored(video))),
                 ),
             ).collect {}
         }
@@ -188,7 +202,7 @@ class OpenRouterChatServiceTest {
                 apiKey = "sk-test",
                 model = "google/gemini-2.5-flash",
                 messages = listOf(
-                    ChatMessage(ChatRole.USER, "Listen", videos = listOf(video), audios = listOf(audio)),
+                    ChatMessage(ChatRole.USER, "Listen", videos = listOf(stored(video)), audios = listOf(stored(audio))),
                 ),
             ).collect {}
         }
@@ -213,7 +227,7 @@ class OpenRouterChatServiceTest {
                     ChatMessage(
                         ChatRole.USER,
                         "Summarize",
-                        files = listOf(pdf, text),
+                        files = listOf(stored(pdf), stored(text)),
                         fileNames = listOf("report.pdf", null),
                     ),
                 ),

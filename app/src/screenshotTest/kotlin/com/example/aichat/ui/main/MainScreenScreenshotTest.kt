@@ -1,12 +1,37 @@
 package com.example.aichat.ui.main
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
+import com.example.aichat.data.chat.ChatAttachments
 import com.example.aichat.data.chat.ChatMessage
 import com.example.aichat.data.chat.ChatRole
 import com.example.aichat.ui.reply.SampleImageUrl
 import com.example.aichat.ui.theme.AIChatTheme
+import kotlin.io.path.createTempDirectory
+
+// The sample attachments are written to a temporary folder, and the sample messages hold their references, as the app
+// does when a message is sent.
+private val SampleAttachments = ChatAttachments(createTempDirectory("sample-attachments").toFile())
+private val SampleImageReference = SampleAttachments.saveDataUrl(SampleImageUrl)!!
+private val SampleTallImageReference = SampleAttachments.saveDataUrl(SampleTallImageUrl)!!
+private val SampleVideoReference = SampleAttachments.save("video/mp4", ByteArray(4))
+private val SampleAudioReference = SampleAttachments.save("audio/wav", ByteArray(4))
+private val SampleDocumentReference = SampleAttachments.save("application/pdf", ByteArray(4))
+
+/** The theme of the sample screens, which reads the sample attachments as the chat screen does. */
+@Composable
+private fun SampleTheme(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalChatAttachments provides SampleAttachments) {
+        AIChatTheme { content() }
+    }
+}
+
+/** Decodes the sample picture [reference] into the cache, as the app does before a message is drawn. */
+private fun prewarmSample(reference: String) {
+    prewarmSentImage(reference, requireNotNull(SampleAttachments.read(reference)))
+}
 
 private val SampleConversation = listOf(
     ChatMessage(ChatRole.USER, "What is a sealed interface in Kotlin?"),
@@ -25,7 +50,7 @@ private val LongConversation = List(6) { SampleConversation }.flatten()
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
 fun MainScreenIdlePortrait() {
-    AIChatTheme {
+    SampleTheme {
         MainContent(
             uiState = MainUiState(),
             onInputChange = {},
@@ -44,7 +69,7 @@ fun MainScreenIdlePortrait() {
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
 fun MainScreenTypedPortrait() {
-    AIChatTheme {
+    SampleTheme {
         MainContent(
             uiState = MainUiState(inputText = "Hello"),
             onInputChange = {},
@@ -63,7 +88,7 @@ fun MainScreenTypedPortrait() {
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
 fun MainScreenOneModelSelectedPortrait() {
-    AIChatTheme {
+    SampleTheme {
         MainContent(
             uiState = MainUiState(selectedModel = AddModelsSamples.models.first()),
             onInputChange = {},
@@ -82,7 +107,7 @@ fun MainScreenOneModelSelectedPortrait() {
 @Preview(showBackground = true, widthDp = 891, heightDp = 411)
 @Composable
 fun MainScreenIdleLandscape() {
-    AIChatTheme {
+    SampleTheme {
         MainContent(
             uiState = MainUiState(),
             onInputChange = {},
@@ -101,7 +126,7 @@ fun MainScreenIdleLandscape() {
 @Preview(showBackground = true, widthDp = 891, heightDp = 411)
 @Composable
 fun MainScreenTypedLandscape() {
-    AIChatTheme {
+    SampleTheme {
         MainContent(
             uiState = MainUiState(inputText = "Hello"),
             onInputChange = {},
@@ -120,7 +145,7 @@ fun MainScreenTypedLandscape() {
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
 fun MainScreenConversationPortrait() {
-    AIChatTheme {
+    SampleTheme {
         MainContent(
             uiState = MainUiState(
                 messages = SampleConversation,
@@ -142,7 +167,7 @@ fun MainScreenConversationPortrait() {
 @Preview(showBackground = true, widthDp = 891, heightDp = 411)
 @Composable
 fun MainScreenConversationLandscape() {
-    AIChatTheme {
+    SampleTheme {
         MainContent(
             uiState = MainUiState(
                 messages = SampleConversation,
@@ -164,7 +189,7 @@ fun MainScreenConversationLandscape() {
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
 fun MainScreenReplyFailedPortrait() {
-    AIChatTheme {
+    SampleTheme {
         MainContent(
             uiState = MainUiState(
                 messages = SampleConversation.take(1),
@@ -187,7 +212,7 @@ fun MainScreenReplyFailedPortrait() {
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
 fun MainScreenImagesNotSupportedPortrait() {
-    AIChatTheme {
+    SampleTheme {
         MainContent(
             uiState = MainUiState(
                 inputText = "What is this?",
@@ -210,7 +235,7 @@ fun MainScreenImagesNotSupportedPortrait() {
 @Preview(showBackground = true, widthDp = 891, heightDp = 411)
 @Composable
 fun MainScreenImagesNotSupportedLandscape() {
-    AIChatTheme {
+    SampleTheme {
         MainContent(
             uiState = MainUiState(
                 inputText = "What is this?",
@@ -233,7 +258,7 @@ fun MainScreenImagesNotSupportedLandscape() {
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
 fun MainScreenVideosNotSupportedPortrait() {
-    AIChatTheme {
+    SampleTheme {
         MainContent(
             uiState = MainUiState(
                 inputText = "What happens?",
@@ -256,7 +281,7 @@ fun MainScreenVideosNotSupportedPortrait() {
 @Preview(showBackground = true, widthDp = 891, heightDp = 411)
 @Composable
 fun MainScreenVideosNotSupportedLandscape() {
-    AIChatTheme {
+    SampleTheme {
         MainContent(
             uiState = MainUiState(
                 inputText = "What happens?",
@@ -279,7 +304,7 @@ fun MainScreenVideosNotSupportedLandscape() {
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
 fun MainScreenVideoTooLargePortrait() {
-    AIChatTheme {
+    SampleTheme {
         MainContent(
             uiState = MainUiState(
                 inputText = "What happens?",
@@ -302,7 +327,7 @@ fun MainScreenVideoTooLargePortrait() {
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
 fun MainScreenUnreadableImagePortrait() {
-    AIChatTheme {
+    SampleTheme {
         MainContent(
             uiState = MainUiState(
                 inputText = "What is this?",
@@ -325,7 +350,7 @@ fun MainScreenUnreadableImagePortrait() {
 @Preview(showBackground = true, widthDp = 891, heightDp = 411)
 @Composable
 fun MainScreenUnreadableImageLandscape() {
-    AIChatTheme {
+    SampleTheme {
         MainContent(
             uiState = MainUiState(
                 inputText = "What is this?",
@@ -348,7 +373,7 @@ fun MainScreenUnreadableImageLandscape() {
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
 fun MainScreenLongConversationPortrait() {
-    AIChatTheme {
+    SampleTheme {
         MainContent(
             uiState = MainUiState(
                 messages = LongConversation,
@@ -370,7 +395,7 @@ fun MainScreenLongConversationPortrait() {
 @Preview(showBackground = true, widthDp = 891, heightDp = 411)
 @Composable
 fun MainScreenLongConversationLandscape() {
-    AIChatTheme {
+    SampleTheme {
         MainContent(
             uiState = MainUiState(
                 messages = LongConversation,
@@ -389,7 +414,7 @@ fun MainScreenLongConversationLandscape() {
 }
 
 private val SentImageConversation = listOf(
-    ChatMessage(ChatRole.USER, "What do you see?", images = listOf(SampleImageUrl)),
+    ChatMessage(ChatRole.USER, "What do you see?", images = listOf(SampleImageReference)),
     ChatMessage(ChatRole.ASSISTANT, "A yellow disc on a blue background."),
 )
 
@@ -397,8 +422,8 @@ private val SentImageConversation = listOf(
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
 fun MainScreenSentImagePortrait() {
-    prewarmSentImage(SampleImageUrl)
-    AIChatTheme {
+    prewarmSample(SampleImageReference)
+    SampleTheme {
         MainContent(
             uiState = MainUiState(
                 messages = SentImageConversation,
@@ -420,8 +445,8 @@ fun MainScreenSentImagePortrait() {
 @Preview(showBackground = true, widthDp = 891, heightDp = 411)
 @Composable
 fun MainScreenSentImageLandscape() {
-    prewarmSentImage(SampleImageUrl)
-    AIChatTheme {
+    prewarmSample(SampleImageReference)
+    SampleTheme {
         MainContent(
             uiState = MainUiState(
                 messages = SentImageConversation,
@@ -440,14 +465,13 @@ fun MainScreenSentImageLandscape() {
 }
 
 // A stand-in for a video: its preview is the sample picture, as the system's thumbnail of a video is a picture.
-private const val SampleVideoUrl = "data:video/mp4;base64,AAAA"
 
 private val SentVideoConversation = listOf(
     ChatMessage(
         ChatRole.USER,
         "What happens in this clip?",
-        videos = listOf(SampleVideoUrl),
-        videoPreviews = listOf(SampleImageUrl),
+        videos = listOf(SampleVideoReference),
+        videoPreviews = listOf(SampleImageReference),
     ),
     ChatMessage(ChatRole.ASSISTANT, "A yellow disc rolls across a blue background."),
 )
@@ -456,8 +480,8 @@ private val SentVideoConversation = listOf(
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
 fun MainScreenSentVideoPortrait() {
-    prewarmSentImage(SampleImageUrl)
-    AIChatTheme {
+    prewarmSample(SampleImageReference)
+    SampleTheme {
         MainContent(
             uiState = MainUiState(
                 messages = SentVideoConversation,
@@ -479,8 +503,8 @@ fun MainScreenSentVideoPortrait() {
 @Preview(showBackground = true, widthDp = 891, heightDp = 411)
 @Composable
 fun MainScreenSentVideoLandscape() {
-    prewarmSentImage(SampleImageUrl)
-    AIChatTheme {
+    prewarmSample(SampleImageReference)
+    SampleTheme {
         MainContent(
             uiState = MainUiState(
                 messages = SentVideoConversation,
@@ -504,7 +528,7 @@ private const val SampleTallImageUrl =
 
 // Without a preview, the tile keeps its play button alone.
 private val SentUnreadableVideoConversation = listOf(
-    ChatMessage(ChatRole.USER, "What happens in this clip?", videos = listOf("data:video/webm;base64,BBBB")),
+    ChatMessage(ChatRole.USER, "What happens in this clip?", videos = listOf(SampleVideoReference)),
     ChatMessage(ChatRole.ASSISTANT, "I can't see the clip."),
 )
 
@@ -512,7 +536,7 @@ private val SentUnreadableVideoConversation = listOf(
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
 fun MainScreenSentVideoPreviewUnavailablePortrait() {
-    AIChatTheme {
+    SampleTheme {
         MainContent(
             uiState = MainUiState(
                 messages = SentUnreadableVideoConversation,
@@ -534,12 +558,12 @@ fun MainScreenSentVideoPreviewUnavailablePortrait() {
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
 fun MainScreenSentTallImagePortrait() {
-    prewarmSentImage(SampleTallImageUrl)
-    AIChatTheme {
+    prewarmSample(SampleTallImageReference)
+    SampleTheme {
         MainContent(
             uiState = MainUiState(
                 messages = listOf(
-                    ChatMessage(ChatRole.USER, "Read this page.", images = listOf(SampleTallImageUrl)),
+                    ChatMessage(ChatRole.USER, "Read this page.", images = listOf(SampleTallImageReference)),
                     ChatMessage(ChatRole.ASSISTANT, "It is a tall image of a blue background."),
                 ),
                 selectedModel = AddModelsSamples.models.first(),
@@ -560,7 +584,7 @@ private val SentAudioConversation = listOf(
     ChatMessage(
         ChatRole.USER,
         "Summarize this recording.",
-        audios = listOf("data:audio/wav;base64,AAAA"),
+        audios = listOf(SampleAudioReference),
         audioNames = listOf("interview-final.wav"),
     ),
     ChatMessage(ChatRole.ASSISTANT, "The speaker describes how the team planned the release."),
@@ -570,7 +594,7 @@ private val SentAudioConversation = listOf(
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
 fun MainScreenSentAudioPortrait() {
-    AIChatTheme {
+    SampleTheme {
         MainContent(
             uiState = MainUiState(
                 messages = SentAudioConversation,
@@ -592,7 +616,7 @@ fun MainScreenSentAudioPortrait() {
 @Preview(showBackground = true, widthDp = 891, heightDp = 411)
 @Composable
 fun MainScreenSentAudioLandscape() {
-    AIChatTheme {
+    SampleTheme {
         MainContent(
             uiState = MainUiState(
                 messages = SentAudioConversation,
@@ -614,7 +638,7 @@ fun MainScreenSentAudioLandscape() {
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
 fun MainScreenAudioNotSupportedPortrait() {
-    AIChatTheme {
+    SampleTheme {
         MainContent(
             uiState = MainUiState(
                 inputText = "Summarize this recording.",
@@ -637,7 +661,7 @@ private val SentDocumentConversation = listOf(
     ChatMessage(
         ChatRole.USER,
         "Summarize this report.",
-        files = listOf("data:application/pdf;base64,AAAA"),
+        files = listOf(SampleDocumentReference),
         fileNames = listOf("quarterly-report.pdf"),
     ),
     ChatMessage(ChatRole.ASSISTANT, "The report covers revenue, hiring, and the plan for the next quarter."),
@@ -647,7 +671,7 @@ private val SentDocumentConversation = listOf(
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
 fun MainScreenSentDocumentPortrait() {
-    AIChatTheme {
+    SampleTheme {
         MainContent(
             uiState = MainUiState(
                 messages = SentDocumentConversation,
@@ -669,7 +693,7 @@ fun MainScreenSentDocumentPortrait() {
 @Preview(showBackground = true, widthDp = 891, heightDp = 411)
 @Composable
 fun MainScreenSentDocumentLandscape() {
-    AIChatTheme {
+    SampleTheme {
         MainContent(
             uiState = MainUiState(
                 messages = SentDocumentConversation,
@@ -691,7 +715,7 @@ fun MainScreenSentDocumentLandscape() {
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
 fun MainScreenFilesNotSupportedPortrait() {
-    AIChatTheme {
+    SampleTheme {
         MainContent(
             uiState = MainUiState(
                 inputText = "Summarize this report.",

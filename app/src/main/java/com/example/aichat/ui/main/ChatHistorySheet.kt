@@ -38,9 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.aichat.R
-import com.example.aichat.data.chat.ChatMessage
-import com.example.aichat.data.chat.ChatRole
-import com.example.aichat.data.chat.SavedChat
+import com.example.aichat.data.chat.ChatSummary
 import com.example.aichat.ui.components.ModalSideSheet
 import com.example.aichat.ui.components.ModalSideSheetContent
 import com.example.aichat.ui.components.ModalSideSheetSide
@@ -71,7 +69,7 @@ internal const val DisabledRowAlpha = 0.38f
  */
 @Composable
 fun ChatHistorySheet(
-    chats: List<SavedChat>,
+    chats: List<ChatSummary>,
     currentChatId: String?,
     actionsEnabled: Boolean,
     onNewChat: () -> Unit,
@@ -144,7 +142,7 @@ fun ChatHistorySheet(
  */
 @Composable
 internal fun ColumnScope.ChatHistoryContent(
-    chats: List<SavedChat>,
+    chats: List<ChatSummary>,
     currentChatId: String?,
     actionsEnabled: Boolean,
     onNewChatClick: () -> Unit,
@@ -253,23 +251,17 @@ private fun ChatRow(
 /** Sample chats for previews and screenshot tests. */
 internal object ChatHistorySamples {
     val chats = listOf(
-        SavedChat(
+        ChatSummary(
             id = "chat-3",
             title = "Explain sealed interfaces in Kotlin",
-            messages = listOf(
-                ChatMessage(ChatRole.USER, "Explain sealed interfaces in Kotlin"),
-                ChatMessage(ChatRole.ASSISTANT, "A sealed interface limits its implementations."),
-            ),
         ),
-        SavedChat(
+        ChatSummary(
             id = "chat-2",
             title = "Plan a weekend trip to the coast",
-            messages = listOf(ChatMessage(ChatRole.USER, "Plan a weekend trip to the coast")),
         ),
-        SavedChat(
+        ChatSummary(
             id = "chat-1",
             title = "Write a regex for dates",
-            messages = listOf(ChatMessage(ChatRole.USER, "Write a regex for dates")),
         ),
     )
 }

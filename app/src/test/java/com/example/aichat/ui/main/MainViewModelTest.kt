@@ -2,6 +2,7 @@ package com.example.aichat.ui.main
 
 import android.content.Context
 import android.net.Uri
+import com.example.aichat.data.chat.ChatAttachments
 import com.example.aichat.data.chat.ChatHistoryRepository
 import com.example.aichat.data.chat.ChatInterruptedException
 import com.example.aichat.data.chat.ChatMessage
@@ -22,6 +23,7 @@ import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.data.settings.testSecretCipher
+import com.example.aichat.ui.components.pngBytes
 import com.example.aichat.ui.components.pngDataUrl
 import com.example.aichat.ui.reply.GeneratedImage
 import com.example.aichat.ui.reply.GeneratedImageInfo
@@ -47,6 +49,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import java.io.File
 import java.io.IOException
+import java.util.Base64
 import kotlin.random.Random
 
 @RunWith(RobolectricTestRunner::class)
@@ -56,12 +59,13 @@ class MainViewModelTest {
         .getSharedPreferences(SettingsRepository.PreferencesName, Context.MODE_PRIVATE)
     private val settings = SettingsRepository(preferences, testSecretCipher())
     private val chatService = FakeChatService()
-    private val chatFile = File(RuntimeEnvironment.getApplication().filesDir, "chats.json")
+    private val chatDirectory = File(RuntimeEnvironment.getApplication().filesDir, "chats")
+    private val attachments = ChatAttachments(File(RuntimeEnvironment.getApplication().filesDir, "attachments"))
     private lateinit var viewModel: MainViewModel
 
     @Before
     fun saveKey() {
-        chatFile.delete()
+        chatDirectory.deleteRecursively()
         settings.saveOpenRouterKey("sk-test")
         viewModel = newViewModel()
     }
@@ -71,13 +75,14 @@ class MainViewModelTest {
         settingsRepository: SettingsRepository = settings,
         random: Random = Random.Default,
         modelsTransport: ModelsTransport = CatalogTransport(EmptyCatalog),
-        readMedia: (Uri) -> MediaRead = { uri -> MediaRead.Ready("data:image/png;base64,${uri.lastPathSegment}") },
+        readMedia: (Uri) -> MediaRead = { uri -> readyPicture("${uri.lastPathSegment}") },
     ) = MainViewModel(
         settingsRepository,
         chatService,
-        ChatHistoryRepository(chatFile),
+        ChatHistoryRepository(chatDirectory, attachments),
         ModelsRepository(settingsRepository, modelsTransport),
         readMedia,
+        attachments,
         random,
         storageDispatcher = Dispatchers.Unconfined,
         imageDispatcher = Dispatchers.Unconfined,
@@ -315,7 +320,7 @@ class MainViewModelTest {
         assertEquals(listOf(USER_HI, ChatMessage(ChatRole.ASSISTANT, "Hel")), state.messages)
         assertFalse(state.replying)
         assertNull(state.replyError)
-        assertEquals(state.messages, state.chats.single().messages)
+        assertEquals(state.messages, savedMessagesOf(state.chats.single().id))
     }
 
     @Test
@@ -452,28 +457,32 @@ class MainViewModelTest {
 
         val sent = chatService.requests.single().messages.single()
         assertEquals("What is this?", sent.content)
-        assertEquals(listOf("data:image/png;base64,1", "data:image/png;base64,2"), sent.images)
+        assertEquals(
+            listOf("data:image/png;base64,MQ==", "data:image/png;base64,Mg=="),
+            sent.images.map(::dataUrlOf),
+        )
         assertTrue(viewModel.uiState.value.pickedMedia.isEmpty())
     }
 
     @Test
     fun aPickedPictureIsDecodedBeforeItsMessageIsAdded() {
         val picture = pngDataUrl(width = 5, height = 7)
-        viewModel = newViewModel(readMedia = { MediaRead.Ready(picture) })
+        viewModel = newViewModel(readMedia = { ready(picture) })
         viewModel.onModelSelect(VISION)
         viewModel.onMediaSelected(listOf(Uri.parse("content://media/picker/0/item/1")))
 
         viewModel.onInputChange("What is this?")
         viewModel.onSend()
 
-        assertNotNull(cachedSentImage(picture))
-        assertEquals(listOf(PictureSize(5, 7)), viewModel.uiState.value.messages.first().imageSizes)
+        val sent = viewModel.uiState.value.messages.first()
+        assertNotNull(cachedSentImage(sent.images.single()))
+        assertEquals(listOf(PictureSize(5, 7)), sent.imageSizes)
     }
 
     @Test
     fun aVideoIsSentWithThePreviewThatTheInputShowsForIt() {
-        val preview = pngDataUrl(width = 16, height = 9)
-        viewModel = newViewModel(readMedia = { MediaRead.Ready("data:video/mp4;base64,AAAA", preview) })
+        val preview = pngBytes(width = 16, height = 9)
+        viewModel = newViewModel(readMedia = { ready("data:video/mp4;base64,AAAA", preview = preview) })
         viewModel.onModelSelect(VIDEO)
         viewModel.onMediaSelected(listOf(Uri.parse("content://media/picker/0/item/1")))
 
@@ -481,15 +490,18 @@ class MainViewModelTest {
         viewModel.onSend()
 
         val sent = viewModel.uiState.value.messages.first()
-        assertEquals(listOf("data:video/mp4;base64,AAAA"), sent.videos)
-        assertEquals(listOf(preview), sent.videoPreviews)
+        assertEquals(listOf("data:video/mp4;base64,AAAA"), sent.videos.map(::dataUrlOf))
+        assertEquals(
+            listOf("data:image/jpeg;base64,${Base64.getEncoder().encodeToString(preview)}"),
+            sent.videoPreviews.map { dataUrlOf(requireNotNull(it)) },
+        )
         assertEquals(listOf(PictureSize(16, 9)), sent.videoSizes)
-        assertNotNull(cachedSentImage(preview))
+        assertNotNull(cachedSentImage(requireNotNull(sent.videoPreviews.single())))
     }
 
     @Test
     fun aVideoWithoutAPreviewIsSentWithoutOne() {
-        viewModel = newViewModel(readMedia = { MediaRead.Ready("data:video/mp4;base64,AAAA") })
+        viewModel = newViewModel(readMedia = { ready("data:video/mp4;base64,AAAA") })
         viewModel.onModelSelect(VIDEO)
         viewModel.onMediaSelected(listOf(Uri.parse("content://media/picker/0/item/1")))
 
@@ -497,7 +509,7 @@ class MainViewModelTest {
         viewModel.onSend()
 
         val sent = viewModel.uiState.value.messages.first()
-        assertEquals(listOf("data:video/mp4;base64,AAAA"), sent.videos)
+        assertEquals(listOf("data:video/mp4;base64,AAAA"), sent.videos.map(::dataUrlOf))
         assertEquals(listOf(null), sent.videoPreviews)
         assertEquals(listOf(null), sent.videoSizes)
     }
@@ -549,9 +561,9 @@ class MainViewModelTest {
     fun pickedVideosAreSentAfterThePicturesOfTheUserMessage() {
         viewModel = newViewModel(readMedia = { uri ->
             if (uri.lastPathSegment == "clip") {
-                MediaRead.Ready("data:video/mp4;base64,clip")
+                ready("data:video/mp4;base64,Y2xpcA==")
             } else {
-                MediaRead.Ready("data:image/png;base64,photo")
+                ready("data:image/png;base64,cGhvdG8=")
             }
         })
         viewModel.onModelSelect(VIDEO)
@@ -563,14 +575,14 @@ class MainViewModelTest {
         viewModel.onSend()
 
         val sent = chatService.requests.single().messages.single()
-        assertEquals(listOf("data:image/png;base64,photo"), sent.images)
-        assertEquals(listOf("data:video/mp4;base64,clip"), sent.videos)
+        assertEquals(listOf("data:image/png;base64,cGhvdG8="), sent.images.map(::dataUrlOf))
+        assertEquals(listOf("data:video/mp4;base64,Y2xpcA=="), sent.videos.map(::dataUrlOf))
         assertTrue(viewModel.uiState.value.pickedMedia.isEmpty())
     }
 
     @Test
     fun pickedVideosAreNotSentToAModelThatCannotReadThem() {
-        viewModel = newViewModel(readMedia = { MediaRead.Ready("data:video/mp4;base64,clip") })
+        viewModel = newViewModel(readMedia = { ready("data:video/mp4;base64,Y2xpcA==") })
         viewModel.onModelSelect(VISION)
         viewModel.onMediaSelected(listOf(Uri.parse("content://media/picker/0/item/1")))
 
@@ -604,7 +616,7 @@ class MainViewModelTest {
 
     @Test
     fun aPickedAudioFileIsSentWithItsName() {
-        viewModel = newViewModel(readMedia = { MediaRead.Ready("data:audio/wav;base64,AAAA", name = "interview.wav") })
+        viewModel = newViewModel(readMedia = { ready("data:audio/wav;base64,AAAA", name = "interview.wav") })
         viewModel.onModelSelect(AUDIO)
         viewModel.onMediaSelected(listOf(Uri.parse("content://media/picker/0/item/1")))
 
@@ -612,7 +624,7 @@ class MainViewModelTest {
         viewModel.onSend()
 
         val sent = viewModel.uiState.value.messages.first()
-        assertEquals(listOf("data:audio/wav;base64,AAAA"), sent.audios)
+        assertEquals(listOf("data:audio/wav;base64,AAAA"), sent.audios.map(::dataUrlOf))
         assertEquals(listOf("interview.wav"), sent.audioNames)
         assertTrue(sent.images.isEmpty())
         assertTrue(viewModel.uiState.value.pickedMedia.isEmpty())
@@ -620,7 +632,7 @@ class MainViewModelTest {
 
     @Test
     fun pickedAudioIsNotSentToAModelThatCannotReadIt() {
-        viewModel = newViewModel(readMedia = { MediaRead.Ready("data:audio/mpeg;base64,AAAA", name = "song.mp3") })
+        viewModel = newViewModel(readMedia = { ready("data:audio/mpeg;base64,AAAA", name = "song.mp3") })
         viewModel.onModelSelect(VIDEO)
         viewModel.onMediaSelected(listOf(Uri.parse("content://media/picker/0/item/1")))
 
@@ -637,7 +649,7 @@ class MainViewModelTest {
 
     @Test
     fun aPickedDocumentIsSentWithItsName() {
-        viewModel = newViewModel(readMedia = { MediaRead.Ready("data:application/pdf;base64,AAAA", name = "report.pdf") })
+        viewModel = newViewModel(readMedia = { ready("data:application/pdf;base64,AAAA", name = "report.pdf") })
         viewModel.onModelSelect(FILE_MODEL)
         viewModel.onMediaSelected(listOf(Uri.parse("content://media/picker/0/item/1")))
 
@@ -645,7 +657,7 @@ class MainViewModelTest {
         viewModel.onSend()
 
         val sent = viewModel.uiState.value.messages.first()
-        assertEquals(listOf("data:application/pdf;base64,AAAA"), sent.files)
+        assertEquals(listOf("data:application/pdf;base64,AAAA"), sent.files.map(::dataUrlOf))
         assertEquals(listOf("report.pdf"), sent.fileNames)
         assertTrue(sent.images.isEmpty())
         assertTrue(sent.audios.isEmpty())
@@ -654,7 +666,7 @@ class MainViewModelTest {
 
     @Test
     fun aPickedDocumentIsNotSentToAModelThatCannotReadFiles() {
-        viewModel = newViewModel(readMedia = { MediaRead.Ready("data:application/pdf;base64,AAAA", name = "report.pdf") })
+        viewModel = newViewModel(readMedia = { ready("data:application/pdf;base64,AAAA", name = "report.pdf") })
         viewModel.onModelSelect(VISION)
         viewModel.onMediaSelected(listOf(Uri.parse("content://media/picker/0/item/1")))
 
@@ -1394,7 +1406,7 @@ class MainViewModelTest {
         val state = viewModel.uiState.value
         val chat = state.chats.single()
         assertEquals("Hi", chat.title)
-        assertEquals(listOf(USER_HI, ChatMessage(ChatRole.ASSISTANT, "Hello")), chat.messages)
+        assertEquals(listOf(USER_HI, ChatMessage(ChatRole.ASSISTANT, "Hello")), savedMessagesOf(chat.id))
         assertEquals(chat.id, state.currentChatId)
     }
 
@@ -1486,7 +1498,7 @@ class MainViewModelTest {
 
         val chats = viewModel.uiState.value.chats
         assertEquals(listOf(firstChatId, chats[1].id), chats.map { it.id })
-        assertEquals(4, chats.first().messages.size)
+        assertEquals(4, savedMessagesOf(chats.first().id).size)
         assertEquals("More", chatService.requests.last().messages.last().content)
     }
 
@@ -1519,7 +1531,7 @@ class MainViewModelTest {
 
         viewModel.onChatSelect(saved.id)
 
-        assertEquals(saved.messages, viewModel.uiState.value.messages)
+        assertEquals(savedMessagesOf(saved.id), viewModel.uiState.value.messages)
         assertEquals(saved.id, viewModel.uiState.value.currentChatId)
     }
 
@@ -1559,7 +1571,7 @@ class MainViewModelTest {
         viewModel.onSend()
 
         val chat = viewModel.uiState.value.chats.single()
-        assertEquals(listOf(USER_HI, ChatMessage(ChatRole.ASSISTANT, "Par")), chat.messages)
+        assertEquals(listOf(USER_HI, ChatMessage(ChatRole.ASSISTANT, "Par")), savedMessagesOf(chat.id))
     }
 
     @Test
@@ -1570,7 +1582,7 @@ class MainViewModelTest {
         viewModel.onInputChange("Hi")
         viewModel.onSend()
 
-        assertEquals(listOf(USER_HI), viewModel.uiState.value.chats.single().messages)
+        assertEquals(listOf(USER_HI), savedMessagesOf(viewModel.uiState.value.chats.single().id))
     }
 
     @Test
@@ -1668,9 +1680,9 @@ class MainViewModelTest {
 
     @Test
     fun aChatThatCannotBeWrittenStaysInTheConversationButIsNotListed() {
-        // A directory where the file should be makes every read and write fail.
-        chatFile.delete()
-        chatFile.mkdirs()
+        // A directory where the index should be makes every read and write fail.
+        chatDirectory.deleteRecursively()
+        File(chatDirectory, "index.json").mkdirs()
         val unsaved = newViewModel()
         unsaved.onModelSelect(GPT)
         chatService.reply = flowOf("Hello")
@@ -1681,6 +1693,29 @@ class MainViewModelTest {
         assertEquals(listOf(USER_HI, ChatMessage(ChatRole.ASSISTANT, "Hello")), unsaved.uiState.value.messages)
         assertTrue(unsaved.uiState.value.chats.isEmpty())
     }
+
+    /** The messages saved for chat [id], read back from storage. */
+    private fun savedMessagesOf(id: String): List<ChatMessage> =
+        requireNotNull(ChatHistoryRepository(chatDirectory, attachments).loadChat(id)).messages
+
+    /** A picked picture whose bytes are the data URL's base64 payload of [name], as a PNG label. */
+    private fun readyPicture(name: String): MediaRead.Ready =
+        MediaRead.Ready(label = "image/png", bytes = name.toByteArray())
+
+    /** A picked item read from the base64 data URL [dataUrl], with its optional [preview] and [name]. */
+    private fun ready(dataUrl: String, preview: ByteArray? = null, name: String? = null): MediaRead.Ready {
+        val label = dataUrl.substring("data:".length, dataUrl.indexOf(";base64,"))
+        val payload = dataUrl.substringAfter(";base64,")
+        return MediaRead.Ready(
+            label = label,
+            bytes = java.util.Base64.getDecoder().decode(payload),
+            preview = preview,
+            name = name,
+        )
+    }
+
+    /** The data URL of the attachment [reference] as it is sent to the model. */
+    private fun dataUrlOf(reference: String): String = requireNotNull(attachments.dataUrl(reference))
 
     private class FakeChatService : ChatService {
         var reply: Flow<String> = flowOf("Hello")

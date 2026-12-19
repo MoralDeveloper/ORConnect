@@ -43,6 +43,7 @@ import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -79,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.aichat.R
+import com.example.aichat.data.chat.ChatAttachments
 import com.example.aichat.data.chat.ChatHistoryRepository
 import com.example.aichat.data.chat.ChatMessage
 import com.example.aichat.data.chat.ChatRole
@@ -142,29 +144,39 @@ fun MainScreen(
     settingsRepository: SettingsRepository,
     chatService: ChatService,
     chatHistoryRepository: ChatHistoryRepository,
+    chatAttachments: ChatAttachments,
     readMedia: (Uri) -> MediaRead,
     onOpenSettings: () -> Unit,
     viewModel: MainViewModel = viewModel {
-        MainViewModel(settingsRepository, chatService, chatHistoryRepository, modelsRepository, readMedia)
+        MainViewModel(
+            settingsRepository,
+            chatService,
+            chatHistoryRepository,
+            modelsRepository,
+            readMedia,
+            chatAttachments,
+        )
     },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    MainContent(
-        uiState = uiState,
-        onInputChange = viewModel::onInputChange,
-        onMediaSelected = viewModel::onMediaSelected,
-        onMediaRemove = viewModel::onMediaRemoved,
-        onSend = viewModel::onSend,
-        onStop = viewModel::onStopReply,
-        onAddModelsOpenChange = viewModel::onAddModelsOpenChange,
-        onModelMenuOpenChange = viewModel::onModelMenuOpenChange,
-        onModelRemove = viewModel::onModelRemove,
-        onChatsOpenChange = viewModel::onChatsOpenChange,
-        onChatSettingsOpenChange = viewModel::onChatSettingsOpenChange,
-        onModelSettingsOpenChange = viewModel::onModelSettingsOpenChange,
-        onNewChat = viewModel::onNewChat,
-        onOpenSettings = onOpenSettings,
-    )
+    CompositionLocalProvider(LocalChatAttachments provides chatAttachments) {
+        MainContent(
+            uiState = uiState,
+            onInputChange = viewModel::onInputChange,
+            onMediaSelected = viewModel::onMediaSelected,
+            onMediaRemove = viewModel::onMediaRemoved,
+            onSend = viewModel::onSend,
+            onStop = viewModel::onStopReply,
+            onAddModelsOpenChange = viewModel::onAddModelsOpenChange,
+            onModelMenuOpenChange = viewModel::onModelMenuOpenChange,
+            onModelRemove = viewModel::onModelRemove,
+            onChatsOpenChange = viewModel::onChatsOpenChange,
+            onChatSettingsOpenChange = viewModel::onChatSettingsOpenChange,
+            onModelSettingsOpenChange = viewModel::onModelSettingsOpenChange,
+            onNewChat = viewModel::onNewChat,
+            onOpenSettings = onOpenSettings,
+        )
+    }
     if (uiState.addModelsOpen) {
         AddModelsSheet(
             modelsRepository = modelsRepository,
