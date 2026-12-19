@@ -2,6 +2,8 @@ package com.example.aichat.ui.main
 
 import android.app.Application
 import android.net.Uri
+import android.view.Surface
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
@@ -27,11 +29,13 @@ enum class CameraError { Unavailable, CaptureFailed }
 
 /**
  * The settings of the camera sheet. [lensFacing] is the camera that is shown, [flashOn] turns the flash on for photos,
- * and [error] is set when the camera cannot start or a photo cannot be taken.
+ * and [error] is set when the camera cannot start or a photo cannot be taken. [flashAvailable] is true when the
+ * shown camera can fire the flash, which is only the back camera with a flash unit.
  */
 data class CameraUiState(
     val lensFacing: Int = CameraSelector.LENS_FACING_BACK,
     val flashOn: Boolean = false,
+    val flashAvailable: Boolean = false,
     val error: CameraError? = null,
 )
 
@@ -49,44 +53,59 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
     /** The preview surface for the viewfinder, or null while no camera is bound. */
     val surfaceRequest: StateFlow<SurfaceRequest?> = _surfaceRequest.asStateFlow()
 
-    private val preview = Preview.Builder().build().apply {
+    // The target rotation stays portrait, so the camera image does not turn when the device is rotated.
+    private val preview = Preview.Builder().setTargetRotation(Surface.ROTATION_0).build().apply {
         setSurfaceProvider { request -> _surfaceRequest.value = request }
     }
-    private val imageCapture = ImageCapture.Builder().build()
+    private val imageCapture = ImageCapture.Builder().setTargetRotation(Surface.ROTATION_0).build()
     private var cameraProvider: ProcessCameraProvider? = null
+    private var boundCamera: Camera? = null
 
     /**
-     * Binds the preview and the photo capture to [lifecycleOwner] with the current lens. Call it on the main thread,
-     * with the camera permission granted. Any camera bound before is released first.
+     * Binds the preview and the photo capture to [lifecycleOwner] with the current lens.
+     * Call it on the main thread, with the camera permission granted. Any camera bound before is released first.
      */
     suspend fun bindCamera(lifecycleOwner: LifecycleOwner) {
         val provider = cameraProvider
             ?: ProcessCameraProvider.awaitInstance(getApplication()).also { cameraProvider = it }
-        val selector = CameraSelector.Builder().requireLensFacing(_uiState.value.lensFacing).build()
+        val lensFacing = _uiState.value.lensFacing
+        val selector = CameraSelector.Builder().requireLensFacing(lensFacing).build()
         provider.unbindAll()
+        boundCamera = null
         if (!provider.hasCamera(selector)) {
             _surfaceRequest.value = null
-            _uiState.update { it.copy(error = CameraError.Unavailable) }
+            _uiState.update { it.copy(error = CameraError.Unavailable, flashAvailable = false) }
             return
         }
-        provider.bindToLifecycle(lifecycleOwner, selector, preview, imageCapture)
-        _uiState.update { it.copy(error = null) }
+        val camera = provider.bindToLifecycle(lifecycleOwner, selector, preview, imageCapture)
+        boundCamera = camera
+        _uiState.update {
+            it.copy(
+                error = null,
+                flashAvailable = lensFacing == CameraSelector.LENS_FACING_BACK && camera.cameraInfo.hasFlashUnit(),
+            )
+        }
+        applyFlashMode()
     }
 
     /** Releases the camera, so it is free for other apps while the sheet is closed. */
     fun unbindCamera() {
         cameraProvider?.unbindAll()
+        boundCamera = null
         _surfaceRequest.value = null
     }
 
-    /** Turns the flash for photos on or off. The flash applies to the next photo. */
+    /** Turns the flash on or off. It works only when the shown camera has a flash unit. */
     fun toggleFlash() {
-        val flashOn = !_uiState.value.flashOn
-        imageCapture.flashMode = if (flashOn) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
-        _uiState.update { it.copy(flashOn = flashOn) }
+        if (!_uiState.value.flashAvailable) return
+        _uiState.update { it.copy(flashOn = !it.flashOn) }
+        applyFlashMode()
     }
 
-    /** Switches between the back and front cameras. The caller rebinds the camera with the new lens. */
+    /**
+     * Switches between the back and front cameras. The caller rebinds the camera with the new lens, and the flash
+     * stays off until that camera is bound and reports a flash unit.
+     */
     fun switchCamera() {
         _uiState.update {
             val lensFacing = if (it.lensFacing == CameraSelector.LENS_FACING_BACK) {
@@ -94,8 +113,21 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
             } else {
                 CameraSelector.LENS_FACING_BACK
             }
-            it.copy(lensFacing = lensFacing)
+            it.copy(lensFacing = lensFacing, flashAvailable = false)
         }
+        applyFlashMode()
+    }
+
+    /**
+     * Applies the flash settings. The torch lights up while the flash is on, so the light is visible on the preview
+     * and stays on during the photo, which CameraX does regardless of the flash mode. The flash mode is set as well,
+     * so the one-shot flash fires on cameras without a torch. Both are off unless the shown camera has a flash unit.
+     */
+    private fun applyFlashMode() {
+        val state = _uiState.value
+        val flashActive = state.flashOn && state.flashAvailable
+        imageCapture.flashMode = if (flashActive) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
+        boundCamera?.cameraControl?.enableTorch(flashActive)
     }
 
     /**
@@ -124,5 +156,6 @@ class CameraViewModel(application: Application) : AndroidViewModel(application) 
 
     override fun onCleared() {
         cameraProvider?.unbindAll()
+        boundCamera = null
     }
 }

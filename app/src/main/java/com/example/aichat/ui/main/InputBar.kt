@@ -52,6 +52,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -202,7 +203,8 @@ fun InputBar(
     // The highest keyboard inset since it was last fully hidden. A smaller inset means the keyboard is hiding.
     var imePeakBottom by remember { mutableIntStateOf(0) }
     var menuExpanded by remember { mutableStateOf(false) }
-    var cameraOpen by remember { mutableStateOf(false) }
+    // Saved so that the camera sheet stays open across a rotation.
+    var cameraOpen by rememberSaveable { mutableStateOf(false) }
     val expansion by animateDpAsState(
         // Text keeps the bar wide, even after the keyboard hides.
         targetValue = if (text.isNotEmpty() || (focused && !collapsing)) InputBarFocusedExpansion else 0.dp,

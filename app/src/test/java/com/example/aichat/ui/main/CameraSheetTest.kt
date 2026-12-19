@@ -6,10 +6,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -52,6 +54,15 @@ class CameraSheetTest {
         composeTestRule.waitForIdle()
 
         assertEquals(1, flashClicks)
+    }
+
+    @Test
+    fun flashItemIsHiddenWhenTheCameraHasNoFlash() {
+        showCameraSheet(flashAvailable = false, moreMenuExpanded = true)
+
+        composeTestRule.onAllNodesWithContentDescription(context.getString(R.string.flash_on)).assertCountEquals(0)
+        composeTestRule.onAllNodesWithContentDescription(context.getString(R.string.flash_off)).assertCountEquals(0)
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.switch_camera)).assertIsDisplayed()
     }
 
     @Test
@@ -131,8 +142,8 @@ class CameraSheetTest {
     }
 
     @Test
-    fun sheetContentIsThe63PercentOfTheScreenLessTheDragHandle() {
-        assertEquals(513.33, cameraSheetContentHeight(891.dp).value.toDouble(), 0.01)
+    fun sheetIsThe63PercentOfTheScreenHeight() {
+        assertEquals(561.33, cameraSheetHeight(891.dp).value.toDouble(), 0.01)
     }
 
     @Test
@@ -153,6 +164,7 @@ class CameraSheetTest {
     private fun showCameraSheet(
         permissionGranted: Boolean = true,
         flashOn: Boolean = false,
+        flashAvailable: Boolean = true,
         error: CameraError? = null,
         moreMenuExpanded: Boolean = false,
         onBackClick: () -> Unit = {},
@@ -169,6 +181,7 @@ class CameraSheetTest {
                     surfaceRequest = null,
                     permissionGranted = permissionGranted,
                     flashOn = flashOn,
+                    flashAvailable = flashAvailable,
                     error = error,
                     moreMenuExpanded = menuExpanded,
                     onMoreMenuExpandedChange = { menuExpanded = it },

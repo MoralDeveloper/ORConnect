@@ -40,6 +40,19 @@ fun CameraSheetMoreMenuFlashOnScreenshot() {
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
+fun CameraSheetMoreMenuFrontCameraScreenshot() {
+    CameraSheetScreenshot(
+        permissionGranted = true,
+        flashOn = false,
+        flashAvailable = false,
+        moreMenuExpanded = true,
+        error = null,
+    )
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
 fun CameraSheetPermissionNeededScreenshot() {
     CameraSheetScreenshot(permissionGranted = false, flashOn = false, moreMenuExpanded = false, error = null)
 }
@@ -75,6 +88,7 @@ private fun CameraSheetScreenshot(
     flashOn: Boolean,
     moreMenuExpanded: Boolean,
     error: CameraError?,
+    flashAvailable: Boolean = true,
 ) {
     AIChatTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
@@ -82,6 +96,7 @@ private fun CameraSheetScreenshot(
                 surfaceRequest = null,
                 permissionGranted = permissionGranted,
                 flashOn = flashOn,
+                flashAvailable = flashAvailable,
                 error = error,
                 moreMenuExpanded = moreMenuExpanded,
                 onMoreMenuExpandedChange = {},
