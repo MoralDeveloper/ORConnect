@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import com.example.aichat.R
 import com.example.aichat.ui.theme.AIChatTheme
 import org.junit.Assert.assertEquals
@@ -178,6 +179,25 @@ class ModalSideSheetTest {
         composeTestRule.waitForIdle()
 
         assertEquals(1, dismissals)
+    }
+
+    @Test
+    fun aPanelOnAPhoneSizedWindowIsThreeQuartersOfTheWindowWidth() {
+        setSheet {}
+
+        val panelWidth = composeTestRule.onNode(hasTestTag(ModalSideSheetPanelTag), useUnmergedTree = true)
+            .fetchSemanticsNode().size.width
+        assertEquals(411 * 0.75f * composeTestRule.density.density, panelWidth.toFloat(), 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "w1920dp-h1080dp")
+    fun aPanelOnAWideWindowIsCappedAt500Dp() {
+        setSheet {}
+
+        val panelWidth = composeTestRule.onNode(hasTestTag(ModalSideSheetPanelTag), useUnmergedTree = true)
+            .fetchSemanticsNode().size.width
+        assertEquals(with(composeTestRule.density) { 500.dp.toPx() }, panelWidth.toFloat(), 1f)
     }
 
     private fun setSheet(onDismissRequest: () -> Unit) {

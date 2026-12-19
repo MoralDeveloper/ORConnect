@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.material3.Icon
@@ -42,6 +43,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -49,6 +51,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -65,6 +68,12 @@ internal const val ModalSideSheetPanelTag = "ModalSideSheetPanel"
 
 // Share of the window width the sheet covers, in every orientation. The scrim keeps the rest.
 private const val SideSheetWidthFraction = 0.75f
+
+// The widest a sheet may grow, so that it does not cover most of a very wide window.
+private val SideSheetMaxWidth = 500.dp
+
+/** The width of a side sheet in a window [windowWidth] wide: [SideSheetWidthFraction] of it, up to 500dp. */
+internal fun sideSheetWidth(windowWidth: Dp): Dp = minOf(windowWidth * SideSheetWidthFraction, SideSheetMaxWidth)
 
 // Space around the sheet content, kept clear of the status and navigation bars.
 private val SideSheetPadding = 8.dp
@@ -145,13 +154,14 @@ fun ModalSideSheet(
                 ),
             contentAlignment = if (side == ModalSideSheetSide.Start) Alignment.CenterStart else Alignment.CenterEnd,
         ) {
-            val windowWidth = constraints.maxWidth
+            val panelWidth = sideSheetWidth(maxWidth)
             ModalSideSheetContent(
                 headline = headline,
                 onCloseClick = requestDismiss,
                 side = side,
+                width = panelWidth,
                 modifier = Modifier.offset {
-                    val distance = slideOut.value * SideSheetWidthFraction * windowWidth
+                    val distance = slideOut.value * panelWidth.toPx()
                     IntOffset(x = (slideDirection * distance).roundToInt(), y = 0)
                 },
                 content = { content(requestDismiss) },
@@ -171,13 +181,14 @@ internal fun ModalSideSheetContent(
     onCloseClick: () -> Unit,
     modifier: Modifier = Modifier,
     side: ModalSideSheetSide = ModalSideSheetSide.End,
+    width: Dp = sideSheetWidth(LocalConfiguration.current.screenWidthDp.dp),
     content: @Composable ColumnScope.() -> Unit = {},
 ) {
     val shape = MaterialTheme.shapes.extraLarge
     Surface(
         modifier = modifier
             .fillMaxHeight()
-            .fillMaxWidth(SideSheetWidthFraction)
+            .width(width)
             .testTag(ModalSideSheetPanelTag)
             // Consumes taps on the panel so they do not dismiss the sheet through the scrim.
             .pointerInput(Unit) { detectTapGestures {} },
