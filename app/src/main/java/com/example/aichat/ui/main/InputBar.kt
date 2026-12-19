@@ -75,7 +75,6 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -90,6 +89,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.example.aichat.R
 import com.example.aichat.data.chat.PickedFile
 import com.example.aichat.data.chat.SupportedFileMimeTypes
@@ -122,8 +122,12 @@ private val ActionIconSize = 30.dp
 private val LeadingTextGap = 12.dp
 private val TrailingButtonGap = 6.dp
 
-// Space between the attachment menu and the bar while the menu is open.
+// Space between the attachment menu and the plus button while the menu is open.
 private val InputBarMenuGap = 12.dp
+
+// Distance from the bottom edge of the bar up to the top of the plus button. The bar's top edge sits higher than
+// this, so the open menu covers the top of the bar.
+private val PlusButtonRise = InputBarControlsInset + ActionButtonSize
 
 // The row of picked media sits above the controls. Each thumbnail is 150dp wide and 50dp tall. The row starts
 // MediaRowTop below the top of the bar, and the first thumbnail starts under the plus glyph, which is inset by
@@ -366,38 +370,30 @@ internal fun InputBarContent(
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "input bar media height",
     )
-    // The bar's full height, which grows with the text. The menu is lifted above it.
     val density = LocalDensity.current
-    var barHeight by remember { mutableStateOf(InputBarMinHeight) }
     // The text scrolls inside this state once it reaches InputBarMaxLines, and the caret is kept in view.
     val fieldScrollState = rememberScrollState()
     val caretRequester = remember { BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
     val fieldMaxHeight = with(density) { MaterialTheme.typography.titleLarge.lineHeight.toDp() } * InputBarMaxLines
-    // The menu can be no taller than the space between the top of the bar and the top of the screen. It scrolls
-    // when its items do not fit in that space, such as in a short landscape window.
+    // The menu can reach from the plus button up to the top of the screen, and ends InputBarMenuGap above the plus
+    // button. It scrolls when its items do not fit, such as in a short landscape window.
     val topInset = WindowInsets.safeDrawing.getTop(density).toFloat()
-    // Zero until the bar is placed. A scrolling menu must never be measured with an unbounded height.
+    // Zero until the plus button is placed. A scrolling menu must never be measured with an unbounded height.
     var menuMaxHeight by remember { mutableStateOf(0.dp) }
     val menuScrollState = rememberScrollState()
-    // The menu opens above the bar as an overlay, so it takes no space and the content above the bar stays put.
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .expandedWidth(expansion)
-            .onGloballyPositioned { coordinates ->
-                val spaceAboveBar = (coordinates.positionInWindow().y - topInset).coerceAtLeast(0f)
-                menuMaxHeight = with(density) { spaceAboveBar.toDp() }
-            },
-    ) {
+    // The menu opens above the plus button as an overlay, so it takes no space and the content above the bar stays put.
+    Box(modifier = modifier.fillMaxWidth().expandedWidth(expansion)) {
         FloatingActionButtonMenu(
             expanded = menuExpanded,
             button = {},
             horizontalAlignment = Alignment.Start,
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .liftedBy(barHeight + menuGap, maxHeight = menuMaxHeight)
-                .verticalScroll(menuScrollState),
+                .liftedBy(PlusButtonRise + menuGap, maxHeight = menuMaxHeight)
+                .verticalScroll(menuScrollState)
+                // Drawn and hit-tested above the bar, so the bar's background does not cover the menu's lowest item.
+                .zIndex(1f),
         ) {
             InputBarMenuItem(
                 label = R.string.camera,
@@ -448,7 +444,6 @@ internal fun InputBarContent(
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
                 .heightIn(min = InputBarMinHeight + mediaHeight)
-                .onSizeChanged { barHeight = with(density) { it.height.toDp() } }
                 .testTag(InputBarTestTag)
                 .clickable(
                     interactionSource = barInteractionSource,
@@ -481,7 +476,13 @@ internal fun InputBarContent(
                     IconToggleButton(
                         checked = menuExpanded,
                         onCheckedChange = onMenuExpandedChange,
-                        modifier = Modifier.size(ActionButtonSize),
+                        modifier = Modifier
+                            .size(ActionButtonSize)
+                            .onGloballyPositioned { coordinates ->
+                                val spaceAbovePlus = coordinates.positionInWindow().y - topInset -
+                                    with(density) { InputBarMenuGap.toPx() }
+                                menuMaxHeight = with(density) { spaceAbovePlus.coerceAtLeast(0f).toDp() }
+                            },
                         colors = IconButtonDefaults.iconToggleButtonColors(
                             containerColor = Color.Transparent,
                             contentColor = MaterialTheme.colorScheme.onSurface,

@@ -610,11 +610,31 @@ class InputBarTest {
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
         composeTestRule.waitForIdle()
 
-        val barTop = composeTestRule.onNodeWithTag(InputBarTestTag).fetchSemanticsNode().boundsInRoot.top
-        // The menu stacks upward from the button, so its lowest item is the one nearest the bar.
+        val plusTop = composeTestRule.onNodeWithContentDescription(context.getString(R.string.add))
+            .fetchSemanticsNode().boundsInRoot.top
+        // The menu stacks upward from the plus button, so its lowest item is the one nearest the button.
         val menuItemBottom = composeTestRule.onNodeWithText(context.getString(R.string.chat_settings))
             .fetchSemanticsNode().boundsInRoot.bottom
-        assertTrue(menuItemBottom <= barTop)
+        assertTrue(menuItemBottom <= plusTop)
+    }
+
+    @Test
+    fun theMenuCoversTheBarSoItsLowestItemStaysTappable() {
+        var chatSettingsOpens = 0
+        input.value = "first\nsecond\nthird"
+        showInputBar(onChatSettingsClick = { chatSettingsOpens++ })
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
+        composeTestRule.waitForIdle()
+
+        // The item lies over the bar's body, where the bar would take the tap if it were drawn above the menu.
+        val chatSettings = composeTestRule.onNodeWithText(context.getString(R.string.chat_settings))
+        val barTop = composeTestRule.onNodeWithTag(InputBarTestTag).fetchSemanticsNode().boundsInRoot.top
+        assertTrue(chatSettings.fetchSemanticsNode().boundsInRoot.bottom > barTop)
+
+        chatSettings.performTouchInput { click() }
+
+        assertEquals(1, chatSettingsOpens)
     }
 
     /** Bounds of the bar and the things on it, in the same order every time. */
