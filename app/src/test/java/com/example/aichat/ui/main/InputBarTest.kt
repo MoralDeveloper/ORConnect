@@ -572,6 +572,32 @@ class InputBarTest {
         composeTestRule.onAllNodesWithContentDescription(context.getString(R.string.send)).assertCountEquals(0)
     }
 
+    @Test
+    fun theBarGrowsAsTheTextTakesMoreLines() {
+        showInputBar()
+        val oneLineHeight = barHeight()
+
+        input.value = "first\nsecond\nthird"
+        composeTestRule.waitForIdle()
+
+        assertTrue(barHeight() > oneLineHeight)
+    }
+
+    @Test
+    fun theMenuOpensAboveAGrownBar() {
+        input.value = "first\nsecond\nthird"
+        showInputBar()
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
+        composeTestRule.waitForIdle()
+
+        val barTop = composeTestRule.onNodeWithTag(InputBarTestTag).fetchSemanticsNode().boundsInRoot.top
+        // The menu stacks upward from the button, so its lowest item is the one nearest the bar.
+        val menuItemBottom = composeTestRule.onNodeWithText(context.getString(R.string.chat_settings))
+            .fetchSemanticsNode().boundsInRoot.bottom
+        assertTrue(menuItemBottom <= barTop)
+    }
+
     /** Bounds of the bar and the things on it, in the same order every time. */
     private fun barElementBounds(): List<Rect> = listOf(
         composeTestRule.onNodeWithTag(InputBarTestTag),
@@ -583,6 +609,9 @@ class InputBarTest {
 
     private fun barWidth(): Float =
         composeTestRule.onNodeWithTag(InputBarTestTag).fetchSemanticsNode().boundsInRoot.width
+
+    private fun barHeight(): Float =
+        composeTestRule.onNodeWithTag(InputBarTestTag).fetchSemanticsNode().boundsInRoot.height
 
     /** Places the bar at the bottom of a full-size screen, as the main screen does, so the menu has room above it. */
     private fun showInputBar(

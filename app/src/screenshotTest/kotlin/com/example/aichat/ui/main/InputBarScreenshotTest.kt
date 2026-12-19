@@ -41,6 +41,27 @@ fun InputBarTypedScreenshot() {
     }
 }
 
+// Text on several lines grows the field and the bar. The controls stay beside the last line.
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 200)
+@Composable
+fun InputBarMultilineScreenshot() {
+    AIChatTheme {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 43.dp, vertical = 16.dp)) {
+                InputBarContent(
+                    fieldState = rememberTextFieldState(initialText = "First line\nSecond line\nThird line"),
+                    showPlaceholder = false,
+                    expansion = InputBarFocusedExpansion,
+                    menuExpanded = false,
+                    onMenuExpandedChange = {},
+                    showSend = true,
+                )
+            }
+        }
+    }
+}
+
 // The bar widens while the text field has focus. These pin the mid and fully expanded widths. The 43dp margin
 // matches the main screen's insets, so the expanded bar stays inside the screen.
 @PreviewTest

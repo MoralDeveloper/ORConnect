@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -67,6 +68,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -90,8 +92,11 @@ import kotlinx.coroutines.withContext
 
 internal const val InputBarTestTag = "InputBar"
 
-// The controls band is always this tall, so the bar never stretches to fill the space above it.
+// The controls band is at least this tall. The bar grows past it when the text takes several lines.
 private val InputBarMinHeight = 84.dp
+
+// The text field grows to this many lines, then scrolls.
+private const val InputBarMaxLines = 6
 
 // Icon buttons keep a 48dp touch target. The voice button is a little smaller, like the reference.
 private val ActionButtonSize = 48.dp
@@ -132,7 +137,8 @@ private val InputBarImeSettleTolerance = 24.dp
  * button, a text field with a placeholder, a voice input button, and a primary button. The primary button is
  * voice mode while the field is empty, and turns into a send button with an up arrow once text is typed. The
  * plus button opens a menu of attachment and chat options above the bar. The text field takes the width left
- * between the buttons, so the buttons keep their size on every window size.
+ * between the buttons, so the buttons keep their size on every window size. The text field grows with its lines up
+ * to [InputBarMaxLines], and the bar grows with it. Enter inserts a line break.
  *
  * Tapping the bar focuses the text field, which widens the bar by [InputBarFocusedExpansion]. Hiding the
  * keyboard narrows the bar once it has dropped by more than the settle tolerance, and the focus is cleared
@@ -350,6 +356,9 @@ internal fun InputBarContent(
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "input bar media height",
     )
+    // The bar's full height, which grows with the text. The menu is lifted above it.
+    val density = LocalDensity.current
+    var barHeight by remember { mutableStateOf(InputBarMinHeight) }
     // The menu opens above the bar as an overlay, so it takes no space and the content above the bar stays put.
     Box(modifier = modifier.fillMaxWidth().expandedWidth(expansion)) {
         FloatingActionButtonMenu(
@@ -358,7 +367,7 @@ internal fun InputBarContent(
             horizontalAlignment = Alignment.Start,
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .liftedBy(InputBarMinHeight + mediaHeight + menuGap),
+                .liftedBy(barHeight + menuGap),
         ) {
             InputBarMenuItem(
                 label = R.string.camera,
@@ -408,7 +417,8 @@ internal fun InputBarContent(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .height(InputBarMinHeight + mediaHeight)
+                .heightIn(min = InputBarMinHeight + mediaHeight)
+                .onSizeChanged { barHeight = with(density) { it.height.toDp() } }
                 .testTag(InputBarTestTag)
                 .clickable(
                     interactionSource = barInteractionSource,
@@ -430,9 +440,12 @@ internal fun InputBarContent(
                         }
                     }
                 }
-                // Top-aligned, as the controls have always been. The 44dp send button therefore sits 2dp above the
-                // center line of the other controls.
-                Row(modifier = Modifier.fillMaxWidth().padding(vertical = InputBarControlsInset)) {
+                // Bottom-aligned, so the controls stay beside the last line as the text grows. The 44dp send button
+                // is padded up by the difference, so it sits 2dp above the center line of the other controls.
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = InputBarControlsInset),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
                     // A plain toggle with no container or shadow, so the plus is only an icon. It turns into a close
                     // sign while the menu is open.
                     IconToggleButton(
@@ -455,15 +468,16 @@ internal fun InputBarContent(
                     Spacer(Modifier.width(LeadingTextGap))
                     BasicTextField(
                         state = fieldState,
-                        lineLimits = TextFieldLineLimits.SingleLine,
+                        // Enter inserts a line break, and the keyboard shows a return key for it.
+                        lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = InputBarMaxLines),
                         textStyle = MaterialTheme.typography.titleLarge.copy(
                             color = MaterialTheme.colorScheme.onSurface,
                         ),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        // Same height as the icon buttons, so the text is centered on the same line as the icons.
+                        // At least the height of the icon buttons, so one line is centered on the same line as the icons.
                         modifier = fieldModifier
                             .weight(1f)
-                            .height(ActionButtonSize),
+                            .heightIn(min = ActionButtonSize),
                         decorator = TextFieldDecorator { innerTextField ->
                             Box(contentAlignment = Alignment.CenterStart) {
                                 if (showPlaceholder) {
@@ -500,7 +514,9 @@ internal fun InputBarContent(
                             if (streaming) onStop() else if (showSend) onSend()
                         },
                         enabled = streaming || !showSend || sendEnabled,
-                        modifier = Modifier.size(VoiceButtonSize),
+                        modifier = Modifier
+                            .padding(bottom = ActionButtonSize - VoiceButtonSize)
+                            .size(VoiceButtonSize),
                         colors = if (streaming) {
                             IconButtonDefaults.filledIconButtonColors(
                                 containerColor = MaterialTheme.colorScheme.error,
