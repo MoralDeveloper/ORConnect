@@ -337,6 +337,73 @@ class OpenRouterChatServiceTest {
     }
 
     @Test
+    fun aSuccessfulPictureUploadIsLoggedWithItsSizeAndFileId() {
+        server.enqueue(
+            MockResponse.Builder()
+                .addHeader("Content-Type", "application/json")
+                .body("""{"id":"or_file_011CNha8","type":"file","mime_type":"image/png"}""")
+                .build(),
+        )
+        val events = mutableListOf<String>()
+        val logging = loggingService(events)
+        val reference = attachments.save("image/png", "PIXELS".toByteArray())
+
+        runBlocking { logging.uploadPicture("sk-test", reference) }
+
+        assertEquals(
+            listOf(
+                "Sending picture $reference (6 bytes, image/png) to the Files API",
+                "Upload of picture $reference succeeded: file id or_file_011CNha8",
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun aRejectedPictureUploadIsLoggedWithItsStatusAndBody() {
+        server.enqueue(
+            MockResponse.Builder()
+                .code(413)
+                .body("""{"error":{"code":413,"message":"Too large"}}""")
+                .build(),
+        )
+        val events = mutableListOf<String>()
+        val logging = loggingService(events)
+        val reference = attachments.save("image/png", byteArrayOf(1, 2, 3))
+
+        assertNull(runBlocking { logging.uploadPicture("sk-test", reference) })
+
+        assertEquals(
+            "Upload of picture $reference failed with HTTP 413: {\"error\":{\"code\":413,\"message\":\"Too large\"}}",
+            events.last(),
+        )
+        assertFalse(events.any { it.contains("sk-test") })
+    }
+
+    @Test
+    fun aPictureThatCannotBeReadIsLoggedAsNotSent() {
+        val events = mutableListOf<String>()
+        val logging = loggingService(events)
+        val reference = attachments.save("image/png", byteArrayOf(1, 2, 3))
+        File(File(folder.root, "attachments"), reference).delete()
+
+        assertNull(runBlocking { logging.uploadPicture("sk-test", reference) })
+
+        assertEquals(
+            listOf("Picture $reference was not sent to the Files API: its file cannot be read"),
+            events,
+        )
+    }
+
+    private fun loggingService(events: MutableList<String>) = OpenRouterChatService(
+        client = OkHttpClient(),
+        attachments = attachments,
+        endpoint = server.url("/api/v1/responses").toString(),
+        filesEndpoint = server.url("/api/v1/files").toString(),
+        onFileUploadEvent = events::add,
+    )
+
+    @Test
     fun aPictureWithAFileIdIsNamedByItsIdAndItsDataIsNotSent() {
         enqueueStream(event("[DONE]"))
         val reference = stored("data:image/png;base64,AAAA")

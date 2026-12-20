@@ -22,6 +22,7 @@ private const val ChatDirectoryName = "chats"
 private const val LegacyChatHistoryFileName = "chats.json"
 private const val AttachmentsDirectoryName = "attachments"
 private const val StreamLogTag = "OpenRouterStream"
+private const val FilesLogTag = "OpenRouterFiles"
 
 // Logcat drops lines longer than about 4000 bytes, so a long JSON is logged in pieces of this many characters.
 private const val LogChunk = 3000
@@ -50,6 +51,9 @@ class MainActivity : ComponentActivity() {
             client = OkHttpClient.Builder().readTimeout(60.seconds).build(),
             attachments = chatAttachments,
             onStreamPayload = { payload -> if (isDebuggable()) logJson(StreamLogTag, payload) },
+            // The messages name files and give their sizes and ids, not the chat text, so they are logged in every
+            // build.
+            onFileUploadEvent = { message -> Log.i(FilesLogTag, message) },
         )
     }
 

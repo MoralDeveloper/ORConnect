@@ -203,13 +203,23 @@ class OpenRouterChatService(
     private val attachments: ChatAttachments,
     private val endpoint: String = DefaultEndpoint,
     private val filesEndpoint: String = DefaultFilesEndpoint,
+    /**
+     * Receives a message as each picture is sent to the Files API, and when that upload succeeds or fails. It is not
+     * called by default.
+     */
+    private val onFileUploadEvent: (String) -> Unit = {},
     /** Receives the raw JSON payload of each streamed `data:` event as it arrives, or the whole body of a response that was not streamed. It is not called by default. */
     private val onStreamPayload: (String) -> Unit = {},
 ) : ChatService {
 
     override suspend fun uploadPicture(apiKey: String, reference: String): String? = withContext(Dispatchers.IO) {
-        val label = attachments.labelOf(reference) ?: return@withContext null
-        val bytes = attachments.read(reference) ?: return@withContext null
+        val label = attachments.labelOf(reference)
+        val bytes = attachments.read(reference)
+        if (label == null || bytes == null) {
+            onFileUploadEvent("Picture $reference was not sent to the Files API: its file cannot be read")
+            return@withContext null
+        }
+        onFileUploadEvent("Sending picture $reference (${bytes.size} bytes, $label) to the Files API")
         val body = MultipartBody.Builder()
             .setType(MultipartBody.FORM)
             .addFormDataPart("file", reference, bytes.toRequestBody(label.toMediaType()))
@@ -225,9 +235,24 @@ class OpenRouterChatService(
         currentCoroutineContext().job.invokeOnCompletion { cause -> if (cause != null) call.cancel() }
         try {
             call.execute().use { response ->
-                if (!response.isSuccessful) null else fileIdOf(response.body.string())
+                val text = response.body.string()
+                if (!response.isSuccessful) {
+                    onFileUploadEvent(
+                        "Upload of picture $reference failed with HTTP ${response.code}: " +
+                            text.take(MaxLoggedBodyLength),
+                    )
+                    return@withContext null
+                }
+                val id = fileIdOf(text)
+                if (id == null) {
+                    onFileUploadEvent("Upload of picture $reference succeeded but returned no file id")
+                } else {
+                    onFileUploadEvent("Upload of picture $reference succeeded: file id $id")
+                }
+                id
             }
         } catch (error: IOException) {
+            onFileUploadEvent("Upload of picture $reference failed: ${error.message ?: error.javaClass.simpleName}")
             null
         }
     }
@@ -516,6 +541,9 @@ private class StreamedRound(val text: String, val toolCalls: List<ToolCall>)
 
 /** The prefix of the ids the Files API gives uploaded files. */
 private const val FileIdPrefix = "or_file_"
+
+/** The most characters of an error body from the Files API that are logged. */
+private const val MaxLoggedBodyLength = 300
 
 /** The id of the file in the JSON of a Files API response, or null when there is none or it is not a file id. */
 private fun fileIdOf(responseBody: String): String? =
