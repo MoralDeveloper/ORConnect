@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.job
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -37,8 +38,11 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okio.BufferedSource
 import java.io.EOFException
@@ -74,6 +78,12 @@ data class ChatMessage(
      * size was not read.
      */
     val imageSizes: List<PictureSize?> = emptyList(),
+    /**
+     * The Files API id of each picture in [images], in the same order, such as `or_file_...`, or null for a picture
+     * that was not uploaded. A request names an uploaded picture by its id instead of sending its bytes. It is empty
+     * in chats saved before pictures were uploaded.
+     */
+    val imageFileIds: List<String?> = emptyList(),
     /** Videos sent with a user message, as references to their files in [ChatAttachments]. */
     val videos: List<String> = emptyList(),
     /**
@@ -120,6 +130,13 @@ data class ToolFunction(val name: String, val arguments: String)
 
 /** Sends a conversation to a model and streams back the reply. */
 interface ChatService {
+    /**
+     * Uploads the picture [reference] to the Files API of the account of [apiKey], and returns the id of the uploaded
+     * file. Returns null when the picture cannot be uploaded, so it is sent as its data instead. The default uploads
+     * nothing.
+     */
+    suspend fun uploadPicture(apiKey: String, reference: String): String? = null
+
     /**
      * Streams the reply to [messages] from [model] as text fragments. Fragments already emitted are kept when the
      * stream later fails. When [supportsTools] is true, the model may call the app's tools, and each graph it draws is
@@ -185,9 +202,35 @@ class OpenRouterChatService(
     private val client: OkHttpClient,
     private val attachments: ChatAttachments,
     private val endpoint: String = DefaultEndpoint,
+    private val filesEndpoint: String = DefaultFilesEndpoint,
     /** Receives the raw JSON payload of each streamed `data:` event as it arrives, or the whole body of a response that was not streamed. It is not called by default. */
     private val onStreamPayload: (String) -> Unit = {},
 ) : ChatService {
+
+    override suspend fun uploadPicture(apiKey: String, reference: String): String? = withContext(Dispatchers.IO) {
+        val label = attachments.labelOf(reference) ?: return@withContext null
+        val bytes = attachments.read(reference) ?: return@withContext null
+        val body = MultipartBody.Builder()
+            .setType(MultipartBody.FORM)
+            .addFormDataPart("file", reference, bytes.toRequestBody(label.toMediaType()))
+            .build()
+        val request = Request.Builder()
+            .url(filesEndpoint)
+            .header("Authorization", "Bearer $apiKey")
+            .apply { OpenRouterAttribution.headers.forEach { (name, value) -> header(name, value) } }
+            .post(body)
+            .build()
+        val call = client.newCall(request)
+        // The upload blocks, so it cannot notice cancellation on its own. The call is cancelled instead.
+        currentCoroutineContext().job.invokeOnCompletion { cause -> if (cause != null) call.cancel() }
+        try {
+            call.execute().use { response ->
+                if (!response.isSuccessful) null else fileIdOf(response.body.string())
+            }
+        } catch (error: IOException) {
+            null
+        }
+    }
 
     override fun streamReply(
         apiKey: String,
@@ -464,11 +507,22 @@ class OpenRouterChatService(
 
     private companion object {
         const val DefaultEndpoint = "https://openrouter.ai/api/v1/responses"
+        const val DefaultFilesEndpoint = "https://openrouter.ai/api/v1/files"
     }
 }
 
 /** The text and the tool calls of one request. */
 private class StreamedRound(val text: String, val toolCalls: List<ToolCall>)
+
+/** The prefix of the ids the Files API gives uploaded files. */
+private const val FileIdPrefix = "or_file_"
+
+/** The id of the file in the JSON of a Files API response, or null when there is none or it is not a file id. */
+private fun fileIdOf(responseBody: String): String? =
+    (runCatching { Json.parseToJsonElement(responseBody) }.getOrNull() as? JsonObject)
+        ?.get("id")
+        ?.let { (it as? JsonPrimitive)?.contentOrNull }
+        ?.takeIf { it.startsWith(FileIdPrefix) }
 
 /** The settings of one request that are not part of the conversation. */
 private class RequestOptions(
@@ -547,8 +601,8 @@ private fun containerReferenceOf(conversation: List<ChatMessage>): String? =
 /**
  * A user message as input content: its text first, then each picture as an input image with automatic detail, as the
  * docs advise for images, then each video as an input video, each audio file as an input audio, and each document as
- * an input file, named when it has a name. The files are read when the body is written (see [ResponsesRequestBody]),
- * and a file that is missing is left out.
+ * an input file, named when it has a name. A picture that was uploaded is named by its file id, and the other files
+ * are read when the body is written (see [ResponsesRequestBody]), and a file that is missing is left out.
  */
 private fun userMessage(message: ChatMessage): UserItem = UserItem(
     buildList {
@@ -556,11 +610,20 @@ private fun userMessage(message: ChatMessage): UserItem = UserItem(
             put("type", "input_text")
             put("text", message.content)
         }))
-        message.images.forEach { reference ->
-            add(FilePart(buildJsonObject {
-                put("type", "input_image")
-                put("detail", "auto")
-            }, dataKey = "image_url", reference = reference))
+        message.images.forEachIndexed { index, reference ->
+            val fileId = message.imageFileIds.getOrNull(index)
+            if (fileId != null) {
+                add(JsonPart(buildJsonObject {
+                    put("type", "input_image")
+                    put("detail", "auto")
+                    put("file_id", fileId)
+                }))
+            } else {
+                add(FilePart(buildJsonObject {
+                    put("type", "input_image")
+                    put("detail", "auto")
+                }, dataKey = "image_url", reference = reference))
+            }
         }
         message.videos.forEach { reference ->
             add(FilePart(buildJsonObject { put("type", "input_video") }, dataKey = "video_url", reference = reference))

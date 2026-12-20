@@ -465,6 +465,67 @@ class MainViewModelTest {
     }
 
     @Test
+    fun pickedPicturesAreUploadedAndSentByTheirFileIds() {
+        viewModel.onModelSelect(VISION)
+        viewModel.onMediaSelected(
+            listOf(Uri.parse("content://media/picker/0/item/1"), Uri.parse("content://media/picker/0/item/2")),
+        )
+
+        viewModel.onInputChange("What is this?")
+        viewModel.onSend()
+
+        val sent = chatService.requests.single().messages.single()
+        assertEquals(listOf("or_file_1", "or_file_2"), sent.imageFileIds)
+        assertEquals(2, chatService.uploads.size)
+        assertEquals(listOf("or_file_1", "or_file_2"), viewModel.uiState.value.messages.first().imageFileIds)
+    }
+
+    @Test
+    fun aPictureIsUploadedOnceAndLaterRequestsNameItByItsFileId() {
+        viewModel.onModelSelect(VISION)
+        viewModel.onMediaSelected(listOf(Uri.parse("content://media/picker/0/item/1")))
+        viewModel.onInputChange("First")
+        viewModel.onSend()
+
+        viewModel.onInputChange("Second")
+        viewModel.onSend()
+
+        assertEquals(1, chatService.uploads.size)
+        val second = chatService.requests[1].messages
+        assertEquals(listOf("or_file_1"), second.first { it.images.isNotEmpty() }.imageFileIds)
+    }
+
+    @Test
+    fun withZeroDataRetentionPicturesAreNotUploadedAndAreSentAsTheirData() {
+        viewModel.onModelSelect(VISION)
+        viewModel.onZeroDataRetentionChange(true)
+        viewModel.onMediaSelected(listOf(Uri.parse("content://media/picker/0/item/1")))
+
+        viewModel.onInputChange("What is this?")
+        viewModel.onSend()
+
+        assertTrue(chatService.uploads.isEmpty())
+        val sent = chatService.requests.single().messages.single()
+        assertTrue(sent.imageFileIds.isEmpty())
+        assertEquals(listOf("data:image/png;base64,MQ=="), sent.images.map(::dataUrlOf))
+    }
+
+    @Test
+    fun aPictureThatCannotBeUploadedIsSentAsItsDataAndTheSendStillHappens() {
+        viewModel.onModelSelect(VISION)
+        chatService.uploadFails = true
+        viewModel.onMediaSelected(listOf(Uri.parse("content://media/picker/0/item/1")))
+
+        viewModel.onInputChange("What is this?")
+        viewModel.onSend()
+
+        val sent = chatService.requests.single().messages.single()
+        assertEquals(listOf(null), sent.imageFileIds)
+        assertEquals(listOf("data:image/png;base64,MQ=="), sent.images.map(::dataUrlOf))
+        assertEquals("Hello", viewModel.uiState.value.messages.last().content)
+    }
+
+    @Test
     fun aPickedPictureIsDecodedBeforeItsMessageIsAdded() {
         val picture = pngDataUrl(width = 5, height = 7)
         viewModel = newViewModel(readMedia = { ready(picture) })
@@ -1723,6 +1784,18 @@ class MainViewModelTest {
         /** The title the model gives with its chat title tool. It is passed on only to models that support tools. */
         var titleToName: String? = null
         val requests = mutableListOf<Request>()
+
+        /** The references of the pictures uploaded, in order. The n-th picture is given the file id `or_file_n`. */
+        val uploads = mutableListOf<String>()
+
+        /** Whether an upload fails, so its picture keeps no file id. */
+        var uploadFails = false
+
+        override suspend fun uploadPicture(apiKey: String, reference: String): String? {
+            if (uploadFails) return null
+            uploads += reference
+            return "or_file_${uploads.size}"
+        }
 
         override fun streamReply(
             apiKey: String,

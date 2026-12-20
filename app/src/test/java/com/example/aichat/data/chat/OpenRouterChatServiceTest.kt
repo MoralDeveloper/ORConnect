@@ -54,6 +54,7 @@ class OpenRouterChatServiceTest {
             client = OkHttpClient(),
             attachments = attachments,
             endpoint = server.url("/api/v1/responses").toString(),
+            filesEndpoint = server.url("/api/v1/files").toString(),
         )
     }
 
@@ -296,6 +297,72 @@ class OpenRouterChatServiceTest {
         val parts = bodyOf(server.takeRequest())["input"]!!.jsonArray.single().jsonObject["content"]!!.jsonArray
         assertEquals(listOf("input_text", "input_image"), parts.map { it.jsonObject["type"]?.jsonPrimitive?.contentOrNull })
         assertEquals(second, parts.last().jsonObject["image_url"]?.jsonPrimitive?.contentOrNull)
+    }
+
+    @Test
+    fun uploadPictureSendsItAsMultipartWithTheKeyAndReturnsTheFileId() {
+        server.enqueue(
+            MockResponse.Builder()
+                .addHeader("Content-Type", "application/json")
+                .body("""{"id":"or_file_011CNha8","type":"file","mime_type":"image/png"}""")
+                .build(),
+        )
+        val reference = attachments.save("image/png", "PIXELS".toByteArray())
+
+        val id = runBlocking { service.uploadPicture("sk-test", reference) }
+
+        assertEquals("or_file_011CNha8", id)
+        val request = server.takeRequest()
+        assertEquals("POST", request.method)
+        assertEquals("/api/v1/files", request.url.encodedPath)
+        assertEquals("Bearer sk-test", request.headers["Authorization"])
+        assertTrue(request.headers["Content-Type"].orEmpty().startsWith("multipart/form-data"))
+        val body = requireNotNull(request.body).utf8()
+        assertTrue(body.contains("name=\"file\"; filename=\"$reference\""))
+        assertTrue(body.contains("Content-Type: image/png"))
+        assertTrue(body.contains("PIXELS"))
+    }
+
+    @Test
+    fun uploadPictureReturnsNullWhenTheFilesApiRejectsIt() {
+        server.enqueue(
+            MockResponse.Builder()
+                .code(413)
+                .body("""{"error":{"code":413,"message":"Too large"}}""")
+                .build(),
+        )
+        val reference = attachments.save("image/png", byteArrayOf(1, 2, 3))
+
+        assertNull(runBlocking { service.uploadPicture("sk-test", reference) })
+    }
+
+    @Test
+    fun aPictureWithAFileIdIsNamedByItsIdAndItsDataIsNotSent() {
+        enqueueStream(event("[DONE]"))
+        val reference = stored("data:image/png;base64,AAAA")
+        File(File(folder.root, "attachments"), reference).delete()
+
+        runBlocking {
+            service.streamReply(
+                apiKey = "sk-test",
+                model = "google/gemini-3-flash-preview",
+                messages = listOf(
+                    ChatMessage(
+                        ChatRole.USER,
+                        "What is this?",
+                        images = listOf(reference),
+                        imageFileIds = listOf("or_file_011CNha8"),
+                    ),
+                ),
+            ).collect {}
+        }
+
+        val parts = bodyOf(server.takeRequest())["input"]!!.jsonArray.single().jsonObject["content"]!!.jsonArray
+        val image = parts.last().jsonObject
+        assertEquals("input_image", image["type"]?.jsonPrimitive?.contentOrNull)
+        assertEquals("or_file_011CNha8", image["file_id"]?.jsonPrimitive?.contentOrNull)
+        assertEquals("auto", image["detail"]?.jsonPrimitive?.contentOrNull)
+        assertNull(image["image_url"])
     }
 
     @Test

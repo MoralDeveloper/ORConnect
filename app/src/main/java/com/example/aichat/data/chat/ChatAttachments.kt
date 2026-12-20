@@ -85,7 +85,8 @@ class ChatAttachments(private val directory: File) {
     private fun fileOf(reference: String): File? =
         if (ReferencePattern.matches(reference)) File(directory, reference) else null
 
-    private fun labelOf(reference: String): String? =
+    /** The MIME label of the file [reference], such as `image/png`, or null when [reference] is not a reference. */
+    internal fun labelOf(reference: String): String? =
         if (ReferencePattern.matches(reference)) reference.substringAfter('.').replace('_', '/') else null
 
     /**

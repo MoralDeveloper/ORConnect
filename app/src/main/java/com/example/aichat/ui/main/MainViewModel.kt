@@ -402,7 +402,14 @@ class MainViewModel(
                     )
                 }
                 saveChat(chatId, history)
-                streamReply(apiKey, model.id, model.supportsTools, state, history, chatId)
+                // The pictures that were not uploaded yet are uploaded now, and the chat is saved with their ids. The
+                // reply then names them by their ids, so each picture is uploaded once, not with every request.
+                val sent = withUploadedPictures(apiKey, history, state.zeroDataRetentionEnabled)
+                if (sent != history) {
+                    _uiState.update { it.copy(messages = sent + ChatMessage(ChatRole.ASSISTANT, "")) }
+                    saveChat(chatId, sent)
+                }
+                streamReply(apiKey, model.id, model.supportsTools, state, sent, chatId)
             } finally {
                 // Also runs when the reply is stopped while the picked files are read or the reply streams in.
                 _uiState.update { it.copy(replying = false) }
@@ -421,6 +428,30 @@ class MainViewModel(
     /** Reads the picked items on the storage thread, in the order they were picked. */
     private suspend fun readPickedMedia(media: List<Uri>): List<MediaRead> =
         withContext(storageDispatcher) { media.map(readMedia) }
+
+    /**
+     * [history] with each picture that has no file id yet uploaded to the Files API, and its id recorded in its
+     * message. A picture that cannot be uploaded keeps no id, so it is sent as its data, and it is tried again on the
+     * next send. Nothing is uploaded when [zeroDataRetention] is on, as an uploaded file is kept in the workspace.
+     */
+    private suspend fun withUploadedPictures(
+        apiKey: String,
+        history: List<ChatMessage>,
+        zeroDataRetention: Boolean,
+    ): List<ChatMessage> {
+        if (zeroDataRetention) return history
+        return history.map { message ->
+            val known = message.images.indices.map { message.imageFileIds.getOrNull(it) }
+            if (known.all { it != null }) {
+                message
+            } else {
+                val ids = message.images.mapIndexed { index, reference ->
+                    known[index] ?: chatService.uploadPicture(apiKey, reference)
+                }
+                message.copy(imageFileIds = ids)
+            }
+        }
+    }
 
     /**
      * The problem with sending [reads] to [model], or null when every item can be sent. A video needs a model that
