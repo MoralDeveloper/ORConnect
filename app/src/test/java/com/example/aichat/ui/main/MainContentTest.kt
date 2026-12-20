@@ -210,6 +210,27 @@ class MainContentTest {
     }
 
     @Test
+    fun tappingASentImageOpensItAndItsCloseButtonClosesIt() {
+        val imageDescription = context.getString(R.string.sent_image_description)
+        val closeDescription = context.getString(R.string.close)
+        setMain(
+            MainUiState(
+                messages = listOf(ChatMessage(ChatRole.USER, "What do you see?", images = listOf(sampleImageReference))),
+            ),
+        )
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodesWithContentDescription(imageDescription).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeTestRule.onNodeWithContentDescription(imageDescription).performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithContentDescription(closeDescription).performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onAllNodesWithContentDescription(closeDescription).assertCountEquals(0)
+    }
+
+    @Test
     fun aMessageWithoutImagesShowsNoSentImage() {
         val imageDescription = context.getString(R.string.sent_image_description)
         setMain(MainUiState(messages = listOf(ChatMessage(ChatRole.USER, "Hello"))))

@@ -113,6 +113,7 @@
     <string name="generated_image_description">Generated image</string>
     <string name="sent_image_description">Sent image</string>
     <string name="sent_video_description">Sent video</string>
+    <string name="view_image">View image</string>
     <string name="audio_file">Audio file</string>
     <string name="file">File</string>
     <plurals name="web_search_results">

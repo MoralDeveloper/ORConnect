@@ -3,6 +3,7 @@ package com.example.aichat.ui.main
 import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +16,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.example.aichat.R
 import com.example.aichat.data.chat.ChatAttachments
 import com.example.aichat.data.chat.PictureSize
+import com.example.aichat.ui.components.ImageViewer
 import com.example.aichat.ui.components.decodeDownsampledImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -93,6 +98,7 @@ private fun SentImage(reference: String, size: PictureSize?) {
         }
     }
     val shape = MaterialTheme.shapes.medium
+    var viewing by rememberSaveable { mutableStateOf(false) }
     val image = bitmap
     if (image == null) {
         val (width, height) = if (size != null) {
@@ -108,12 +114,19 @@ private fun SentImage(reference: String, size: PictureSize?) {
         )
     } else {
         val (width, height) = fittedSize(image.width, image.height, SentImageMaxWidth, SentImageMaxHeight)
+        val description = stringResource(R.string.sent_image_description)
         Image(
             bitmap = image,
-            contentDescription = stringResource(R.string.sent_image_description),
+            contentDescription = description,
             contentScale = ContentScale.FillBounds,
-            modifier = Modifier.size(width, height).clip(shape),
+            modifier = Modifier
+                .size(width, height)
+                .clip(shape)
+                .clickable(onClickLabel = stringResource(R.string.view_image)) { viewing = true },
         )
+        if (viewing) {
+            ImageViewer(image, description, onDismissRequest = { viewing = false })
+        }
     }
 }
 
