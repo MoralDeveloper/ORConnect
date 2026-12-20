@@ -201,29 +201,29 @@ class ModalSideSheetTest {
     }
 
     @Test
-    fun theHeadlineSitsSixteenDpFromThePanelEdge() {
+    fun theHeadlineSitsTwentyFourDpFromThePanelEdge() {
         setSheet {}
 
         val panel = composeTestRule.onNode(hasTestTag(ModalSideSheetPanelTag), useUnmergedTree = true)
             .fetchSemanticsNode().boundsInWindow
         val headline = composeTestRule.onNodeWithText(HEADLINE, useUnmergedTree = true)
             .fetchSemanticsNode().boundsInWindow
-        assertEquals(with(composeTestRule.density) { 16.dp.toPx() }, headline.left - panel.left, 1f)
+        assertEquals(with(composeTestRule.density) { 24.dp.toPx() }, headline.left - panel.left, 1f)
     }
 
     @Test
-    fun theCloseIconBoxSitsElevenDpFromThePanelEdge() {
+    fun theCloseIconSitsTwentyFourDpFromThePanelEdge() {
         setSheet {}
 
         val panel = composeTestRule.onNode(hasTestTag(ModalSideSheetPanelTag), useUnmergedTree = true)
             .fetchSemanticsNode().boundsInWindow
-        // The 24dp icon box, not its button. The drawn X is about 5.3dp inside the box, so the box sits 11dp from the
-        // edge to put the X 16dp from it.
+        // The 24dp icon box, not its button. The drawn X is about 5.3dp inside the box, so the box sits 18.7dp from
+        // the edge to put the X 24dp from it.
         val closeIcon = composeTestRule.onNodeWithContentDescription(
             context.getString(R.string.close),
             useUnmergedTree = true,
         ).fetchSemanticsNode().boundsInWindow
-        assertEquals(with(composeTestRule.density) { 11.dp.toPx() }, panel.right - closeIcon.right, 1f)
+        assertEquals(with(composeTestRule.density) { 18.7.dp.toPx() }, panel.right - closeIcon.right, 1f)
     }
 
     private fun setSheet(onDismissRequest: () -> Unit) {

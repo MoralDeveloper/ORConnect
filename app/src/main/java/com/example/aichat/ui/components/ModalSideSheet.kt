@@ -78,12 +78,12 @@ internal fun sideSheetWidth(windowWidth: Dp): Dp = minOf(windowWidth * SideSheet
 // Space around the sheet content, kept clear of the status and navigation bars.
 private val SideSheetPadding = 8.dp
 
-// Extra space at the start of the headline row. With the sheet padding it puts the headline 16dp from the start edge.
-private val SideSheetTitleInset = 8.dp
+// Extra space at the start of the headline row. With the sheet padding it puts the headline 24dp from the start edge.
+private val SideSheetTitleInset = 16.dp
 
 // The close button's 48dp touch target leaves 12dp around its 24dp icon, and the drawn X is about 5.3dp inside that
-// icon box. Shifting the button this far into the sheet padding puts the visible X 16dp from the end edge.
-private val CloseButtonEndShift = 9.dp
+// icon box. Shifting the button this far into the sheet padding puts the visible X 24dp from the end edge.
+private val CloseButtonEndShift = 1.3.dp
 
 // Space between the headline row and the sheet content.
 private val SideSheetHeaderGap = 16.dp
