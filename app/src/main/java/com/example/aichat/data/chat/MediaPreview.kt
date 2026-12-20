@@ -7,6 +7,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.util.Size
+import androidx.exifinterface.media.ExifInterface
 import java.io.ByteArrayOutputStream
 
 // Previews are loaded at nine times the size of a tile, so they stay sharp on dense screens. The tile is cropped to
@@ -52,7 +53,9 @@ private fun ContentResolver.legacyMediaPreview(uri: Uri): Bitmap? {
         sampleSize *= 2
     }
     val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-    return openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+    val decoded = openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) } ?: return null
+    val orientation = openInputStream(uri)?.use { exifOrientation(it) } ?: ExifInterface.ORIENTATION_NORMAL
+    return decoded.oriented(orientation)
 }
 
 /** The MIME type of a preview, which is kept as a JPEG file. */

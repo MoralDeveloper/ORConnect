@@ -4,6 +4,9 @@ import android.graphics.BitmapFactory
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.example.aichat.data.chat.PictureSize
+import com.example.aichat.data.chat.exifOrientation
+import com.example.aichat.data.chat.oriented
+import java.io.ByteArrayInputStream
 import kotlin.math.max
 
 /**
@@ -18,8 +21,9 @@ internal fun ImageBitmap.pictureSize(): PictureSize = PictureSize(width, height)
 
 /**
  * Decodes [bytes] into a bitmap whose longer side is at most [maxSide] pixels. The picture is sampled down by a power
- * of two until it fits, so a large picture is decoded at a lower resolution instead of at full size. Call it off the
- * main thread. Returns null when the platform cannot read [bytes].
+ * of two until it fits, so a large picture is decoded at a lower resolution instead of at full size. The picture is
+ * turned as its EXIF orientation says, so a photo taken with a phone is shown upright. Call it off the main thread.
+ * Returns null when the platform cannot read [bytes].
  */
 internal fun decodeDownsampledImage(bytes: ByteArray, maxSide: Int = MaxDecodedImageSide): ImageBitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -28,5 +32,7 @@ internal fun decodeDownsampledImage(bytes: ByteArray, maxSide: Int = MaxDecodedI
     var sampleSize = 1
     while (longestSide / sampleSize > maxSide) sampleSize *= 2
     val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.asImageBitmap()
+    val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
+    val orientation = exifOrientation(ByteArrayInputStream(bytes))
+    return decoded.oriented(orientation).asImageBitmap()
 }
