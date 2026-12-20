@@ -77,6 +77,9 @@ class ChatAttachments(private val directory: File) {
         return DataUrlFile(label, input)
     }
 
+    /** The size in bytes of the file [reference], or null when it is missing or is not a reference. */
+    fun sizeOf(reference: String): Long? = fileOf(reference)?.takeIf { it.isFile }?.length()
+
     /** Deletes the files that [references] name. A file that is already gone is skipped. */
     fun delete(references: Iterable<String>) {
         references.forEach { reference -> fileOf(reference)?.delete() }

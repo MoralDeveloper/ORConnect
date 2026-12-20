@@ -433,6 +433,72 @@ class OpenRouterChatServiceTest {
     }
 
     @Test
+    fun theRequestSummaryShowsEachPictureAsAFileIdInlineDataOrMissingWithoutTheData() {
+        enqueueStream(event("[DONE]"))
+        val summaries = mutableListOf<String>()
+        val summarizing = OpenRouterChatService(
+            client = OkHttpClient(),
+            attachments = attachments,
+            endpoint = server.url("/api/v1/responses").toString(),
+            filesEndpoint = server.url("/api/v1/files").toString(),
+            onRequestSummary = summaries::add,
+        )
+        val inline = stored("data:image/png;base64,AAAA")
+        val missing = stored("data:image/png;base64,BBBB")
+        File(File(folder.root, "attachments"), missing).delete()
+
+        runBlocking {
+            summarizing.streamReply(
+                apiKey = "sk-test",
+                model = "google/gemini-3-flash-preview",
+                messages = listOf(
+                    ChatMessage(
+                        ChatRole.USER,
+                        "What is this?",
+                        images = listOf("pictures/uploaded.png", inline, missing),
+                        imageFileIds = listOf("or_file_011CNha8", null, null),
+                    ),
+                ),
+            ).collect {}
+        }
+
+        val summary = summaries.single()
+        val imageType = "    {\"type\":\"input_image\",\"detail\":\"auto\""
+        assertTrue(summary.contains("  model: \"google/gemini-3-flash-preview\"\n"))
+        assertTrue(summary.contains("  [0] message role=user\n"))
+        assertTrue(summary.contains("    {\"type\":\"input_text\",\"text\":\"What is this?\"}\n"))
+        assertTrue(summary.contains("$imageType,\"file_id\":\"or_file_011CNha8\"}\n"))
+        assertTrue(summary.contains("$imageType} image_url: inline data of 3 bytes from $inline\n"))
+        assertTrue(summary.contains("$imageType} image_url: left out, file $missing is missing\n"))
+        assertFalse(summary.contains("AAAA"))
+    }
+
+    @Test
+    fun aLongValueInTheRequestSummaryIsCutShort() {
+        enqueueStream(event("[DONE]"))
+        val summaries = mutableListOf<String>()
+        val summarizing = OpenRouterChatService(
+            client = OkHttpClient(),
+            attachments = attachments,
+            endpoint = server.url("/api/v1/responses").toString(),
+            filesEndpoint = server.url("/api/v1/files").toString(),
+            onRequestSummary = summaries::add,
+        )
+
+        runBlocking {
+            summarizing.streamReply(
+                apiKey = "sk-test",
+                model = "google/gemini-3-flash-preview",
+                messages = listOf(ChatMessage(ChatRole.USER, "a".repeat(1000))),
+            ).collect {}
+        }
+
+        val line = summaries.single().lines().single { it.startsWith("    {\"type\":\"input_text\"") }
+        assertTrue(line.contains("...(1"))
+        assertTrue(line.length < 400)
+    }
+
+    @Test
     fun sendsTheSystemPromptAsTheInstructions() {
         enqueueStream(event("[DONE]"))
 

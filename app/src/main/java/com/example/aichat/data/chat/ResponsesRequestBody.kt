@@ -12,17 +12,22 @@ import okio.BufferedSink
  * The JSON body of a Responses request, written to the connection as the request is sent. The fields of the request
  * come first, then its [input]. The files of the user messages are read and base64-encoded in chunks as they are
  * written, so the body is never held in memory as one String.
+ *
+ * When [onSummary] is set, it receives a summary of the body before the body is written. The summary shows the fields
+ * and each input item, and a file of a user message as its reference and size, not as its data.
  */
 internal class ResponsesRequestBody(
     /** The fields of the request other than its input. */
     private val fields: JsonObject,
     private val input: List<InputItem>,
     private val attachments: ChatAttachments,
+    private val onSummary: ((String) -> Unit)? = null,
 ) : RequestBody() {
 
     override fun contentType(): MediaType = JsonMediaType
 
     override fun writeTo(sink: BufferedSink) {
+        onSummary?.invoke(summary())
         sink.writeUtf8(openObject(fields))
         sink.writeUtf8(""","input":[""")
         input.forEachIndexed { index, item ->
@@ -30,6 +35,36 @@ internal class ResponsesRequestBody(
             writeItem(item, sink)
         }
         sink.writeUtf8("]}")
+    }
+
+    /** The fields and input of the request, one line each, with long values cut short and files shown by reference. */
+    private fun summary(): String = buildString {
+        appendLine("fields:")
+        fields.forEach { (key, value) -> appendLine("  $key: ${describe(value)}") }
+        appendLine("input:")
+        input.forEachIndexed { index, item ->
+            when (item) {
+                is JsonItem -> appendLine("  [$index] ${describe(item.json)}")
+                is UserItem -> {
+                    appendLine("  [$index] message role=user")
+                    item.parts.forEach { part ->
+                        when (part) {
+                            is JsonPart -> appendLine("    ${describe(part.json)}")
+                            is FilePart -> appendLine("    ${describeFile(part)}")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun describeFile(part: FilePart): String {
+        val size = attachments.sizeOf(part.reference)
+        return if (size == null) {
+            "${describe(part.fields)} ${part.dataKey}: left out, file ${part.reference} is missing"
+        } else {
+            "${describe(part.fields)} ${part.dataKey}: inline data of $size bytes from ${part.reference}"
+        }
     }
 
     private fun writeItem(item: InputItem, sink: BufferedSink) {
@@ -94,4 +129,13 @@ internal class FilePart(val fields: JsonObject, val dataKey: String, val referen
 /** Null properties are left out of the request, so an unset `tools` or `provider` is not sent as null. */
 internal val RequestJson = Json { explicitNulls = false }
 
+/** The most characters of one value in a request summary. A longer value is cut short and says how long it was. */
+private const val MaxSummaryValue = 300
+
+private fun describe(value: JsonElement): String {
+    val json = RequestJson.encodeToString(JsonElement.serializer(), value)
+    return if (json.length <= MaxSummaryValue) json else "${json.take(MaxSummaryValue)}...(${json.length} chars)"
+}
+
 private val JsonMediaType = "application/json".toMediaType()
+

@@ -23,6 +23,7 @@ private const val LegacyChatHistoryFileName = "chats.json"
 private const val AttachmentsDirectoryName = "attachments"
 private const val StreamLogTag = "OpenRouterStream"
 private const val FilesLogTag = "OpenRouterFiles"
+private const val RequestLogTag = "OpenRouterRequest"
 
 // Logcat drops lines longer than about 4000 bytes, so a long JSON is logged in pieces of this many characters.
 private const val LogChunk = 3000
@@ -30,6 +31,11 @@ private const val LogChunk = 3000
 /** Logs a JSON string to logcat in pieces. Callers log only in debuggable builds, since the text holds the chat. */
 private fun logJson(tag: String, json: String) {
     json.chunked(LogChunk).forEachIndexed { index, chunk -> Log.d(tag, "[$index] $chunk") }
+}
+
+/** Logs each line of [text] to logcat, so a summary of several lines reads as one line per entry. */
+private fun logLines(tag: String, text: String) {
+    text.lines().forEach { line -> Log.d(tag, line) }
 }
 
 class MainActivity : ComponentActivity() {
@@ -54,6 +60,8 @@ class MainActivity : ComponentActivity() {
             // The messages name files and give their sizes and ids, not the chat text, so they are logged in every
             // build.
             onFileUploadEvent = { message -> Log.i(FilesLogTag, message) },
+            // The summary holds the chat text, so it is logged only in debuggable builds.
+            onRequestSummary = if (isDebuggable()) { summary -> logLines(RequestLogTag, summary) } else null,
         )
     }
 

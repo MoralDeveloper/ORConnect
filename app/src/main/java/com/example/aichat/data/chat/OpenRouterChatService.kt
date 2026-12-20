@@ -208,6 +208,11 @@ class OpenRouterChatService(
      * called by default.
      */
     private val onFileUploadEvent: (String) -> Unit = {},
+    /**
+     * Receives a summary of each request body before it is sent: its fields, and each input item with its files shown
+     * by reference and size, not as data. It is null by default, so no summary is made.
+     */
+    private val onRequestSummary: ((String) -> Unit)? = null,
     /** Receives the raw JSON payload of each streamed `data:` event as it arrives, or the whole body of a response that was not streamed. It is not called by default. */
     private val onStreamPayload: (String) -> Unit = {},
 ) : ChatService {
@@ -374,7 +379,7 @@ class OpenRouterChatService(
                 seed = options.sampling.seed,
             ),
         ).jsonObject
-        val body = ResponsesRequestBody(fields, inputOf(conversation), attachments)
+        val body = ResponsesRequestBody(fields, inputOf(conversation), attachments, onRequestSummary)
         val request = Request.Builder()
             .url(endpoint)
             .header("Authorization", "Bearer $apiKey")
