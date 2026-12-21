@@ -4,8 +4,16 @@ import android.graphics.Bitmap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.RadialGradientShader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -21,8 +29,20 @@ import kotlin.math.roundToInt
 private const val AmbientGlowColumns = 32
 private const val AmbientGlowRows = 18
 private const val AmbientGlowBlurRadius = 2
-private const val AmbientGlowBlurPasses = 2
-private const val AmbientGlowChromaBoost = 1.6f
+private const val AmbientGlowBlurPasses = 3
+
+// Blurring and dimming grey the colours, so they are lifted a little. Grey stays grey and brightness is kept.
+private const val AmbientGlowChromaBoost = 1.15f
+
+// Dims the glow in linear light so it sits behind the picture instead of competing with it.
+private const val AmbientGlowGain = 0.28f
+
+// The bezel falls off to this share of the scrim's opacity at the screen edge, with a knee halfway in.
+private const val AmbientEdgeAlpha = 0.82f
+private const val AmbientEdgeKnee = 0.30f
+
+// How far into the falloff the corners next to the picture sit, so the falloff curves around them.
+private const val AmbientEdgeCornerReach = 0.5f
 
 private val srgbToLinear = FloatArray(256) { value ->
     val c = value / 255f
@@ -75,9 +95,9 @@ internal fun ambientGlow(picture: ImageBitmap): ImageBitmap {
 
     val argb = IntArray(cells) { cell ->
         val index = cell * 3
-        val red = linearToSrgbByte(grid[index])
-        val green = linearToSrgbByte(grid[index + 1])
-        val blue = linearToSrgbByte(grid[index + 2])
+        val red = linearToSrgbByte(grid[index] * AmbientGlowGain)
+        val green = linearToSrgbByte(grid[index + 1] * AmbientGlowGain)
+        val blue = linearToSrgbByte(grid[index + 2] * AmbientGlowGain)
         (0xFF shl 24) or (red shl 16) or (green shl 8) or blue
     }
     return Bitmap.createBitmap(argb, AmbientGlowColumns, AmbientGlowRows, Bitmap.Config.ARGB_8888).asImageBitmap()
@@ -141,6 +161,61 @@ internal fun DrawScope.drawAmbientGlow(glow: ImageBitmap, alpha: Float) {
         dstOffset = IntOffset(((size.width - width) / 2).roundToInt(), ((size.height - height) / 2).roundToInt()),
         dstSize = IntSize(width.roundToInt(), height.roundToInt()),
         alpha = alpha,
-        filterQuality = FilterQuality.Medium,
+        filterQuality = FilterQuality.Low,
     )
+}
+
+/** The part of [area] that a picture of [aspect] (width over height) takes when fitted and centred in it. */
+internal fun fittedRect(area: Rect, aspect: Float): Rect {
+    val width = minOf(area.width, area.height * aspect)
+    val height = width / aspect
+    val left = area.left + (area.width - width) / 2f
+    val top = area.top + (area.height - height) / 2f
+    return Rect(left, top, left + width, top + height)
+}
+
+/**
+ * Fades [color] in from the four sides of [picture] to the edges of the area, so the glow darkens toward the
+ * screen edges and stays strongest beside the picture. Each side is a radial falloff anchored on the picture's
+ * edge, stretched so its corners next to the picture curve around them.
+ */
+internal fun DrawScope.drawAmbientEdgeFalloff(picture: Rect, color: Color, alpha: Float) {
+    val width = size.width
+    val height = size.height
+    val edge = color.copy(alpha = AmbientEdgeAlpha * alpha)
+    val knee = color.copy(alpha = AmbientEdgeAlpha * 0.5f * alpha)
+    val stops = listOf(0f to Color.Transparent, 1f - AmbientEdgeKnee to knee, 1f to edge)
+
+    if (picture.left > 0f) {
+        val brush = falloffBrush(Offset(picture.left, height / 2f), picture.left, height, acrossX = true, stops)
+        drawRect(brush, size = Size(picture.left, height))
+    }
+    if (picture.right < width) {
+        val brush = falloffBrush(Offset(picture.right, height / 2f), width - picture.right, height, acrossX = true, stops)
+        drawRect(brush, topLeft = Offset(picture.right, 0f), size = Size(width - picture.right, height))
+    }
+    if (picture.top > 0f) {
+        val brush = falloffBrush(Offset(width / 2f, picture.top), picture.top, width, acrossX = false, stops)
+        drawRect(brush, size = Size(width, picture.top))
+    }
+    if (picture.bottom < height) {
+        val brush = falloffBrush(Offset(width / 2f, picture.bottom), height - picture.bottom, width, acrossX = false, stops)
+        drawRect(brush, topLeft = Offset(0f, picture.bottom), size = Size(width, height - picture.bottom))
+    }
+}
+
+/** A radial falloff [depth] deep from [anchor], stretched along the bar's [length]. */
+private fun falloffBrush(
+    anchor: Offset,
+    depth: Float,
+    length: Float,
+    acrossX: Boolean,
+    stops: List<Pair<Float, Color>>,
+): Brush {
+    val shader = RadialGradientShader(anchor, depth, stops.map { it.second }, stops.map { it.first }, TileMode.Clamp)
+    val stretch = length / (2f * AmbientEdgeCornerReach * depth)
+    val matrix = android.graphics.Matrix()
+    if (acrossX) matrix.setScale(1f, stretch, anchor.x, anchor.y) else matrix.setScale(stretch, 1f, anchor.x, anchor.y)
+    shader.setLocalMatrix(matrix)
+    return ShaderBrush(shader)
 }

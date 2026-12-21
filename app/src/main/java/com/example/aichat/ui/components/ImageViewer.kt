@@ -17,12 +17,17 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -80,12 +85,25 @@ internal fun ImageViewerContent(
         targetValue = if (glow != null) 1f else 0f,
         animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>(),
     )
+    // Where the backdrop and the picture are in the window, so the bezel falloff follows the fitted picture.
+    var backdropBounds by remember { mutableStateOf(Rect.Zero) }
+    var pictureBounds by remember { mutableStateOf<Rect?>(null) }
+    val edgeColor = MaterialTheme.colorScheme.scrim
     Box(
         modifier = modifier
             .fillMaxSize()
             .testTag(ImageViewerScrimTag)
-            .background(MaterialTheme.colorScheme.scrim)
-            .drawBehind { glow?.let { drawAmbientGlow(it, glowAlpha) } }
+            .background(edgeColor)
+            .onGloballyPositioned { backdropBounds = it.boundsInRoot() }
+            .drawBehind {
+                glow?.let {
+                    drawAmbientGlow(it, glowAlpha)
+                    pictureBounds?.let { bounds ->
+                        val picture = fittedRect(bounds.translate(-backdropBounds.topLeft), image.width / image.height.toFloat())
+                        drawAmbientEdgeFalloff(picture, edgeColor, glowAlpha)
+                    }
+                }
+            }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -98,7 +116,7 @@ internal fun ImageViewerContent(
                     bitmap = image,
                     contentDescription = contentDescription,
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().onGloballyPositioned { pictureBounds = it.boundsInRoot() },
                 )
             }
             IconButton(

@@ -2,6 +2,7 @@ package com.example.aichat.ui.components
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import org.junit.Assert.assertEquals
@@ -22,12 +23,22 @@ class AmbientGlowTest {
     }
 
     @Test
-    fun aSolidPictureGivesAGlowOfItsColour() {
+    fun aSolidPictureGivesAGlowOfItsColourDimmedInLinearLight() {
         val glow = ambientGlow(solidPicture(Color.RED, width = 4, height = 3)).asAndroidBitmap()
 
-        assertEquals(Color.RED, glow.getPixel(16, 9))
-        assertEquals(Color.RED, glow.getPixel(0, 0))
-        assertEquals(Color.RED, glow.getPixel(31, 17))
+        // 0.28 of full red in linear light encodes to about 144 in sRGB; green and blue stay at zero.
+        for (pixel in listOf(glow.getPixel(16, 9), glow.getPixel(0, 0), glow.getPixel(31, 17))) {
+            assertTrue(Color.red(pixel) in 142..146)
+            assertEquals(0, Color.green(pixel))
+            assertEquals(0, Color.blue(pixel))
+        }
+    }
+
+    @Test
+    fun theFittedPictureIsCentredAtItsOwnProportions() {
+        val picture = fittedRect(Rect(0f, 0f, 100f, 200f), aspect = 1f)
+
+        assertEquals(Rect(0f, 50f, 100f, 150f), picture)
     }
 
     @Test
