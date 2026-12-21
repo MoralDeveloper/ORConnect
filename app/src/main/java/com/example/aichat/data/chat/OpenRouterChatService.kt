@@ -17,6 +17,7 @@ import com.example.aichat.ui.reply.DateTimeStatusInfo
 import com.example.aichat.ui.reply.GeneratedImage
 import com.example.aichat.ui.reply.ShellCall
 import com.example.aichat.ui.reply.ShellCommandInfo
+import com.example.aichat.ui.reply.WebFetchStatus
 import com.example.aichat.ui.reply.WebSearchStatus
 import com.example.aichat.ui.reply.asBlock
 import com.example.aichat.ui.reply.toJson
@@ -433,6 +434,7 @@ class OpenRouterChatService(
                     is StreamEvent.ToolCalls -> toolCalls += event.calls
                     is StreamEvent.Sources -> sources += event.urls
                     is StreamEvent.Shell -> emitReplyText(ShellCall(event.commands, event.item).toBlock())
+                    is StreamEvent.Fetch -> emitReplyText(WebFetchStatus(event.url).toBlock())
                     StreamEvent.DateTime -> {
                         emitSourcesOnce()
                         emit(DateTimeStatusBlock)
@@ -818,6 +820,9 @@ private fun ChartSpec.toChartBlock(): String = "\n\n```chart\n${toJson()}\n```\n
 
 /** The search status as a fenced `web-search` block, set apart by blank lines. Its JSON is written on one line, as for charts. */
 private fun WebSearchStatus.toBlock(): String = "\n\n```web-search\n${toJson()}\n```\n\n"
+
+/** The fetch status as a fenced `web-fetch` block, set apart by blank lines. Its JSON is written on one line, as for charts. */
+private fun WebFetchStatus.toBlock(): String = "\n\n```web-fetch\n${toJson()}\n```\n\n"
 
 /**
  * The commands the model ran as a fenced `shell-command` block, set apart by blank lines. The block is shown in the reply,

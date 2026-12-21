@@ -110,6 +110,7 @@
     <string name="web_search_max_results_range">Enter a number from 1 to %1$d</string>
     <string name="web_search_searched_for">Searched for</string>
     <string name="web_fetch">Web Fetch</string>
+    <string name="web_fetch_fetched">Fetched</string>
     <string name="web_fetch_settings">Web fetch settings</string>
     <string name="web_fetch_engine">Fetch engine</string>
     <string name="web_fetch_engine_auto">Auto</string>

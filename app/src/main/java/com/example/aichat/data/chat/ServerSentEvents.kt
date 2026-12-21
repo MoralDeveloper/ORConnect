@@ -32,6 +32,9 @@ internal sealed interface StreamEvent {
     /** An image the model generated, as a data URL such as `data:image/jpeg;base64,...`. */
     data class Image(val dataUrl: String) : StreamEvent
 
+    /** A page OpenRouter fetched for the model, given by its URL. */
+    data class Fetch(val url: String) : StreamEvent
+
     /** OpenRouter started its date and time tool for the model. It shows a status line, not the time itself. */
     data object DateTime : StreamEvent
 
@@ -72,7 +75,8 @@ internal fun parseStreamEvent(payload: String): StreamEvent {
             citedUrlOf(event["annotation"])?.let { StreamEvent.Sources(listOf(it)) } ?: StreamEvent.Empty
         "response.output_item.added" -> dateTimeStartedOf(event["item"]) ?: StreamEvent.Empty
         "response.output_item.done" ->
-            functionCallOf(event["item"]) ?: shellCallOf(event["item"]) ?: imageOf(event["item"]) ?: StreamEvent.Empty
+            functionCallOf(event["item"]) ?: shellCallOf(event["item"]) ?: imageOf(event["item"])
+                ?: webFetchOf(event["item"]) ?: StreamEvent.Empty
         // The end of the response. OpenRouter also ends the stream with [DONE], which is handled above.
         "response.completed", "response.incomplete", "response.done" -> StreamEvent.Done
         "response.failed" -> {
@@ -130,6 +134,16 @@ private fun imageOf(element: JsonElement?): StreamEvent.Image? {
     return StreamEvent.Image(dataUrl)
 }
 
+/**
+ * Reads a finished `openrouter:web_fetch` item, whose top-level `url` is the page it fetched. An item with no URL, or
+ * another kind of item, gives null.
+ */
+private fun webFetchOf(element: JsonElement?): StreamEvent.Fetch? {
+    val item = element as? JsonObject ?: return null
+    if (stringOf(item["type"]) != "openrouter:web_fetch") return null
+    return stringOf(item["url"])?.takeIf { it.isNotBlank() }?.let { StreamEvent.Fetch(it) }
+}
+
 private fun stringOf(element: JsonElement?): String? = (element as? JsonPrimitive)?.takeIf { it.isString }?.content
 
 /** Reads a started `openrouter:datetime` item, which OpenRouter sends when it starts the date and time tool. */
@@ -158,7 +172,7 @@ private fun outputItemEvents(element: JsonElement): List<StreamEvent> {
     val item = element as? JsonObject ?: return emptyList()
     if (stringOf(item["type"]) != "message") {
         return listOfNotNull<StreamEvent>(
-            functionCallOf(item) ?: shellCallOf(item) ?: imageOf(item) ?: dateTimeStartedOf(item),
+            functionCallOf(item) ?: shellCallOf(item) ?: imageOf(item) ?: webFetchOf(item) ?: dateTimeStartedOf(item),
         )
     }
     return (item["content"] as? JsonArray).orEmpty().flatMap { part ->

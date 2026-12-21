@@ -154,6 +154,26 @@ class AssistantReplySplitTest {
     }
 
     @Test
+    fun aValidWebFetchBlockIsItsOwnBlockAndIsNotJoinedToTheText() {
+        val status = WebFetchStatus("https://a.example/page")
+        val fence = "```web-fetch\n{\"url\":\"https://a.example/page\"}\n```"
+        assertEquals(
+            listOf(
+                ReplyBlock("Reading:", hasMath = false),
+                ReplyBlock(fence, hasMath = false, fetch = status),
+                ReplyBlock("Done.", hasMath = false),
+            ),
+            groupReply(splitReply("Reading:\n$fence\nDone.")),
+        )
+    }
+
+    @Test
+    fun anInvalidWebFetchBlockStaysACodeBlock() {
+        val fence = "```web-fetch\n{\"url\":\" \"}\n```"
+        assertEquals(listOf(ReplyBlock(fence, hasMath = false)), splitReply(fence))
+    }
+
+    @Test
     fun aValidShellCommandBlockIsItsOwnBlockAndIsNotJoinedToTheText() {
         val call = ShellCall(listOf("ls -la"))
         val fence = "```shell-command\n{\"commands\":[\"ls -la\"]}\n```"

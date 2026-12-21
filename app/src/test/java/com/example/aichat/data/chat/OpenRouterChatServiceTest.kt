@@ -1055,6 +1055,19 @@ class OpenRouterChatServiceTest {
     }
 
     @Test
+    fun aFetchedPageIsShownAsABlockBeforeTheReplyText() {
+        enqueueStream(
+            event("""{"type":"response.output_item.done","item":{"id":"wf_1","type":"openrouter:web_fetch","url":"https://a.example/page","status":"completed"}}"""),
+            event(chunk("Read it.")),
+            event("[DONE]"),
+        )
+
+        val output = streamAll(webFetch = true).joinToString("")
+
+        assertEquals("\n\n```web-fetch\n{\"url\":\"https://a.example/page\"}\n```\n\nRead it.", output)
+    }
+
+    @Test
     fun aShellCommandIsShownAsABlockBeforeTheReplyText() {
         val item = """{"type":"openrouter:shell","action":{"commands":["ls -la","cat /etc/os-release"]},"call_id":"c1"}"""
         enqueueStream(

@@ -89,12 +89,15 @@ fun AssistantReply(
             blocks.forEach { block ->
                 val chart = block.chart
                 val search = block.search
+                val fetch = block.fetch
                 val shell = block.shell
                 val image = block.image
                 if (chart != null) {
                     ReplyChart(chart)
                 } else if (search != null) {
                     ReplyWebSearch(search)
+                } else if (fetch != null) {
+                    ReplyWebFetch(fetch)
                 } else if (shell != null) {
                     ReplyShell(shell)
                 } else if (block.dateTime) {
@@ -193,8 +196,9 @@ private class ReplyMarkdownHolder(state: State, var parsedText: String) {
 /**
  * A run of lines of a reply. [hasMath] is true when the run contains formulas that [MathText] must draw. [chart] is set
  * when the run is a `chart` block whose JSON is valid, [search] when it is a `web-search` block whose JSON is valid,
- * [shell] when it is a `shell-command` block whose JSON is valid, [dateTime] when it is a `datetime-status` block, and
- * [image] when it is a `generated-image` block whose JSON is valid. An invalid block stays an ordinary code block.
+ * [fetch] when it is a `web-fetch` block whose JSON is valid, [shell] when it is a `shell-command` block whose JSON is
+ * valid, [dateTime] when it is a `datetime-status` block, and [image] when it is a `generated-image` block whose JSON is
+ * valid. An invalid block stays an ordinary code block.
  */
 internal data class ReplyBlock(
     val text: String,
@@ -204,13 +208,14 @@ internal data class ReplyBlock(
     val shell: ShellCall? = null,
     val dateTime: Boolean = false,
     val image: GeneratedImage? = null,
+    val fetch: WebFetchStatus? = null,
 )
 
 /**
  * Joins adjacent blocks without math into one block, so the text between two formulas is one Markdown document.
  * Each Markdown document is laid out on its own, so drawing a run of text as several of them shows only the first.
- * A chart, a web search status, a shell command, a date and time status or an image is never joined, because it is drawn
- * on its own.
+ * A chart, a web search or fetch status, a shell command, a date and time status or an image is never joined, because it
+ * is drawn on its own.
  */
 internal fun groupReply(blocks: List<ReplyBlock>): List<ReplyBlock> {
     val groups = mutableListOf<ReplyBlock>()
@@ -226,7 +231,8 @@ internal fun groupReply(blocks: List<ReplyBlock>): List<ReplyBlock> {
 }
 
 private fun ReplyBlock.isText(): Boolean =
-    chart == null && search == null && shell == null && !dateTime && image == null
+    chart == null && search == null && fetch == null && shell == null && !dateTime && image == null
+
 
 /** An opening or closing code fence: three or more backticks or tildes, indented by at most three spaces. */
 private val FenceLine = Regex("""^ {0,3}(`{3,}|~{3,})(.*)$""")
@@ -258,10 +264,11 @@ internal fun splitReply(text: String): List<ReplyBlock> {
             val json = lines.drop(1).dropLast(1).joinToString("\n")
             val chart = if (info == ChartInfo) parseChartSpec(json) else null
             val search = if (info == WebSearchInfo) parseWebSearchStatus(json) else null
+            val fetch = if (info == WebFetchInfo) parseWebFetchStatus(json) else null
             val shell = if (info == ShellCommandInfo) parseShellCall(json) else null
             val dateTime = info == DateTimeStatusInfo
             val image = if (info == GeneratedImageInfo) parseGeneratedImage(json) else null
-            blocks += ReplyBlock(body, hasMath, chart, search, shell, dateTime, image)
+            blocks += ReplyBlock(body, hasMath, chart, search, shell, dateTime, image, fetch)
         }
         lines.clear()
     }

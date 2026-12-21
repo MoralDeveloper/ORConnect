@@ -142,6 +142,27 @@ class ServerSentEventsTest {
     }
 
     @Test
+    fun aFinishedWebFetchItemGivesTheUrlItFetched() {
+        val payload = """{"type":"response.output_item.done","output_index":1,"item":{"id":"wf_1",""" +
+            """"type":"openrouter:web_fetch","status":"completed","url":"https://a.example/page",""" +
+            """"title":"Page","content":"Text","http_status":200}}"""
+
+        assertEquals(StreamEvent.Fetch("https://a.example/page"), parseStreamEvent(payload))
+    }
+
+    @Test
+    fun aWebFetchItemWithoutAUrlIsNotShown() {
+        assertEquals(
+            StreamEvent.Empty,
+            parseStreamEvent("""{"type":"response.output_item.done","item":{"type":"openrouter:web_fetch"}}"""),
+        )
+        assertEquals(
+            StreamEvent.Empty,
+            parseStreamEvent("""{"type":"response.output_item.done","item":{"type":"openrouter:web_fetch","url":" "}}"""),
+        )
+    }
+
+    @Test
     fun aStartedDateTimeItemGivesADateTimeEvent() {
         val payload = """{"type":"response.output_item.added","output_index":0,""" +
             """"item":{"id":"st_tmp_1","type":"openrouter:datetime","status":"in_progress"},"sequence_number":2}"""
