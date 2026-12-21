@@ -40,6 +40,15 @@ fun ServerToolsWebSearchOnLandscape() {
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
+fun ServerToolsWebFetchOnPortrait() {
+    AIChatTheme {
+        ServerToolsOnScreen(webSearchEnabled = false, webFetchEnabled = true)
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
 fun ServerToolsShellOnPortrait() {
     AIChatTheme {
         ServerToolsOnScreen(webSearchEnabled = false, shellEnabled = true)
@@ -59,6 +68,7 @@ fun ServerToolsDateTimeOnPortrait() {
 @Composable
 private fun ServerToolsOnScreen(
     webSearchEnabled: Boolean,
+    webFetchEnabled: Boolean = false,
     shellEnabled: Boolean = false,
     datetimeEnabled: Boolean = false,
 ) {
@@ -68,6 +78,9 @@ private fun ServerToolsOnScreen(
                 webSearchEnabled = webSearchEnabled,
                 onWebSearchChange = {},
                 onWebSearchSettingsClick = {},
+                webFetchEnabled = webFetchEnabled,
+                onWebFetchChange = {},
+                onWebFetchSettingsClick = {},
                 shellEnabled = shellEnabled,
                 onShellChange = {},
                 datetimeEnabled = datetimeEnabled,

@@ -411,6 +411,29 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun webFetchIsOffAndUsesExaUntilSaved() {
+        assertFalse(repository.loadWebFetchEnabled())
+        assertEquals(WebFetchEngine.Exa, repository.loadWebFetchEngine())
+    }
+
+    @Test
+    fun theWebFetchChoiceAndEngineAreKeptAcrossRepositories() {
+        repository.saveWebFetchEnabled(true)
+        repository.saveWebFetchEngine(WebFetchEngine.OpenRouter)
+
+        val next = SettingsRepository(preferences, testSecretCipher())
+        assertTrue(next.loadWebFetchEnabled())
+        assertEquals(WebFetchEngine.OpenRouter, next.loadWebFetchEngine())
+    }
+
+    @Test
+    fun anUnknownSavedWebFetchEngineFallsBackToTheDefault() {
+        preferences.edit { putString("web_fetch_engine", "Perplexity") }
+
+        assertEquals(DefaultWebFetchEngine, repository.loadWebFetchEngine())
+    }
+
+    @Test
     fun theFileParserEngineIsAutomaticUntilSaved() {
         assertEquals(DefaultFileParserEngine, repository.loadFileParserEngine())
     }

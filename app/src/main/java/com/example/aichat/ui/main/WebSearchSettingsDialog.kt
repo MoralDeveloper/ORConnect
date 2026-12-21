@@ -13,14 +13,7 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CheckableDropdownMenuItem
-import androidx.compose.material3.DropdownMenuGroup
-import androidx.compose.material3.DropdownMenuPopup
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,7 +26,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
@@ -115,8 +107,9 @@ internal fun WebSearchSettingsContent(
             )
             Spacer(Modifier.height(WebSearchDialogLabelGap))
             EngineButton(
-                engine = engine,
-                nativeSearchAvailable = nativeSearchAvailable,
+                selected = engine,
+                options = availableEngines(nativeSearchAvailable),
+                labelRes = WebSearchEngine::labelRes,
                 menuOpen = engineMenuOpen,
                 onMenuOpenChange = onEngineMenuOpenChange,
                 onEngineSelect = onEngineSelect,
@@ -126,56 +119,6 @@ internal fun WebSearchSettingsContent(
             maxResults = maxResults,
             onMaxResultsChange = onMaxResultsChange,
         )
-    }
-}
-
-/**
- * Shows the current engine on a button. Tapping it opens a Material 3 Expressive menu of the engines offered, with a
- * check on the current one. Picking an engine closes the menu and passes the choice to [onEngineSelect].
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun EngineButton(
-    engine: WebSearchEngine,
-    nativeSearchAvailable: Boolean,
-    menuOpen: Boolean,
-    onMenuOpenChange: (Boolean) -> Unit,
-    onEngineSelect: (WebSearchEngine) -> Unit,
-) {
-    val engines = availableEngines(nativeSearchAvailable)
-    Box(modifier = Modifier.fillMaxWidth()) {
-        OutlinedButton(
-            onClick = { onMenuOpenChange(true) },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                text = stringResource(engine.labelRes()),
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            Spacer(Modifier.weight(1f))
-            Icon(
-                painter = painterResource(R.drawable.ic_expand_more),
-                contentDescription = null,
-            )
-        }
-        DropdownMenuPopup(
-            expanded = menuOpen,
-            onDismissRequest = { onMenuOpenChange(false) },
-        ) {
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
-                engines.forEachIndexed { index, option ->
-                    CheckableDropdownMenuItem(
-                        text = { Text(stringResource(option.labelRes())) },
-                        checked = option == engine,
-                        onCheckedChange = {
-                            onMenuOpenChange(false)
-                            onEngineSelect(option)
-                        },
-                        shapes = MenuDefaults.itemShape(index, engines.size),
-                    )
-                }
-            }
-        }
     }
 }
 

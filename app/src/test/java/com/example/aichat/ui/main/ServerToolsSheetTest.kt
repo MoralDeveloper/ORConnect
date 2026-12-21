@@ -89,13 +89,80 @@ class ServerToolsSheetTest {
     }
 
     @Test
+    fun theWebFetchRowIsBelowTheWebSearchRowAndAboveTheDateTimeRow() {
+        setSheet()
+
+        composeTestRule.onNodeWithText(context.getString(R.string.web_fetch)).assertIsDisplayed()
+        val webSearchTop = composeTestRule.onNodeWithText(context.getString(R.string.web_search))
+            .fetchSemanticsNode().positionInRoot.y
+        val webFetchTop = composeTestRule.onNodeWithText(context.getString(R.string.web_fetch))
+            .fetchSemanticsNode().positionInRoot.y
+        val dateTimeTop = composeTestRule.onNodeWithText(context.getString(R.string.date_time))
+            .fetchSemanticsNode().positionInRoot.y
+        assertTrue(webSearchTop < webFetchTop)
+        assertTrue(webFetchTop < dateTimeTop)
+    }
+
+    @Test
+    fun theWebFetchSwitchShowsTheSavedValue() {
+        setSheet(webFetchEnabled = true)
+
+        webFetchSwitch().assertIsOn()
+        webSearchSwitch().assertIsOff()
+    }
+
+    @Test
+    fun tappingTheWebFetchSwitchRequestsTheOppositeValue() {
+        val requests = mutableListOf<Boolean>()
+        setSheet(webFetchEnabled = false, onWebFetchChange = { requests += it })
+
+        webFetchSwitch().performClick()
+
+        assertEquals(listOf(true), requests)
+    }
+
+    @Test
+    fun tappingTheWebFetchLabelOpensItsSettingsWithoutChangingTheSwitch() {
+        val requests = mutableListOf<Boolean>()
+        var settingsOpened = 0
+        setSheet(
+            webFetchEnabled = false,
+            onWebFetchChange = { requests += it },
+            onWebFetchSettingsClick = { settingsOpened++ },
+        )
+
+        composeTestRule.onNodeWithText(context.getString(R.string.web_fetch)).performClick()
+
+        assertEquals(1, settingsOpened)
+        assertEquals(emptyList<Boolean>(), requests)
+    }
+
+    @Test
+    fun theArrowAfterTheWebFetchSwitchOpensItsSettingsWithoutChangingTheSwitch() {
+        val requests = mutableListOf<Boolean>()
+        var settingsOpened = 0
+        setSheet(
+            webFetchEnabled = false,
+            onWebFetchChange = { requests += it },
+            onWebFetchSettingsClick = { settingsOpened++ },
+        )
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.web_fetch_settings)).performClick()
+
+        assertEquals(1, settingsOpened)
+        assertEquals(emptyList<Boolean>(), requests)
+    }
+
+    @Test
     fun theSheetShowsTheShellRowWithOnlyASwitch() {
         setSheet()
 
         composeTestRule.onNodeWithText(context.getString(R.string.shell)).assertIsDisplayed()
         shellSwitch().assertIsDisplayed()
-        // The Web Search and Date and time rows have settings arrows. The Shell row has none.
+        // The Web Search, Web Fetch, and Date and time rows have settings arrows. The Shell row has none.
         composeTestRule.onAllNodesWithContentDescription(context.getString(R.string.web_search_settings))
+            .assertCountEquals(1)
+        composeTestRule.onAllNodesWithContentDescription(context.getString(R.string.web_fetch_settings))
             .assertCountEquals(1)
         composeTestRule.onAllNodesWithContentDescription(context.getString(R.string.date_time_settings))
             .assertCountEquals(1)
@@ -218,6 +285,9 @@ class ServerToolsSheetTest {
     private fun shellSwitch() =
         composeTestRule.onNode(isToggleable() and hasContentDescription(context.getString(R.string.shell)))
 
+    private fun webFetchSwitch() =
+        composeTestRule.onNode(isToggleable() and hasContentDescription(context.getString(R.string.web_fetch)))
+
     private fun dateTimeSwitch() =
         composeTestRule.onNode(isToggleable() and hasContentDescription(context.getString(R.string.date_time)))
 
@@ -225,6 +295,9 @@ class ServerToolsSheetTest {
         webSearchEnabled: Boolean = false,
         onWebSearchChange: (Boolean) -> Unit = {},
         onWebSearchSettingsClick: () -> Unit = {},
+        webFetchEnabled: Boolean = false,
+        onWebFetchChange: (Boolean) -> Unit = {},
+        onWebFetchSettingsClick: () -> Unit = {},
         shellEnabled: Boolean = false,
         onShellChange: (Boolean) -> Unit = {},
         datetimeEnabled: Boolean = false,
@@ -238,6 +311,9 @@ class ServerToolsSheetTest {
                     webSearchEnabled = webSearchEnabled,
                     onWebSearchChange = onWebSearchChange,
                     onWebSearchSettingsClick = onWebSearchSettingsClick,
+                    webFetchEnabled = webFetchEnabled,
+                    onWebFetchChange = onWebFetchChange,
+                    onWebFetchSettingsClick = onWebFetchSettingsClick,
                     shellEnabled = shellEnabled,
                     onShellChange = onShellChange,
                     datetimeEnabled = datetimeEnabled,

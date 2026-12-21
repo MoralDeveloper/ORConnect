@@ -98,6 +98,9 @@ private const val VideoModality = "video"
 /** The `native_tools` key that marks an endpoint which runs web search itself. */
 private const val NativeWebSearchTool = "openrouter:web_search"
 
+/** The `native_tools` key that marks an endpoint which runs web fetch itself. */
+private const val NativeWebFetchTool = "openrouter:web_fetch"
+
 @Serializable
 private class ModelsPage(
     val data: List<OpenRouterModel> = emptyList(),
@@ -144,8 +147,17 @@ class ModelsRepository(
      * `native` fall back to Exa. Throws [IOException] when the list cannot be read, and [SerializationException] when
      * its response is not the expected shape.
      */
-    suspend fun supportsNativeWebSearch(modelId: String): Boolean =
-        endpointsOf(modelId).any { endpoint -> NativeWebSearchTool in (endpoint.nativeTools ?: emptyMap()) }
+    suspend fun supportsNativeWebSearch(modelId: String): Boolean = supportsNativeTool(modelId, NativeWebSearchTool)
+
+    /**
+     * True when at least one provider endpoint of [modelId] runs web fetch itself. Endpoints without that tool make
+     * `native` fall back to the `openrouter` engine. Throws [IOException] and [SerializationException] as
+     * [supportsNativeWebSearch] does.
+     */
+    suspend fun supportsNativeWebFetch(modelId: String): Boolean = supportsNativeTool(modelId, NativeWebFetchTool)
+
+    private suspend fun supportsNativeTool(modelId: String, nativeTool: String): Boolean =
+        endpointsOf(modelId).any { endpoint -> nativeTool in (endpoint.nativeTools ?: emptyMap()) }
 
     /**
      * The providers that serve [modelId], one for each endpoint tag, in the order the endpoints are listed. Throws

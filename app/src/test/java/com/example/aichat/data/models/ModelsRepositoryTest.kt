@@ -329,6 +329,30 @@ class ModelsRepositoryTest {
     }
 
     @Test
+    fun aModelRunsFetchNativelyWhenAnyEndpointListsTheWebFetchTool() {
+        val transport = FakeTransport { _, _ ->
+            endpointsJson(
+                """{"name":"Azure","native_tools":{"openrouter:web_search":{"type":"web_search"}}}""",
+                """{"name":"Anthropic","native_tools":{"openrouter:web_fetch":{"type":"web_fetch"}}}""",
+            )
+        }
+
+        assertEquals(true, runBlocking { ModelsRepository(settings, transport).supportsNativeWebFetch("a/b") })
+    }
+
+    @Test
+    fun aModelDoesNotRunFetchNativelyWhenNoEndpointListsTheWebFetchTool() {
+        val transport = FakeTransport { _, _ ->
+            endpointsJson(
+                """{"name":"A","native_tools":{"openrouter:web_search":{"type":"web_search"}}}""",
+                """{"name":"B","native_tools":null}""",
+            )
+        }
+
+        assertEquals(false, runBlocking { ModelsRepository(settings, transport).supportsNativeWebFetch("a/b") })
+    }
+
+    @Test
     fun aModelWithNoEndpointsDoesNotRunSearchNatively() {
         val transport = FakeTransport { _, _ -> endpointsJson() }
 

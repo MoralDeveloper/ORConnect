@@ -21,6 +21,7 @@ import com.example.aichat.data.settings.FileParserEngine
 import com.example.aichat.data.settings.MaxWebSearchResults
 import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.data.settings.SettingsRepository
+import com.example.aichat.data.settings.WebFetchEngine
 import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.data.settings.testSecretCipher
 import com.example.aichat.ui.components.pngBytes
@@ -1283,6 +1284,96 @@ class MainViewModelTest {
     }
 
     @Test
+    fun webFetchIsOffInitiallyAndCanBeTurnedOnAndOff() {
+        assertFalse(viewModel.uiState.value.webFetchEnabled)
+
+        viewModel.onWebFetchChange(true)
+        assertTrue(viewModel.uiState.value.webFetchEnabled)
+
+        viewModel.onWebFetchChange(false)
+        assertFalse(viewModel.uiState.value.webFetchEnabled)
+    }
+
+    @Test
+    fun webFetchChoiceAndEngineAreSavedForTheNextLaunch() {
+        assertEquals(WebFetchEngine.Exa, viewModel.uiState.value.webFetchEngine)
+
+        viewModel.onWebFetchChange(true)
+        viewModel.onWebFetchEngineChange(WebFetchEngine.OpenRouter)
+
+        val nextLaunch = newViewModel(SettingsRepository(preferences, testSecretCipher()))
+        assertTrue(nextLaunch.uiState.value.webFetchEnabled)
+        assertEquals(WebFetchEngine.OpenRouter, nextLaunch.uiState.value.webFetchEngine)
+    }
+
+    @Test
+    fun theSendUsesTheWebFetchSettings() {
+        viewModel.onModelSelect(GPT)
+        viewModel.onWebFetchChange(true)
+        viewModel.onWebFetchEngineChange(WebFetchEngine.Parallel)
+        viewModel.onInputChange("Hi")
+
+        viewModel.onSend()
+
+        val request = chatService.requests.single()
+        assertTrue(request.webFetch)
+        assertEquals(WebFetchEngine.Parallel, request.webFetchEngine)
+    }
+
+    @Test
+    fun theWebFetchRequestIsOffWhenWebFetchIsOff() {
+        viewModel.onModelSelect(GPT)
+        viewModel.onInputChange("Hi")
+
+        viewModel.onSend()
+
+        assertFalse(chatService.requests.single().webFetch)
+    }
+
+    @Test
+    fun theWebFetchSettingsDialogOpensAndCloses() {
+        assertFalse(viewModel.uiState.value.webFetchSettingsOpen)
+
+        viewModel.onWebFetchSettingsOpenChange(true)
+        assertTrue(viewModel.uiState.value.webFetchSettingsOpen)
+
+        viewModel.onWebFetchSettingsOpenChange(false)
+        assertFalse(viewModel.uiState.value.webFetchSettingsOpen)
+    }
+
+    @Test
+    fun openingTheWebFetchDialogFindsNativeFetchForTheSelectedModel() {
+        val transport = EndpointsTransport(EndpointsWithNativeFetch)
+        viewModel = newViewModel(modelsTransport = transport)
+        viewModel.onModelSelect(GPT)
+
+        viewModel.onWebFetchSettingsOpenChange(true)
+
+        assertTrue(viewModel.uiState.value.nativeWebFetchAvailable)
+        assertFalse(viewModel.uiState.value.nativeWebSearchAvailable)
+    }
+
+    @Test
+    fun nativeFetchIsNotAvailableWhenNoEndpointOfTheModelRunsIt() {
+        viewModel = newViewModel(modelsTransport = EndpointsTransport(EndpointsWithoutNativeSearch))
+        viewModel.onModelSelect(GPT)
+
+        viewModel.onWebFetchSettingsOpenChange(true)
+
+        assertFalse(viewModel.uiState.value.nativeWebFetchAvailable)
+    }
+
+    @Test
+    fun aFailedNativeFetchCheckCountsAsNotAvailable() {
+        viewModel = newViewModel(modelsTransport = EndpointsTransport(null))
+        viewModel.onModelSelect(GPT)
+
+        viewModel.onWebFetchSettingsOpenChange(true)
+
+        assertFalse(viewModel.uiState.value.nativeWebFetchAvailable)
+    }
+
+    @Test
     fun aFileParserEngineIsSavedForTheNextLaunchAndSentWithTheRequest() {
         viewModel.onModelSelect(GPT)
         viewModel.onFileParserEngineChange(FileParserEngine.MistralOcr)
@@ -1805,6 +1896,8 @@ class MainViewModelTest {
             webSearch: Boolean,
             webSearchEngine: WebSearchEngine,
             webSearchMaxResults: Int,
+            webFetch: Boolean,
+            webFetchEngine: WebFetchEngine,
             shell: Boolean,
             datetime: Boolean,
             dateTimeZone: String?,
@@ -1826,6 +1919,8 @@ class MainViewModelTest {
                 webSearch,
                 webSearchEngine,
                 webSearchMaxResults,
+                webFetch,
+                webFetchEngine,
                 shell,
                 datetime,
                 dateTimeZone,
@@ -1850,6 +1945,8 @@ class MainViewModelTest {
             val webSearch: Boolean,
             val webSearchEngine: WebSearchEngine,
             val webSearchMaxResults: Int,
+            val webFetch: Boolean,
+            val webFetchEngine: WebFetchEngine,
             val shell: Boolean,
             val datetime: Boolean,
             val dateTimeZone: String?,
@@ -1918,6 +2015,8 @@ class MainViewModelTest {
         const val EmptyCatalog = """{"data": []}"""
         const val EndpointsWithNativeSearch =
             """{"data": {"endpoints": [{"native_tools": {"openrouter:web_search": {"type": "web_search"}}}]}}"""
+        const val EndpointsWithNativeFetch =
+            """{"data": {"endpoints": [{"native_tools": {"openrouter:web_fetch": {"type": "web_fetch"}}}]}}"""
         const val EndpointsWithoutNativeSearch =
             """{"data": {"endpoints": [{"native_tools": {"openrouter:apply_patch": {"type": "apply_patch"}}}]}}"""
         const val EndpointsWithProviders = """{"data": {"endpoints": [

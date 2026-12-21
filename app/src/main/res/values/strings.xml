@@ -109,6 +109,15 @@
     <string name="web_search_max_results">Max results</string>
     <string name="web_search_max_results_range">Enter a number from 1 to %1$d</string>
     <string name="web_search_searched_for">Searched for</string>
+    <string name="web_fetch">Web Fetch</string>
+    <string name="web_fetch_settings">Web fetch settings</string>
+    <string name="web_fetch_engine">Fetch engine</string>
+    <string name="web_fetch_engine_auto">Auto</string>
+    <string name="web_fetch_engine_native">Native</string>
+    <string name="web_fetch_engine_exa">Exa</string>
+    <string name="web_fetch_engine_firecrawl">Firecrawl</string>
+    <string name="web_fetch_engine_parallel">Parallel</string>
+    <string name="web_fetch_engine_openrouter">OpenRouter</string>
     <string name="shell_prompt">shell</string>
     <string name="generated_image_description">Generated image</string>
     <string name="sent_image_description">Sent image</string>

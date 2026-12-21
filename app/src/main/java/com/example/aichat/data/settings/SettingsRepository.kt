@@ -118,6 +118,23 @@ class SettingsRepository(
         preferences.edit { putString(KeyWebSearchEngine, engine.name) }
     }
 
+    /** Returns whether web fetch is on. It is off until the user turns it on. */
+    fun loadWebFetchEnabled(): Boolean = preferences.getBoolean(KeyWebFetchEnabled, false)
+
+    fun saveWebFetchEnabled(enabled: Boolean) {
+        preferences.edit { putBoolean(KeyWebFetchEnabled, enabled) }
+    }
+
+    /** Returns the engine web fetch uses, or [DefaultWebFetchEngine] when none is saved or the saved name is unknown. */
+    fun loadWebFetchEngine(): WebFetchEngine {
+        val name = preferences.getString(KeyWebFetchEngine, null)
+        return WebFetchEngine.entries.firstOrNull { it.name == name } ?: DefaultWebFetchEngine
+    }
+
+    fun saveWebFetchEngine(engine: WebFetchEngine) {
+        preferences.edit { putString(KeyWebFetchEngine, engine.name) }
+    }
+
     /** Returns the engine that reads PDFs, or [DefaultFileParserEngine] when none is saved or the saved name is unknown. */
     fun loadFileParserEngine(): FileParserEngine {
         val name = preferences.getString(KeyFileParserEngine, null)
@@ -276,6 +293,8 @@ class SettingsRepository(
         private const val KeyWebSearchEnabled = "web_search_enabled"
         private const val KeyWebSearchEngine = "web_search_engine"
         private const val KeyWebSearchMaxResults = "web_search_max_results"
+        private const val KeyWebFetchEnabled = "web_fetch_enabled"
+        private const val KeyWebFetchEngine = "web_fetch_engine"
         private const val KeyFileParserEngine = "file_parser_engine"
         private const val KeyShellEnabled = "shell_enabled"
         private const val KeyDateTimeEnabled = "datetime_enabled"

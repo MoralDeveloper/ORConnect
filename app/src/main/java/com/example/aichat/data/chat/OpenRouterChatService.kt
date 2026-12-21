@@ -2,11 +2,15 @@ package com.example.aichat.data.chat
 
 import com.example.aichat.data.OpenRouterAttribution
 import com.example.aichat.data.settings.DefaultFileParserEngine
+import com.example.aichat.data.settings.DefaultWebFetchEngine
 import com.example.aichat.data.settings.DefaultWebSearchEngine
 import com.example.aichat.data.settings.DefaultWebSearchMaxResults
 import com.example.aichat.data.settings.FileParserEngine
 import com.example.aichat.data.settings.MinWebSearchResults
 import com.example.aichat.data.settings.ModelSamplingSettings
+import com.example.aichat.data.settings.WebFetchEngine
+import com.example.aichat.data.settings.WebFetchMaxContentTokens
+import com.example.aichat.data.settings.WebFetchMaxUses
 import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.ui.reply.ChartSpec
 import com.example.aichat.ui.reply.DateTimeStatusInfo
@@ -141,7 +145,9 @@ interface ChatService {
      * Streams the reply to [messages] from [model] as text fragments. Fragments already emitted are kept when the
      * stream later fails. When [supportsTools] is true, the model may call the app's tools, and each graph it draws is
      * emitted as a fenced `chart` block in the text. When [webSearch] is true, OpenRouter's web search is offered to
-     * the model. When [shell] is true, OpenRouter's shell server tool is offered to the model. When [datetime] is true,
+     * the model, running with [webSearchEngine] and at most [webSearchMaxResults] results per search. When [webFetch]
+     * is true, OpenRouter's web fetch is offered to the model, running with [webFetchEngine]. When [shell] is true,
+     * OpenRouter's shell server tool is offered to the model. When [datetime] is true,
      * OpenRouter's date and time server tool is offered to the model, reporting the time in [dateTimeZone], or in the
      * device's zone when it is null. When [nameChat] and [supportsTools] are both true, the model is offered the
      * set_chat_title tool for the whole reply, and the first title it gives is passed to [onChatTitle]. When
@@ -161,6 +167,8 @@ interface ChatService {
         webSearch: Boolean = false,
         webSearchEngine: WebSearchEngine = DefaultWebSearchEngine,
         webSearchMaxResults: Int = DefaultWebSearchMaxResults,
+        webFetch: Boolean = false,
+        webFetchEngine: WebFetchEngine = DefaultWebFetchEngine,
         shell: Boolean = false,
         datetime: Boolean = false,
         dateTimeZone: String? = null,
@@ -270,6 +278,8 @@ class OpenRouterChatService(
         webSearch: Boolean,
         webSearchEngine: WebSearchEngine,
         webSearchMaxResults: Int,
+        webFetch: Boolean,
+        webFetchEngine: WebFetchEngine,
         shell: Boolean,
         datetime: Boolean,
         dateTimeZone: String?,
@@ -287,6 +297,7 @@ class OpenRouterChatService(
         val baseInstructions = if (supportsTools) SystemPrompt + "\n" + ToolSystemPrompt else SystemPrompt
         val conversation = messages.toMutableList()
         val searchTool = if (webSearch) webSearchTool(webSearchEngine, webSearchMaxResults) else null
+        val fetchTool = if (webFetch) webFetchTool(webFetchEngine) else null
         val datetimeTool = if (datetime) datetimeTool(dateTimeZone ?: ZoneId.systemDefault().id) else null
         var toolRounds = 0
         var named = false
@@ -309,7 +320,7 @@ class OpenRouterChatService(
                 model,
                 instructions,
                 conversation,
-                requestTools(offerTools, offerName, searchTool, shellTool, datetimeTool),
+                requestTools(offerTools, offerName, searchTool, fetchTool, shellTool, datetimeTool),
                 RequestOptions(
                     zeroDataRetention,
                     streaming,
@@ -461,19 +472,21 @@ class OpenRouterChatService(
         errorMessageInJson(response.body.string()) ?: "HTTP ${response.code}"
 
     /**
-     * The `tools` of one round: the plot and chat title tools while they are offered, and the web search, shell, and
-     * date and time tools when they are enabled.
+     * The `tools` of one round: the plot and chat title tools while they are offered, and the web search, web fetch,
+     * shell, and date and time tools when they are enabled.
      */
     private fun requestTools(
         offerPlot: Boolean,
         offerName: Boolean,
         webSearchTool: JsonObject?,
+        webFetchTool: JsonObject?,
         shellTool: JsonObject?,
         datetimeTool: JsonObject?,
     ): List<JsonElement>? = buildList {
         if (offerPlot) add(Json.encodeToJsonElement(ToolDefinition.serializer(), PlotFunctionsTool))
         if (offerName) add(Json.encodeToJsonElement(ToolDefinition.serializer(), SetChatTitleTool))
         if (webSearchTool != null) add(webSearchTool)
+        if (webFetchTool != null) add(webFetchTool)
         if (shellTool != null) add(shellTool)
         if (datetimeTool != null) add(datetimeTool)
     }.ifEmpty { null }
@@ -743,6 +756,20 @@ private fun webSearchTool(engine: WebSearchEngine, maxResults: Int): JsonObject 
     putJsonObject("parameters") {
         put("engine", engine.apiValue)
         put("max_results", maxResults.coerceIn(MinWebSearchResults, engine.maxResults))
+    }
+}
+
+/**
+ * OpenRouter's web fetch server tool, run with the chosen [engine], with the limits of [WebFetchMaxUses] fetches and
+ * [WebFetchMaxContentTokens] tokens of content each. OpenRouter fetches the pages itself and the model reads them, so
+ * the app runs no call for it and the tool is never returned as a tool call.
+ */
+private fun webFetchTool(engine: WebFetchEngine): JsonObject = buildJsonObject {
+    put("type", "openrouter:web_fetch")
+    putJsonObject("parameters") {
+        put("engine", engine.apiValue)
+        put("max_uses", WebFetchMaxUses)
+        put("max_content_tokens", WebFetchMaxContentTokens)
     }
 }
 

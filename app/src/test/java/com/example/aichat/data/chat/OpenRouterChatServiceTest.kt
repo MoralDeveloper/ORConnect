@@ -27,9 +27,11 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import com.example.aichat.data.OpenRouterAttribution
 import com.example.aichat.data.settings.DefaultFileParserEngine
+import com.example.aichat.data.settings.DefaultWebFetchEngine
 import com.example.aichat.data.settings.DefaultWebSearchEngine
 import com.example.aichat.data.settings.DefaultWebSearchMaxResults
 import com.example.aichat.data.settings.FileParserEngine
+import com.example.aichat.data.settings.WebFetchEngine
 import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.ui.reply.parseChartSpec
@@ -919,6 +921,55 @@ class OpenRouterChatServiceTest {
     }
 
     @Test
+    fun withWebFetchTheOpenRouterFetchToolIsOfferedWithTheEngineAndTheLimits() {
+        enqueueStream(event(chunk("Fetched it.")), event("[DONE]"))
+
+        streamAll(webFetch = true, fetchEngine = WebFetchEngine.OpenRouter)
+
+        val tools = bodyOf(server.takeRequest())["tools"]!!.jsonArray
+        assertEquals(
+            listOf(
+                Json.parseToJsonElement(
+                    """{"type":"openrouter:web_fetch","parameters":{"engine":"openrouter","max_uses":10,"max_content_tokens":100000}}""",
+                ),
+            ),
+            tools.toList(),
+        )
+    }
+
+    @Test
+    fun theWebFetchToolUsesTheExaEngineByDefault() {
+        enqueueStream(event(chunk("Fetched it.")), event("[DONE]"))
+
+        streamAll(webFetch = true)
+
+        val parameters = bodyOf(server.takeRequest())["tools"]!!.jsonArray.single().jsonObject["parameters"]!!.jsonObject
+        assertEquals("exa", parameters["engine"]?.jsonPrimitive?.contentOrNull)
+    }
+
+    @Test
+    fun noWebFetchToolIsSentWhenWebFetchIsOff() {
+        enqueueStream(event(chunk("Hi.")), event("[DONE]"))
+
+        streamAll(webFetch = false)
+
+        assertFalse(bodyOf(server.takeRequest()).containsKey("tools"))
+    }
+
+    @Test
+    fun theWebFetchToolIsOfferedAfterTheWebSearchToolAndBeforeTheShellTool() {
+        enqueueStream(event(chunk("Hi.")), event("[DONE]"))
+
+        streamAll(supportsTools = true, webSearch = true, webFetch = true, shell = true)
+
+        val tools = bodyOf(server.takeRequest())["tools"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(
+            listOf("function", "openrouter:web_search", "openrouter:web_fetch", "openrouter:shell"),
+            tools.map { it["type"]?.jsonPrimitive?.contentOrNull },
+        )
+    }
+
+    @Test
     fun theWebSearchToolIsOfferedAlongsideThePlotToolWhenBothAreOn() {
         enqueueStream(event(chunk("Hi.")), event("[DONE]"))
 
@@ -1460,6 +1511,8 @@ class OpenRouterChatServiceTest {
         webSearch: Boolean = false,
         engine: WebSearchEngine = DefaultWebSearchEngine,
         maxResults: Int = DefaultWebSearchMaxResults,
+        webFetch: Boolean = false,
+        fetchEngine: WebFetchEngine = DefaultWebFetchEngine,
         shell: Boolean = false,
         datetime: Boolean = false,
         dateTimeZone: String? = null,
@@ -1473,6 +1526,8 @@ class OpenRouterChatServiceTest {
             webSearch,
             engine,
             maxResults,
+            webFetch,
+            fetchEngine,
             shell,
             datetime,
             dateTimeZone,
@@ -1488,6 +1543,8 @@ class OpenRouterChatServiceTest {
         webSearch: Boolean = false,
         engine: WebSearchEngine = DefaultWebSearchEngine,
         maxResults: Int = DefaultWebSearchMaxResults,
+        webFetch: Boolean = false,
+        fetchEngine: WebFetchEngine = DefaultWebFetchEngine,
         shell: Boolean = false,
         datetime: Boolean = false,
         dateTimeZone: String? = null,
@@ -1503,6 +1560,8 @@ class OpenRouterChatServiceTest {
                 webSearch = webSearch,
                 webSearchEngine = engine,
                 webSearchMaxResults = maxResults,
+                webFetch = webFetch,
+                webFetchEngine = fetchEngine,
                 shell = shell,
                 datetime = datetime,
                 dateTimeZone = dateTimeZone,

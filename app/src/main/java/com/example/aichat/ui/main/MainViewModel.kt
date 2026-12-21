@@ -20,6 +20,7 @@ import com.example.aichat.data.models.ModelProvider
 import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.data.settings.DefaultFileParserEngine
+import com.example.aichat.data.settings.DefaultWebFetchEngine
 import com.example.aichat.data.settings.DefaultWebSearchEngine
 import com.example.aichat.data.settings.DefaultWebSearchMaxResults
 import com.example.aichat.data.settings.FileParserEngine
@@ -28,6 +29,7 @@ import com.example.aichat.data.settings.MinWebSearchResults
 import com.example.aichat.data.settings.ModelReasoningSettings
 import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.data.settings.SettingsRepository
+import com.example.aichat.data.settings.WebFetchEngine
 import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.ui.components.pictureSize
 import com.example.aichat.ui.reply.asBlock
@@ -160,6 +162,17 @@ data class MainUiState(
      * it opens, and the Native engine is offered only for such a model.
      */
     val nativeWebSearchModelIds: Set<String> = emptySet(),
+    /** Whether web fetch is on. It is saved, so it stays on or off after the app restarts. */
+    val webFetchEnabled: Boolean = false,
+    /** The engine web fetch runs with. It is saved, like whether web fetch is on. */
+    val webFetchEngine: WebFetchEngine = DefaultWebFetchEngine,
+    /** Whether the web fetch settings dialog is open. The arrow on the Web Fetch row opens it. */
+    val webFetchSettingsOpen: Boolean = false,
+    /**
+     * Ids of the models whose provider endpoints run web fetch natively. The dialog checks the selected model when it
+     * opens, and the Native engine is offered only for such a model.
+     */
+    val nativeWebFetchModelIds: Set<String> = emptySet(),
     /** Saved chats, most recently updated first. */
     val chats: List<ChatSummary> = emptyList(),
     /** The saved chat the conversation belongs to. It is null until the first message of a new chat is sent. */
@@ -178,6 +191,10 @@ data class MainUiState(
     /** True when the selected model runs web search natively. */
     val nativeWebSearchAvailable: Boolean
         get() = selectedModel?.let { it.id in nativeWebSearchModelIds } == true
+
+    /** True when the selected model runs web fetch natively. */
+    val nativeWebFetchAvailable: Boolean
+        get() = selectedModel?.let { it.id in nativeWebFetchModelIds } == true
 
     /** True when the selected model reasons on every request, so the reasoning setting cannot turn it off. */
     val reasoningMandatory: Boolean
@@ -256,6 +273,8 @@ class MainViewModel(
             webSearchEnabled = settingsRepository.loadWebSearchEnabled(),
             webSearchEngine = settingsRepository.loadWebSearchEngine(),
             webSearchMaxResults = settingsRepository.loadWebSearchMaxResults(),
+            webFetchEnabled = settingsRepository.loadWebFetchEnabled(),
+            webFetchEngine = settingsRepository.loadWebFetchEngine(),
             shellEnabled = settingsRepository.loadShellEnabled(),
             datetimeEnabled = settingsRepository.loadDateTimeEnabled(),
             dateTimeZone = settingsRepository.loadDateTimeZone(),
@@ -548,6 +567,8 @@ class MainViewModel(
                 webSearch = settings.webSearchEnabled,
                 webSearchEngine = settings.webSearchEngine,
                 webSearchMaxResults = settings.webSearchMaxResults,
+                webFetch = settings.webFetchEnabled,
+                webFetchEngine = settings.webFetchEngine,
                 shell = settings.shellEnabled,
                 datetime = settings.datetimeEnabled,
                 dateTimeZone = settings.dateTimeZone,
@@ -710,16 +731,9 @@ class MainViewModel(
     private fun checkNativeWebSearch() {
         val modelId = _uiState.value.selectedModel?.id ?: return
         viewModelScope.launch {
-            val supported = try {
-                modelsRepository.supportsNativeWebSearch(modelId)
-            } catch (error: IOException) {
-                false
-            } catch (error: SerializationException) {
-                false
-            }
+            val supported = supportsOrNo { modelsRepository.supportsNativeWebSearch(modelId) }
             _uiState.update { state ->
-                val ids = if (supported) state.nativeWebSearchModelIds + modelId else state.nativeWebSearchModelIds - modelId
-                state.copy(nativeWebSearchModelIds = ids)
+                state.copy(nativeWebSearchModelIds = state.nativeWebSearchModelIds.withModel(modelId, supported))
             }
         }
     }
@@ -728,6 +742,49 @@ class MainViewModel(
         settingsRepository.saveWebSearchEngine(engine)
         _uiState.update { it.copy(webSearchEngine = engine) }
     }
+
+    fun onWebFetchChange(enabled: Boolean) {
+        settingsRepository.saveWebFetchEnabled(enabled)
+        _uiState.update { it.copy(webFetchEnabled = enabled) }
+    }
+
+    fun onWebFetchSettingsOpenChange(open: Boolean) {
+        _uiState.update { it.copy(webFetchSettingsOpen = open) }
+        if (open) checkNativeWebFetch()
+    }
+
+    /**
+     * Asks OpenRouter whether the selected model runs web fetch natively. A failed or unreadable answer counts as no,
+     * so the Native engine is not offered.
+     */
+    private fun checkNativeWebFetch() {
+        val modelId = _uiState.value.selectedModel?.id ?: return
+        viewModelScope.launch {
+            val supported = supportsOrNo { modelsRepository.supportsNativeWebFetch(modelId) }
+            _uiState.update { state ->
+                state.copy(nativeWebFetchModelIds = state.nativeWebFetchModelIds.withModel(modelId, supported))
+            }
+        }
+    }
+
+    fun onWebFetchEngineChange(engine: WebFetchEngine) {
+        settingsRepository.saveWebFetchEngine(engine)
+        _uiState.update { it.copy(webFetchEngine = engine) }
+    }
+
+    /** Runs [check], and counts a failed or unreadable answer as no. */
+    private suspend fun supportsOrNo(check: suspend () -> Boolean): Boolean =
+        try {
+            check()
+        } catch (error: IOException) {
+            false
+        } catch (error: SerializationException) {
+            false
+        }
+
+    /** Adds [modelId] to these ids when [supported] is true, and removes it when it is false. */
+    private fun Set<String>.withModel(modelId: String, supported: Boolean): Set<String> =
+        if (supported) this + modelId else this - modelId
 
     /**
      * Saves [count] as the number of results per search. A count outside the allowed range is ignored, so the

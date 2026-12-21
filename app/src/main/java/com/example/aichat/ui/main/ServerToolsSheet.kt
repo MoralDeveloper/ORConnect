@@ -55,6 +55,9 @@ fun ServerToolsSheet(
     webSearchEnabled: Boolean,
     onWebSearchChange: (Boolean) -> Unit,
     onWebSearchSettingsClick: () -> Unit,
+    webFetchEnabled: Boolean,
+    onWebFetchChange: (Boolean) -> Unit,
+    onWebFetchSettingsClick: () -> Unit,
     datetimeEnabled: Boolean,
     onDateTimeChange: (Boolean) -> Unit,
     onDateTimeSettingsClick: () -> Unit,
@@ -70,6 +73,9 @@ fun ServerToolsSheet(
             webSearchEnabled = webSearchEnabled,
             onWebSearchChange = onWebSearchChange,
             onWebSearchSettingsClick = onWebSearchSettingsClick,
+            webFetchEnabled = webFetchEnabled,
+            onWebFetchChange = onWebFetchChange,
+            onWebFetchSettingsClick = onWebFetchSettingsClick,
             datetimeEnabled = datetimeEnabled,
             onDateTimeChange = onDateTimeChange,
             onDateTimeSettingsClick = onDateTimeSettingsClick,
@@ -81,15 +87,18 @@ fun ServerToolsSheet(
 
 /**
  * The rows of the server tools sheet. It holds no state, so previews and screenshot tests can show each state.
- * The Web Search and Date and time rows open their settings when tapped, and their arrows open them too. Their
- * switches change the value. The Shell row turns its switch on or off when tapped. The Shell row has no arrow, so its
- * switch sits further right, at the end where the arrows are.
+ * The Web Search, Web Fetch, and Date and time rows open their settings when tapped, and their arrows open them too.
+ * Their switches change the value. The Shell row turns its switch on or off when tapped. The Shell row has no arrow, so
+ * its switch sits further right, at the end where the arrows are.
  */
 @Composable
 internal fun ServerToolsContent(
     webSearchEnabled: Boolean,
     onWebSearchChange: (Boolean) -> Unit,
     onWebSearchSettingsClick: () -> Unit,
+    webFetchEnabled: Boolean,
+    onWebFetchChange: (Boolean) -> Unit,
+    onWebFetchSettingsClick: () -> Unit,
     datetimeEnabled: Boolean,
     onDateTimeChange: (Boolean) -> Unit,
     onDateTimeSettingsClick: () -> Unit,
@@ -103,6 +112,14 @@ internal fun ServerToolsContent(
         onCheckedChange = onWebSearchChange,
         onRowClick = onWebSearchSettingsClick,
         settings = SwitchRowSettings(R.string.web_search_settings, onWebSearchSettingsClick),
+    )
+    SwitchRow(
+        headline = R.string.web_fetch,
+        icon = R.drawable.ic_link,
+        checked = webFetchEnabled,
+        onCheckedChange = onWebFetchChange,
+        onRowClick = onWebFetchSettingsClick,
+        settings = SwitchRowSettings(R.string.web_fetch_settings, onWebFetchSettingsClick),
     )
     SwitchRow(
         headline = R.string.date_time,
@@ -195,6 +212,9 @@ private fun ServerToolsSheetPreview() {
                     webSearchEnabled = false,
                     onWebSearchChange = {},
                     onWebSearchSettingsClick = {},
+                    webFetchEnabled = false,
+                    onWebFetchChange = {},
+                    onWebFetchSettingsClick = {},
                     datetimeEnabled = false,
                     onDateTimeChange = {},
                     onDateTimeSettingsClick = {},

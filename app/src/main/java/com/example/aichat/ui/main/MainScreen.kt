@@ -191,6 +191,9 @@ fun MainScreen(
             webSearchEnabled = uiState.webSearchEnabled,
             onWebSearchChange = viewModel::onWebSearchChange,
             onWebSearchSettingsClick = { viewModel.onWebSearchSettingsOpenChange(true) },
+            webFetchEnabled = uiState.webFetchEnabled,
+            onWebFetchChange = viewModel::onWebFetchChange,
+            onWebFetchSettingsClick = { viewModel.onWebFetchSettingsOpenChange(true) },
             datetimeEnabled = uiState.datetimeEnabled,
             onDateTimeChange = viewModel::onDateTimeChange,
             onDateTimeSettingsClick = { viewModel.onDateTimeSettingsOpenChange(true) },
@@ -231,6 +234,14 @@ fun MainScreen(
             onEngineSelect = viewModel::onWebSearchEngineChange,
             onMaxResultsChange = viewModel::onWebSearchMaxResultsChange,
             onDismissRequest = { viewModel.onWebSearchSettingsOpenChange(false) },
+        )
+    }
+    if (uiState.webFetchSettingsOpen) {
+        WebFetchSettingsDialog(
+            engine = uiState.webFetchEngine,
+            nativeFetchAvailable = uiState.nativeWebFetchAvailable,
+            onEngineSelect = viewModel::onWebFetchEngineChange,
+            onDismissRequest = { viewModel.onWebFetchSettingsOpenChange(false) },
         )
     }
     if (uiState.dateTimeSettingsOpen) {
