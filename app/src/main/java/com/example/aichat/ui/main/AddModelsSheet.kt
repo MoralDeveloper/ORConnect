@@ -11,8 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -48,6 +48,10 @@ import com.example.aichat.ui.theme.AIChatTheme
 
 // Space between the search field, the tabs, and the model list.
 private val SearchGap = 12.dp
+
+// Space between a model row's start edge and its name. Matches the 16dp row inset of the other side sheets, so the
+// names line up with the chat rows and switch rows.
+private val RowStartPadding = 16.dp
 
 /**
  * The add models side sheet. It loads the catalog through [AddModelsViewModel] the first time it is shown, and
@@ -212,7 +216,7 @@ private fun ModelRow(
         ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f).padding(vertical = 8.dp)) {
+        Column(modifier = Modifier.weight(1f).padding(start = RowStartPadding, top = 8.dp, bottom = 8.dp)) {
             Text(
                 text = modelDisplayName(model),
                 style = MaterialTheme.typography.titleMedium,
