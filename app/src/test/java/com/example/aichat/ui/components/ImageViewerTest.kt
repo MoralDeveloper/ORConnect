@@ -5,6 +5,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.example.aichat.R
@@ -51,6 +52,22 @@ class ImageViewerTest {
         composeTestRule.waitForIdle()
 
         assertEquals(1, closes)
+    }
+
+    @Test
+    fun thePictureIsInsetFromEveryEdgeOfTheViewer() {
+        setContent {}
+
+        val inset = ImageViewerPictureInset.value * context.resources.displayMetrics.density
+        val root = composeTestRule.onRoot().fetchSemanticsNode().boundsInRoot
+        // The backdrop merges its children's semantics, so the picture's own node is found in the unmerged tree.
+        val picture = composeTestRule.onNodeWithContentDescription("A picture", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+
+        assertEquals(root.left + inset, picture.left, 0.5f)
+        assertEquals(root.top + inset, picture.top, 0.5f)
+        assertEquals(root.right - inset, picture.right, 0.5f)
+        assertEquals(root.bottom - inset, picture.bottom, 0.5f)
     }
 
     @Test

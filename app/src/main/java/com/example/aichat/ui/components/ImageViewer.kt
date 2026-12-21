@@ -33,6 +33,9 @@ internal const val ImageViewerScrimTag = "ImageViewerScrim"
 // Space between the close button and the edges of the screen, inside the system bars.
 private val ImageViewerButtonInset = 16.dp
 
+// Space between the picture and the edges of the viewer, so it never reaches them.
+internal val ImageViewerPictureInset = 16.dp
+
 /**
  * A picture shown over the whole window on a dark backdrop, fitted to the window at its own proportions. The close
  * button sits at the top start. The viewer closes on the close button, a tap on the backdrop, or back.
@@ -74,12 +77,14 @@ internal fun ImageViewerContent(
             ),
     ) {
         Box(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            Image(
-                bitmap = image,
-                contentDescription = contentDescription,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize(),
-            )
+            Box(modifier = Modifier.fillMaxSize().padding(ImageViewerPictureInset)) {
+                Image(
+                    bitmap = image,
+                    contentDescription = contentDescription,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
             IconButton(
                 onClick = onCloseClick,
                 modifier = Modifier.align(Alignment.TopStart).padding(ImageViewerButtonInset),
