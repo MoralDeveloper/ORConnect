@@ -13,12 +13,14 @@ private val sampleViewerPicture: ImageBitmap by lazy {
     requireNotNull(prewarmGeneratedImage(GeneratedImage(SampleImageUrl)))
 }
 
+private val sampleViewerGlow: ImageBitmap by lazy { ambientGlow(sampleViewerPicture) }
+
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
 fun ImageViewerPortrait() {
     AIChatTheme {
-        ImageViewerContent(sampleViewerPicture, "Sample picture", onCloseClick = {})
+        ImageViewerContent(sampleViewerPicture, "Sample picture", sampleViewerGlow, onCloseClick = {})
     }
 }
 
@@ -27,6 +29,6 @@ fun ImageViewerPortrait() {
 @Composable
 fun ImageViewerLandscape() {
     AIChatTheme {
-        ImageViewerContent(sampleViewerPicture, "Sample picture", onCloseClick = {})
+        ImageViewerContent(sampleViewerPicture, "Sample picture", sampleViewerGlow, onCloseClick = {})
     }
 }

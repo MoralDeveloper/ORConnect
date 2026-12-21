@@ -1,5 +1,6 @@
 package com.example.aichat.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,9 +16,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -37,8 +40,9 @@ private val ImageViewerButtonInset = 16.dp
 internal val ImageViewerPictureInset = 16.dp
 
 /**
- * A picture shown over the whole window on a dark backdrop, fitted to the window at its own proportions. The close
- * button sits at the top start. The viewer closes on the close button, a tap on the backdrop, or back.
+ * A picture shown over the whole window on a dark backdrop that takes its colours from the picture, fitted to the
+ * window at its own proportions. The close button sits at the top start. The viewer closes on the close button, a
+ * tap on the backdrop, or back.
  */
 @Composable
 fun ImageViewer(
@@ -50,26 +54,38 @@ fun ImageViewer(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        ImageViewerContent(image, contentDescription, onCloseClick = onDismissRequest)
+        ImageViewerContent(
+            image = image,
+            contentDescription = contentDescription,
+            glow = rememberAmbientGlow(image),
+            onCloseClick = onDismissRequest,
+        )
     }
 }
 
 /**
- * The viewer's screen: [image] fitted to the window, over a backdrop that closes the viewer when tapped, with the close
- * button at the top start. It holds no state, so previews and screenshot tests can show it.
+ * The viewer's screen: [image] fitted to the window, over a backdrop of its blurred [glow] that closes the viewer when
+ * tapped, with the close button at the top start. It holds no state, so previews and screenshot tests can show it.
  */
 @Composable
 internal fun ImageViewerContent(
     image: ImageBitmap,
     contentDescription: String,
+    glow: ImageBitmap?,
     onCloseClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // The glow fades in once when it is ready, and stays as it is after that.
+    val glowAlpha by animateFloatAsState(
+        targetValue = if (glow != null) 1f else 0f,
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>(),
+    )
     Box(
         modifier = modifier
             .fillMaxSize()
             .testTag(ImageViewerScrimTag)
             .background(MaterialTheme.colorScheme.scrim)
+            .drawBehind { glow?.let { drawAmbientGlow(it, glowAlpha) } }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,

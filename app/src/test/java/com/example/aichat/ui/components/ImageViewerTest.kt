@@ -88,7 +88,7 @@ class ImageViewerTest {
     private fun setContent(onClose: () -> Unit) {
         composeTestRule.setContent {
             AIChatTheme {
-                ImageViewerContent(picture, "A picture", onCloseClick = onClose)
+                ImageViewerContent(picture, "A picture", glow = ambientGlow(picture), onCloseClick = onClose)
             }
         }
     }
