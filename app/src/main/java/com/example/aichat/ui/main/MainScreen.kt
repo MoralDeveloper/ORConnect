@@ -104,8 +104,10 @@ import kotlinx.coroutines.launch
 // Touch target for the header buttons. Matches the 48dp minimum touch target.
 private val HeaderButtonSize = 48.dp
 
-// Gap between the menu button and the model button, and between the trailing header buttons.
+// Gap between the menu button and the model button, between the model button and the new chat button, and between
+// the trailing header buttons.
 private val HeaderTitleGap = 12.dp
+private val HeaderModelGap = 16.dp
 private val HeaderActionGap = 10.dp
 
 // Lowest point the header may take, so its buttons keep a readable touch target.
@@ -716,6 +718,7 @@ private fun MainHeader(
             onAddModelClick = onAddModelClick,
             modifier = Modifier.weight(1f),
         )
+        Spacer(Modifier.width(HeaderModelGap))
         IconButton(
             onClick = onNewChatClick,
             enabled = newChatEnabled,
