@@ -154,11 +154,13 @@ private fun webFetchOf(element: JsonElement?): StreamEvent.Fetch? {
     return stringOf(item["url"])?.takeIf { it.isNotBlank() }?.let { StreamEvent.Fetch(it, item) }
 }
 
-/** Reads a finished web search or date and time item, which is kept for replay. Other kinds of item give null. */
+/**
+ * Reads a finished web search or date and time item, or a server tool reasoning item, which are kept for replay. Other
+ * kinds of item give null.
+ */
 private fun serverItemOf(element: JsonElement?): StreamEvent.ServerItem? {
     val item = element as? JsonObject ?: return null
-    val type = stringOf(item["type"]) ?: return null
-    return StreamEvent.ServerItem(item).takeIf { type in ServerItemTypes }
+    return StreamEvent.ServerItem(item).takeIf { isKeptServerItem(item) }
 }
 
 private fun stringOf(element: JsonElement?): String? = (element as? JsonPrimitive)?.takeIf { it.isString }?.content

@@ -171,6 +171,23 @@ class ServerSentEventsTest {
     }
 
     @Test
+    fun aServerToolReasoningItemIsKeptForReplayWithItsLookup() {
+        val item = """{"id":"rs_server_tool_1","type":"reasoning","status":"completed","summary":[],""" +
+            """"encrypted_content":"openrouter-server-tool.e30"}"""
+        val payload = """{"type":"response.output_item.done","output_index":1,"item":$item}"""
+
+        assertEquals(StreamEvent.ServerItem(Json.parseToJsonElement(item) as JsonObject), parseStreamEvent(payload))
+    }
+
+    @Test
+    fun aReasoningItemThatIsNotAServerToolIsNotKept() {
+        val payload = """{"type":"response.output_item.done","output_index":0,"item":""" +
+            """{"id":"rs_tmp_1","type":"reasoning","status":"completed","summary":[]}}"""
+
+        assertEquals(StreamEvent.Empty, parseStreamEvent(payload))
+    }
+
+    @Test
     fun aWebFetchItemWithoutAUrlIsNotShown() {
         assertEquals(
             StreamEvent.Empty,
