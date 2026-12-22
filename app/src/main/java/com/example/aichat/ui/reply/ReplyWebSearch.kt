@@ -28,7 +28,7 @@ internal fun ReplyWebSearch(status: WebSearchStatus, modifier: Modifier = Modifi
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         modifier = modifier
-            .padding(vertical = 8.dp)
+            .padding(vertical = 4.dp)
             .semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
     ) {
