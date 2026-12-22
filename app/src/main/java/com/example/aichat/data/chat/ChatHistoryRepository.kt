@@ -26,18 +26,23 @@ data class SavedChat(
     val pinned: Boolean = false,
 )
 
-/** A saved chat without its messages, which is what the chat history lists. */
+/**
+ * A saved chat without its messages, which is what the chat history lists. [createdAt] and [updatedAt] are epoch
+ * milliseconds. [updatedAt] moves forward when a message is saved. A chat saved before the times were kept has both at 0.
+ */
 @Serializable
 data class ChatSummary(
     val id: String,
     val title: String,
     val pinned: Boolean = false,
+    val createdAt: Long = 0,
+    val updatedAt: Long = 0,
 )
 
 /**
  * Saved chats. The list of [ChatSummary] is kept in an index file, and the messages of each chat in a file of its own,
  * so saving a chat writes only that chat and the index. The attachments of the messages are kept in [attachments], and
- * the files hold only their references.
+ * the files hold only their references. [now] gives the time, in epoch milliseconds, that a save is stamped with.
  *
  * The index lists the chats with pinned chats first, then the most recently updated first. A [legacyFile] from before
  * the chats were split is moved into the directory on first use and then deleted. The functions block, so call them
@@ -47,6 +52,7 @@ class ChatHistoryRepository(
     private val directory: File,
     private val attachments: ChatAttachments,
     private val legacyFile: File? = null,
+    private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val index = File(directory, IndexFileName)
     private val lock = Any()
@@ -73,14 +79,23 @@ class ChatHistoryRepository(
 
     /**
      * Saves [chat] as the most recently updated one, replacing the saved copy with the same id. The saved copy keeps
-     * its pinned state, so a new message does not unpin the chat. Returns the updated list. Throws [IOException] when
-     * the files cannot be written, so the saved chats are never replaced by a partial list.
+     * its pinned state and its creation time, so a new message does not unpin the chat. The update time is set to now.
+     * Returns the updated list. Throws [IOException] when the files cannot be written, so the saved chats are never
+     * replaced by a partial list.
      */
     fun saveChat(chat: SavedChat): List<ChatSummary> = synchronized(lock) {
         val chats = readIndex()
-        val pinned = chats.firstOrNull { it.id == chat.id }?.pinned ?: chat.pinned
+        val saved = chats.firstOrNull { it.id == chat.id }
+        val time = now()
         writeMessages(chat.id, chat.messages)
-        val updated = placeFirst(ChatSummary(chat.id, chat.title, pinned), chats)
+        val summary = ChatSummary(
+            id = chat.id,
+            title = chat.title,
+            pinned = saved?.pinned ?: chat.pinned,
+            createdAt = saved?.createdAt ?: time,
+            updatedAt = time,
+        )
+        val updated = placeFirst(summary, chats)
         writeIndex(updated)
         updated
     }

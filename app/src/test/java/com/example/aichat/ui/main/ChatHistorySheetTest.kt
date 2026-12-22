@@ -1,5 +1,9 @@
 package com.example.aichat.ui.main
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -45,6 +49,32 @@ class ChatHistorySheetTest {
 
         composeTestRule.onNodeWithText(context.getString(R.string.no_chats)).assertIsDisplayed()
     }
+
+    @Test
+    fun theChatsAreListedUnderTheSectionsTheyWereUpdatedIn() {
+        composeTestRule.setContent {
+            AIChatTheme {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        ChatHistoryContent(
+                            chats = chats,
+                            today = ChatHistorySamples.today,
+                            currentChatId = null,
+                            actionsEnabled = true,
+                            onNewChatClick = {},
+                            onChatClick = {},
+                            onChatLongClick = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithText(context.getString(R.string.chats_today)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.chats_yesterday)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.chats_last_week)).assertIsDisplayed()
+    }
+
 
     @Test
     fun tappingAChatOpensItAndClosesTheSheet() {

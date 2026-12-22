@@ -115,6 +115,7 @@ private fun ChatHistoryOnScreen(chats: List<ChatSummary>, actionsEnabled: Boolea
         ModalSideSheetContent(headline = "Chats", onCloseClick = {}, side = ModalSideSheetSide.Start) {
             ChatHistoryContent(
                 chats = chats,
+                today = ChatHistorySamples.today,
                 currentChatId = chats.firstOrNull()?.id,
                 actionsEnabled = actionsEnabled,
                 onNewChatClick = {},

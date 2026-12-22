@@ -21,7 +21,10 @@ class ChatHistoryRepositoryTest {
     private val legacyFile: File get() = File(folder.root, "chats.json")
     private val attachments: ChatAttachments get() = ChatAttachments(File(folder.root, "attachments"))
 
-    private fun repository() = ChatHistoryRepository(directory, attachments, legacyFile)
+    // The time a save is stamped with. Tests set it before each save.
+    private var time = 1_000L
+
+    private fun repository() = ChatHistoryRepository(directory, attachments, legacyFile) { time }
 
     @Test
     fun noChatsAreLoadedBeforeAnyIsSaved() {
@@ -40,14 +43,46 @@ class ChatHistoryRepositoryTest {
         )
         repository().saveChat(chat)
 
-        assertEquals(listOf(ChatSummary("chat-1", "Hi")), repository().loadChats())
+        assertEquals(listOf(ChatSummary("chat-1", "Hi", createdAt = 1_000L, updatedAt = 1_000L)), repository().loadChats())
         assertEquals(chat, repository().loadChat("chat-1"))
+    }
+
+    @Test
+    fun aChatKeepsItsCreationTimeWhenItIsSavedAgain() {
+        val repository = repository()
+        repository.saveChat(chat("first"))
+
+        time = 5_000L
+        val updated = repository.saveChat(chat("first"))
+
+        assertEquals(listOf(ChatSummary("first", "Title first", createdAt = 1_000L, updatedAt = 5_000L)), updated)
+    }
+
+    @Test
+    fun renamingAndPinningAChatDoNotChangeItsUpdateTime() {
+        val repository = repository()
+        repository.saveChat(chat("first"))
+
+        time = 5_000L
+        repository.renameChat("first", "Renamed")
+        val pinned = repository.setChatPinned("first", true)
+
+        assertEquals(1_000L, pinned.single().updatedAt)
+    }
+
+    @Test
+    fun aChatSavedBeforeTheTimesWereKeptLoadsWithZeroTimes() {
+        directory.mkdirs()
+        File(directory, "index.json").writeText("""[{"id":"old","title":"Old"}]""")
+
+        assertEquals(listOf(ChatSummary("old", "Old", createdAt = 0L, updatedAt = 0L)), repository().loadChats())
     }
 
     @Test
     fun aChatThatIsNotSavedIsNotLoaded() {
         assertNull(repository().loadChat("missing"))
     }
+
 
     @Test
     fun theSizesOfSentPicturesAreReadBackInTheirOrder() {

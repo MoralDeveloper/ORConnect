@@ -12,6 +12,13 @@
     <string name="rename_chat">Rename</string>
     <string name="delete_chat">Delete</string>
     <string name="pinned_chat">Pinned</string>
+    <string name="chats_pinned">Pinned</string>
+    <string name="chats_today">Today</string>
+    <string name="chats_yesterday">Yesterday</string>
+    <string name="chats_last_week">Last week</string>
+    <string name="chats_last_month">Last month</string>
+    <string name="chats_last_year">Last year</string>
+    <string name="chats_older">Older</string>
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>
     <string name="settings">Settings</string>

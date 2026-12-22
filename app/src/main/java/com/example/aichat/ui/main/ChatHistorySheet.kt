@@ -1,5 +1,6 @@
 package com.example.aichat.ui.main
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -34,6 +36,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -43,8 +47,12 @@ import com.example.aichat.ui.components.ModalSideSheet
 import com.example.aichat.ui.components.ModalSideSheetContent
 import com.example.aichat.ui.components.ModalSideSheetSide
 import com.example.aichat.ui.theme.AIChatTheme
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 
-// Space between the new chat button and the chat list, and between chat rows.
+// Space between the new chat button and the chat list, and between sections and chat rows.
 private val SectionGap = 12.dp
 private val RowGap = 4.dp
 
@@ -57,13 +65,17 @@ private val RowVerticalPadding = 12.dp
 private val PinIconSize = 16.dp
 private val PinIconGap = 8.dp
 
+// Space between a section label and the line that runs after it.
+private val SectionLabelGap = 12.dp
+
 // Opacity of the chat rows while a reply streams in, and of disabled rows in the side sheets.
 // Matches the disabled content opacity in Material.
 internal const val DisabledRowAlpha = 0.38f
 
 /**
  * The chat history side sheet, opened from the menu button on the left. It starts a new chat and lists the saved
- * chats, pinned chats first, then most recently updated first. Choosing a chat opens it in the conversation and closes
+ * chats in sections: pinned chats first, then the rest by when they were last updated (today, yesterday, and so on).
+ * Choosing a chat opens it in the conversation and closes
  * the sheet. Holding a chat opens its actions sheet, where it can be pinned, renamed, or deleted. The actions are
  * turned off while [actionsEnabled] is false, which is while a reply streams in.
  */
@@ -91,6 +103,7 @@ fun ChatHistorySheet(
     ) { closeSheet ->
         ChatHistoryContent(
             chats = chats,
+            today = LocalDate.now(),
             currentChatId = currentChatId,
             actionsEnabled = actionsEnabled,
             onNewChatClick = {
@@ -137,18 +150,21 @@ fun ChatHistorySheet(
 
 /**
  * The new chat button and the chat list for the sheet. It holds no state, so previews and screenshot tests can show
- * each state. The chat in [currentChatId] is highlighted, and a pinned chat shows a pin. Holding a chat calls
- * [onChatLongClick] with its id, unless [actionsEnabled] is false.
+ * each state. The chats are listed in sections, grouped by the day they were last updated relative to [today]. The chat
+ * in [currentChatId] is highlighted, and a pinned chat shows a pin. Holding a chat calls [onChatLongClick] with its id,
+ * unless [actionsEnabled] is false.
  */
 @Composable
 internal fun ColumnScope.ChatHistoryContent(
     chats: List<ChatSummary>,
+    today: LocalDate,
     currentChatId: String?,
     actionsEnabled: Boolean,
     onNewChatClick: () -> Unit,
     onChatClick: (String) -> Unit,
     onChatLongClick: (String) -> Unit,
 ) {
+    val sections = remember(chats, today) { groupChats(chats, today, ZoneId.systemDefault()) }
     FilledTonalButton(
         onClick = onNewChatClick,
         enabled = actionsEnabled,
@@ -173,19 +189,48 @@ internal fun ColumnScope.ChatHistoryContent(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(RowGap),
         ) {
-            items(chats, key = { it.id }) { chat ->
-                ChatRow(
-                    title = chat.title,
-                    pinned = chat.pinned,
-                    selected = chat.id == currentChatId,
-                    enabled = actionsEnabled,
-                    onClick = { onChatClick(chat.id) },
-                    onLongClick = { onChatLongClick(chat.id) },
-                )
+            sections.forEachIndexed { index, group ->
+                item(key = group.section) {
+                    ChatSectionLabel(
+                        label = stringResource(group.section.labelRes),
+                        modifier = Modifier.padding(top = if (index == 0) 0.dp else SectionGap),
+                    )
+                }
+                items(group.chats, key = { it.id }) { chat ->
+                    ChatRow(
+                        title = chat.title,
+                        pinned = chat.pinned,
+                        selected = chat.id == currentChatId,
+                        enabled = actionsEnabled,
+                        onClick = { onChatClick(chat.id) },
+                        onLongClick = { onChatLongClick(chat.id) },
+                    )
+                }
             }
         }
     }
 }
+
+/** The label of a section of the chat list, with a line running after it. */
+@Composable
+private fun ChatSectionLabel(label: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier.fillMaxWidth().padding(horizontal = RowHorizontalPadding),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.semantics { heading() },
+        )
+        HorizontalDivider(
+            modifier = Modifier.weight(1f).padding(start = SectionLabelGap),
+            color = MaterialTheme.colorScheme.outlineVariant,
+        )
+    }
+}
+
 
 /**
  * One saved chat. A tap runs [onClick] and a hold runs [onLongClick]. Both are off while [enabled] is false. The row is
@@ -248,22 +293,75 @@ private fun ChatRow(
     }
 }
 
-/** Sample chats for previews and screenshot tests. */
+/** The sections of the chat list, in the order they are listed. */
+internal enum class ChatSection(@StringRes val labelRes: Int) {
+    Pinned(R.string.chats_pinned),
+    Today(R.string.chats_today),
+    Yesterday(R.string.chats_yesterday),
+    LastWeek(R.string.chats_last_week),
+    LastMonth(R.string.chats_last_month),
+    LastYear(R.string.chats_last_year),
+    Older(R.string.chats_older),
+}
+
+/** The chats of one [section], in the order they were given. */
+internal data class ChatSectionChats(val section: ChatSection, val chats: List<ChatSummary>)
+
+/**
+ * Sorts [chats] into sections, and returns only the sections that have chats. Pinned chats form the [ChatSection.Pinned]
+ * section. Every other chat is placed by the day its [ChatSummary.updatedAt] falls on in [zone], counted back from
+ * [today]: the same day is Today, the day before is Yesterday, up to 7 days back is Last week, up to 30 days back is Last
+ * month, up to 365 days back is Last year, and anything older, or with no time saved, is Older. A time after [today]
+ * counts as Today.
+ */
+internal fun groupChats(chats: List<ChatSummary>, today: LocalDate, zone: ZoneId): List<ChatSectionChats> {
+    val sections = chats.groupBy { chat ->
+        if (chat.pinned) ChatSection.Pinned else sectionOf(chat.updatedAt, today, zone)
+    }
+    return ChatSection.entries.mapNotNull { section -> sections[section]?.let { ChatSectionChats(section, it) } }
+}
+
+private fun sectionOf(updatedAt: Long, today: LocalDate, zone: ZoneId): ChatSection {
+    if (updatedAt == 0L) return ChatSection.Older
+    val date = Instant.ofEpochMilli(updatedAt).atZone(zone).toLocalDate()
+    val daysAgo = ChronoUnit.DAYS.between(date, today)
+    return when {
+        daysAgo <= 0 -> ChatSection.Today
+        daysAgo == 1L -> ChatSection.Yesterday
+        daysAgo <= 7 -> ChatSection.LastWeek
+        daysAgo <= 30 -> ChatSection.LastMonth
+        daysAgo <= 365 -> ChatSection.LastYear
+        else -> ChatSection.Older
+    }
+}
+
+/** Sample chats for previews and screenshot tests, which are placed relative to [today]. */
 internal object ChatHistorySamples {
+    val today: LocalDate = LocalDate.of(2026, 12, 22)
+
     val chats = listOf(
         ChatSummary(
             id = "chat-3",
             title = "Explain sealed interfaces in Kotlin",
+            createdAt = daysAgo(0),
+            updatedAt = daysAgo(0),
         ),
         ChatSummary(
             id = "chat-2",
             title = "Plan a weekend trip to the coast",
+            createdAt = daysAgo(1),
+            updatedAt = daysAgo(1),
         ),
         ChatSummary(
             id = "chat-1",
             title = "Write a regex for dates",
+            createdAt = daysAgo(5),
+            updatedAt = daysAgo(5),
         ),
     )
+
+    private fun daysAgo(days: Long): Long =
+        today.minusDays(days).atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 }
 
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
@@ -278,6 +376,7 @@ private fun ChatHistoryContentPreview() {
             ) {
                 ChatHistoryContent(
                     chats = ChatHistorySamples.chats,
+                    today = ChatHistorySamples.today,
                     currentChatId = ChatHistorySamples.chats.first().id,
                     actionsEnabled = true,
                     onNewChatClick = {},
@@ -288,3 +387,4 @@ private fun ChatHistoryContentPreview() {
         }
     }
 }
+
