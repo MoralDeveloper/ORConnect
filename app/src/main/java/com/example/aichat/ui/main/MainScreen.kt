@@ -183,6 +183,7 @@ fun MainScreen(
         AddModelSheet(
             modelsRepository = modelsRepository,
             settingsRepository = settingsRepository,
+            headline = stringResource(R.string.add_model),
             selectedModelId = uiState.selectedModel?.id,
             onModelSelect = viewModel::onModelSelect,
             onDismissRequest = { viewModel.onAddModelOpenChange(false) },

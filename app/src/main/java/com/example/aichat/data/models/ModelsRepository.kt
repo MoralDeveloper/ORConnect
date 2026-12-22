@@ -124,6 +124,15 @@ private class Endpoint(
 )
 
 /**
+ * The output types a catalog request asks for. [All] covers every model type, such as chat, image, and speech models.
+ * [Transcription] lists only the models that turn speech into text.
+ */
+enum class OutputModality(val queryValue: String) {
+    All("all"),
+    Transcription("transcription"),
+}
+
+/**
  * Loads the OpenRouter model catalog. It asks the authenticated endpoint first, which lists the models the saved
  * key can use, and falls back to the public catalog when there is no key or the key is rejected.
  */
@@ -133,13 +142,13 @@ class ModelsRepository(
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
-    /** Returns the catalog. Throws [IOException] when neither endpoint can be read. */
-    suspend fun loadModels(): List<OpenRouterModel> {
+    /** Returns the catalog of [output] models. Throws [IOException] when neither endpoint can be read. */
+    suspend fun loadModels(output: OutputModality = OutputModality.All): List<OpenRouterModel> {
         val apiKey = settings.loadOpenRouterKey()
         if (apiKey.isNotBlank()) {
-            fetchOrNull(UserModelsPath, apiKey)?.let { return it }
+            fetchOrNull(UserModelsPath, apiKey, output)?.let { return it }
         }
-        return fetchAll(PublicModelsPath, bearerToken = null)
+        return fetchAll(PublicModelsPath, bearerToken = null, output)
     }
 
     /**
@@ -182,21 +191,32 @@ class ModelsRepository(
     }
 
     /** Like [fetchAll], but returns null when the endpoint fails, so the caller can fall back. */
-    private suspend fun fetchOrNull(path: String, bearerToken: String): List<OpenRouterModel>? =
+    private suspend fun fetchOrNull(
+        path: String,
+        bearerToken: String,
+        output: OutputModality,
+    ): List<OpenRouterModel>? =
         try {
-            fetchAll(path, bearerToken)
+            fetchAll(path, bearerToken, output)
         } catch (error: IOException) {
             null
         } catch (error: SerializationException) {
             null
         }
 
-    /** Reads every page of [path], stopping at an empty page, a page with no new ids, or [MaxPages]. */
-    private suspend fun fetchAll(path: String, bearerToken: String?): List<OpenRouterModel> {
+    /**
+     * Reads every page of [path] for [output] models, stopping at an empty page, a page with no new ids, or the
+     * limit.
+     */
+    private suspend fun fetchAll(
+        path: String,
+        bearerToken: String?,
+        output: OutputModality,
+    ): List<OpenRouterModel> {
         val models = LinkedHashMap<String, OpenRouterModel>()
         var offset = 0
         repeat(MaxPages) {
-            val url = "$BaseUrl$path?output_modalities=$OutputModalities&limit=$PageSize&offset=$offset"
+            val url = "$BaseUrl$path?output_modalities=${output.queryValue}&limit=$PageSize&offset=$offset"
             val page = json.decodeFromString<ModelsPage>(transport.get(url, bearerToken)).data
             if (page.isEmpty()) return models.values.toList()
             val countBefore = models.size
@@ -212,8 +232,6 @@ class ModelsRepository(
         const val UserModelsPath = "/models/user"
         const val PublicModelsPath = "/models"
 
-        // "all" includes image, video, embedding, and speech models; the default is text output only.
-        const val OutputModalities = "all"
         const val PageSize = 1000
         const val MaxPages = 10
     }

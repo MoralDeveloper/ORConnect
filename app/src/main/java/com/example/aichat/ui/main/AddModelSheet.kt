@@ -41,6 +41,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.aichat.R
 import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.models.OpenRouterModel
+import com.example.aichat.data.models.OutputModality
 import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.ui.components.ModalSideSheet
 import com.example.aichat.ui.components.ModalSideSheetContent
@@ -54,23 +55,25 @@ private val SearchGap = 12.dp
 private val RowStartPadding = 16.dp
 
 /**
- * The add model side sheet. It loads the catalog through [AddModelViewModel] the first time it is shown, and
- * keeps that state while the sheet is closed.
+ * The add model side sheet. It loads the [output] catalog through [AddModelViewModel] the first time it is shown,
+ * and keeps that state while the sheet is closed. [headline] is the title shown on the sheet.
  */
 @Composable
 fun AddModelSheet(
     modelsRepository: ModelsRepository,
     settingsRepository: SettingsRepository,
+    headline: String,
     selectedModelId: String?,
     onModelSelect: (OpenRouterModel) -> Unit,
     onDismissRequest: () -> Unit,
+    output: OutputModality = OutputModality.All,
 ) {
     val viewModel: AddModelViewModel = viewModel {
-        AddModelViewModel(modelsRepository, settingsRepository)
+        AddModelViewModel(modelsRepository, settingsRepository, output)
     }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     ModalSideSheet(
-        headline = stringResource(R.string.add_model),
+        headline = headline,
         onDismissRequest = onDismissRequest,
     ) {
         AddModelContent(
@@ -330,6 +333,18 @@ internal object AddModelSamples {
 
     /** The model selected in the main screen, shown as selected on its row. */
     val selectedId = models[0].id
+
+    /** Transcription models, as the add STT model sheet lists them. */
+    val transcriptionModels = listOf(
+        OpenRouterModel("openai/whisper-1", "OpenAI: Whisper"),
+        OpenRouterModel("groq/whisper-large-v3", "Groq: Whisper Large v3"),
+    )
+
+    val transcriptionLoaded = AddModelUiState(
+        catalog = ModelCatalog.Loaded(transcriptionModels),
+        favoriteIds = listOf(transcriptionModels[1].id),
+        recentIds = listOf(transcriptionModels[0].id),
+    )
 }
 
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)

@@ -20,9 +20,11 @@ import com.example.aichat.data.models.HttpStatusException
 import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.models.ModelsTransport
 import com.example.aichat.data.models.OpenRouterModel
+import com.example.aichat.data.models.OutputModality
 import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.ui.theme.AIChatTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -44,6 +46,15 @@ class AddModelSheetTest {
     )
     private var failNextLoad = false
     private var dismissals = 0
+    private val requestedUrls = mutableListOf<String>()
+
+    @Test
+    fun theTranscriptionSheetShowsItsHeadlineAndListsOnlyTranscriptionModels() {
+        setSheet(output = OutputModality.Transcription, headline = "Add STT model")
+
+        composeTestRule.onNodeWithText("Add STT model").assertIsDisplayed()
+        assertTrue(requestedUrls.all { it.contains("output_modalities=transcription") })
+    }
 
     @Test
     fun theSheetListsTheCatalogModelsWithoutTheCompanyName() {
@@ -144,10 +155,13 @@ class AddModelSheetTest {
 
     private fun setSheet(
         selectedModelId: String? = null,
+        output: OutputModality = OutputModality.All,
+        headline: String = context.getString(R.string.add_model),
         onModelSelect: (OpenRouterModel) -> Unit = {},
     ) {
         val transport = object : ModelsTransport {
             override suspend fun get(url: String, bearerToken: String?): String {
+                requestedUrls += url
                 if (failNextLoad) {
                     failNextLoad = false
                     throw IOException("offline")
@@ -161,9 +175,11 @@ class AddModelSheetTest {
                 AddModelSheet(
                     modelsRepository = ModelsRepository(settings, transport),
                     settingsRepository = settings,
+                    headline = headline,
                     selectedModelId = selectedModelId,
                     onModelSelect = onModelSelect,
                     onDismissRequest = { dismissals++ },
+                    output = output,
                 )
             }
         }

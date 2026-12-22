@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.models.OpenRouterModel
+import com.example.aichat.data.models.OutputModality
 import com.example.aichat.data.settings.SettingsRepository
 import java.io.IOException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,11 +53,13 @@ data class AddModelUiState(
 class AddModelViewModel(
     private val modelsRepository: ModelsRepository,
     private val settingsRepository: SettingsRepository,
+    /** The kind of models listed: chat models, or transcription models for speech to text. */
+    private val output: OutputModality = OutputModality.All,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(
         AddModelUiState(
-            favoriteIds = settingsRepository.loadFavoriteModelIds(),
-            recentIds = settingsRepository.loadRecentModelIds(),
+            favoriteIds = settingsRepository.loadFavoriteModelIds(output),
+            recentIds = settingsRepository.loadRecentModelIds(output),
         ),
     )
     val uiState: StateFlow<AddModelUiState> = _uiState.asStateFlow()
@@ -82,7 +85,7 @@ class AddModelViewModel(
     fun onFavoriteToggle(modelId: String) {
         val current = _uiState.value.favoriteIds
         val updated = if (modelId in current) current - modelId else listOf(modelId) + current
-        settingsRepository.saveFavoriteModelIds(updated)
+        settingsRepository.saveFavoriteModelIds(updated, output)
         _uiState.update { it.copy(favoriteIds = updated) }
     }
 
@@ -90,7 +93,7 @@ class AddModelViewModel(
     fun onModelPick(modelId: String) {
         val others = _uiState.value.recentIds.filterNot { it == modelId }
         val updated = (listOf(modelId) + others).take(MaxRecentModels)
-        settingsRepository.saveRecentModelIds(updated)
+        settingsRepository.saveRecentModelIds(updated, output)
         _uiState.update { it.copy(recentIds = updated) }
     }
 
@@ -98,7 +101,7 @@ class AddModelViewModel(
         _uiState.update { it.copy(catalog = ModelCatalog.Loading) }
         viewModelScope.launch {
             val catalog = try {
-                ModelCatalog.Loaded(modelsRepository.loadModels())
+                ModelCatalog.Loaded(modelsRepository.loadModels(output))
             } catch (error: IOException) {
                 ModelCatalog.Failed
             } catch (error: SerializationException) {

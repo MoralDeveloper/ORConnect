@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.core.content.edit
 import com.example.aichat.data.models.ModelArchitecture
 import com.example.aichat.data.models.OpenRouterModel
+import com.example.aichat.data.models.OutputModality
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -117,6 +118,20 @@ class SettingsRepositoryTest {
 
         assertEquals(listOf("google/gemini"), repository.loadRecentModelIds())
         assertEquals(emptyList<String>(), repository.loadFavoriteModelIds())
+    }
+
+    @Test
+    fun transcriptionFavoritesAndRecentsAreKeptApartFromChatModels() {
+        repository.saveFavoriteModelIds(listOf("openai/gpt-4o"))
+        repository.saveRecentModelIds(listOf("openai/gpt-4o"))
+
+        repository.saveFavoriteModelIds(listOf("openai/whisper-1"), OutputModality.Transcription)
+        repository.saveRecentModelIds(listOf("openai/whisper-1"), OutputModality.Transcription)
+
+        assertEquals(listOf("openai/gpt-4o"), repository.loadFavoriteModelIds())
+        assertEquals(listOf("openai/gpt-4o"), repository.loadRecentModelIds())
+        assertEquals(listOf("openai/whisper-1"), repository.loadFavoriteModelIds(OutputModality.Transcription))
+        assertEquals(listOf("openai/whisper-1"), repository.loadRecentModelIds(OutputModality.Transcription))
     }
 
     @Test

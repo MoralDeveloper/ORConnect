@@ -3,6 +3,7 @@ package com.example.aichat.data.settings
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.example.aichat.data.models.OpenRouterModel
+import com.example.aichat.data.models.OutputModality
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -64,16 +65,33 @@ class SettingsRepository(
         saveOpenRouterKey(plainKey)
     }
 
-    fun loadFavoriteModelIds(): List<String> = loadList(KeyFavoriteModelIds, String.serializer())
+    /**
+     * Returns the favorite model ids for [output] models. Transcription models keep their own list, so they do not
+     * show up among the chat models.
+     */
+    fun loadFavoriteModelIds(output: OutputModality = OutputModality.All): List<String> =
+        loadList(favoriteKey(output), String.serializer())
 
-    fun saveFavoriteModelIds(ids: List<String>) {
-        saveList(KeyFavoriteModelIds, ids, String.serializer())
+    fun saveFavoriteModelIds(ids: List<String>, output: OutputModality = OutputModality.All) {
+        saveList(favoriteKey(output), ids, String.serializer())
     }
 
-    fun loadRecentModelIds(): List<String> = loadList(KeyRecentModelIds, String.serializer())
+    /** Returns the recent model ids for [output] models. Like favorites, each output keeps its own list. */
+    fun loadRecentModelIds(output: OutputModality = OutputModality.All): List<String> =
+        loadList(recentKey(output), String.serializer())
 
-    fun saveRecentModelIds(ids: List<String>) {
-        saveList(KeyRecentModelIds, ids, String.serializer())
+    fun saveRecentModelIds(ids: List<String>, output: OutputModality = OutputModality.All) {
+        saveList(recentKey(output), ids, String.serializer())
+    }
+
+    private fun favoriteKey(output: OutputModality): String = when (output) {
+        OutputModality.All -> KeyFavoriteModelIds
+        OutputModality.Transcription -> KeyFavoriteTranscriptionModelIds
+    }
+
+    private fun recentKey(output: OutputModality): String = when (output) {
+        OutputModality.All -> KeyRecentModelIds
+        OutputModality.Transcription -> KeyRecentTranscriptionModelIds
     }
 
     /** Returns the model the user selected, or null when none is selected. */
@@ -285,6 +303,8 @@ class SettingsRepository(
         private const val KeyEncryptedOpenRouterKey = "openrouter_key_encrypted"
         private const val KeyFavoriteModelIds = "favorite_model_ids"
         private const val KeyRecentModelIds = "recent_model_ids"
+        private const val KeyFavoriteTranscriptionModelIds = "favorite_transcription_model_ids"
+        private const val KeyRecentTranscriptionModelIds = "recent_transcription_model_ids"
         // Stored as a list that holds at most one model. The key is unchanged, so a saved selection is kept after
         // an update. A list saved by an earlier build loads its first model.
         private const val KeySelectedModel = "selected_models"

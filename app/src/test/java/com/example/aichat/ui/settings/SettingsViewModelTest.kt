@@ -2,13 +2,9 @@ package com.example.aichat.ui.settings
 
 import android.content.Context
 import com.example.aichat.data.models.ModelArchitecture
-import com.example.aichat.data.models.ModelsRepository
-import com.example.aichat.data.models.ModelsTransport
 import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.data.settings.testSecretCipher
-import com.example.aichat.ui.main.ModelCatalog
-import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -22,10 +18,9 @@ class SettingsViewModelTest {
 
     private val preferences = RuntimeEnvironment.getApplication()
         .getSharedPreferences(SettingsRepository.PreferencesName, Context.MODE_PRIVATE)
-    private val transport = FakeTransport()
 
     private fun viewModel(repository: SettingsRepository = SettingsRepository(preferences, testSecretCipher())) =
-        SettingsViewModel(repository, ModelsRepository(repository, transport))
+        SettingsViewModel(repository)
 
     @Test
     fun theStateShowsTheSavedKey() {
@@ -55,62 +50,36 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun openingTheDialogListsOnlyModelsThatAcceptAudioInput() {
+    fun clickingTheAudioModelOpensTheSheet() {
         val viewModel = viewModel()
 
         viewModel.onAudioModelClick()
 
-        assertTrue(viewModel.uiState.value.audioModelDialogVisible)
-        assertEquals(ModelCatalog.Loaded(listOf(GPT_AUDIO)), viewModel.uiState.value.audioModelCatalog)
+        assertTrue(viewModel.uiState.value.audioModelSheetVisible)
     }
 
     @Test
-    fun aFailedAudioModelLoadCanBeRetried() {
-        transport.failNext = true
-        val viewModel = viewModel()
-
-        viewModel.onAudioModelClick()
-        assertEquals(ModelCatalog.Failed, viewModel.uiState.value.audioModelCatalog)
-
-        viewModel.onAudioModelRetry()
-        assertEquals(ModelCatalog.Loaded(listOf(GPT_AUDIO)), viewModel.uiState.value.audioModelCatalog)
-    }
-
-    @Test
-    fun choosingAModelSavesItAndClosesTheDialog() {
+    fun choosingAModelSavesItAndClosesTheSheet() {
         val repository = SettingsRepository(preferences, testSecretCipher())
         val viewModel = viewModel(repository)
         viewModel.onAudioModelClick()
 
         viewModel.onAudioModelSelect(GPT_AUDIO)
 
-        assertFalse(viewModel.uiState.value.audioModelDialogVisible)
+        assertFalse(viewModel.uiState.value.audioModelSheetVisible)
         assertEquals(GPT_AUDIO, viewModel.uiState.value.audioModel)
         assertEquals(GPT_AUDIO, repository.loadAudioModel())
     }
 
     @Test
-    fun dismissingTheDialogKeepsTheCurrentAudioModel() {
+    fun dismissingTheSheetKeepsTheCurrentAudioModel() {
         val viewModel = viewModel()
         viewModel.onAudioModelClick()
 
         viewModel.onAudioModelDismiss()
 
-        assertFalse(viewModel.uiState.value.audioModelDialogVisible)
+        assertFalse(viewModel.uiState.value.audioModelSheetVisible)
         assertEquals(null, viewModel.uiState.value.audioModel)
-    }
-
-    /** Serves one catalog page with an audio model, a text-only model, and a model with no architecture listed. */
-    private class FakeTransport : ModelsTransport {
-        var failNext = false
-
-        override suspend fun get(url: String, bearerToken: String?): String {
-            if (failNext) {
-                failNext = false
-                throw IOException("offline")
-            }
-            return if (url.contains("offset=0")) CATALOG_JSON else "{\"data\":[]}"
-        }
     }
 
     private companion object {
@@ -119,13 +88,5 @@ class SettingsViewModelTest {
             name = "OpenAI: GPT-4o Audio",
             architecture = ModelArchitecture(listOf("text", "audio")),
         )
-
-        const val CATALOG_JSON = "{\"data\":[" +
-            "{\"id\":\"openai/gpt-4o-audio-preview\",\"name\":\"OpenAI: GPT-4o Audio\"," +
-            "\"architecture\":{\"input_modalities\":[\"text\",\"audio\"]}}," +
-            "{\"id\":\"openai/gpt-4o\",\"name\":\"OpenAI: GPT-4o\"," +
-            "\"architecture\":{\"input_modalities\":[\"text\",\"image\"]}}," +
-            "{\"id\":\"a/unlisted\",\"name\":\"Unlisted\"}" +
-            "]}"
     }
 }

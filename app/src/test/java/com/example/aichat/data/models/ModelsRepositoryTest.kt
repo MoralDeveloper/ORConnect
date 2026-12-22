@@ -116,6 +116,18 @@ class ModelsRepositoryTest {
     }
 
     @Test
+    fun theTranscriptionCatalogAsksForTranscriptionModelsOnly() {
+        val transport = FakeTransport { _, _ -> catalogJson() }
+
+        runBlocking { ModelsRepository(settings, transport).loadModels(OutputModality.Transcription) }
+
+        assertEquals(
+            "$PUBLIC_URL?output_modalities=transcription&limit=1000&offset=0",
+            transport.requests.single().url,
+        )
+    }
+
+    @Test
     fun aModelSupportsToolsWhenTheCatalogListsTheToolsParameter() {
         val transport = FakeTransport { url, _ ->
             if (url.contains("offset=0")) {

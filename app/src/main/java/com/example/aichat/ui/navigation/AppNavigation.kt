@@ -82,7 +82,9 @@ fun AppNavigation(
                 }
                 entry<SettingsRoute> {
                     SettingsScreen(
-                        viewModel = viewModel { SettingsViewModel(settingsRepository, modelsRepository) },
+                        viewModel = viewModel { SettingsViewModel(settingsRepository) },
+                        modelsRepository = modelsRepository,
+                        settingsRepository = settingsRepository,
                         onNavigateUp = onBack,
                     )
                 }

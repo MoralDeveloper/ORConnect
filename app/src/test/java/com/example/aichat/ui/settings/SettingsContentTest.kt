@@ -13,7 +13,6 @@ import androidx.compose.ui.text.TextLayoutResult
 import com.example.aichat.R
 import com.example.aichat.data.models.ModelArchitecture
 import com.example.aichat.data.models.OpenRouterModel
-import com.example.aichat.ui.main.ModelCatalog
 import com.example.aichat.ui.theme.AIChatTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -54,9 +53,6 @@ class SettingsContentTest {
                     uiState = SettingsUiState(openRouterKey = key.value),
                     onOpenRouterKeyChange = { key.value = it },
                     onAudioModelClick = {},
-                    onAudioModelDismiss = {},
-                    onAudioModelRetry = {},
-                    onAudioModelSelect = {},
                     onNavigateUp = {},
                 )
             }
@@ -101,14 +97,21 @@ class SettingsContentTest {
     }
 
     @Test
-    fun theAudioModelButtonShowsTheChosenModelName() {
+    fun theTranscribeModelRowIsLabelled() {
+        setSettingsContent()
+
+        composeTestRule.onNodeWithText("Transcribe model").assertIsDisplayed()
+    }
+
+    @Test
+    fun theTranscribeModelButtonShowsTheChosenModelName() {
         setSettingsContent(uiState = SettingsUiState(audioModel = GPT_AUDIO))
 
         composeTestRule.onNodeWithText("GPT-4o Audio").assertIsDisplayed()
     }
 
     @Test
-    fun theAudioModelButtonAsksToOpenTheDialog() {
+    fun theTranscribeModelButtonAsksToOpenTheSheet() {
         var opened = false
         setSettingsContent(onAudioModelClick = { opened = true })
 
@@ -117,45 +120,10 @@ class SettingsContentTest {
         assertTrue(opened)
     }
 
-    @Test
-    fun choosingAnAudioModelReportsIt() {
-        var chosen: OpenRouterModel? = null
-        setSettingsContent(
-            uiState = SettingsUiState(
-                audioModelDialogVisible = true,
-                audioModelCatalog = ModelCatalog.Loaded(listOf(GPT_AUDIO, GEMINI_AUDIO)),
-            ),
-            onAudioModelSelect = { chosen = it },
-        )
-
-        composeTestRule.onNodeWithText("Gemini 2.5 Flash").performClick()
-
-        assertEquals(GEMINI_AUDIO, chosen)
-    }
-
-    @Test
-    fun aFailedAudioModelLoadCanBeRetried() {
-        var retried = false
-        setSettingsContent(
-            uiState = SettingsUiState(
-                audioModelDialogVisible = true,
-                audioModelCatalog = ModelCatalog.Failed,
-            ),
-            onAudioModelRetry = { retried = true },
-        )
-
-        composeTestRule.onNodeWithText(context.getString(R.string.retry)).performClick()
-
-        assertTrue(retried)
-    }
-
     private fun setSettingsContent(
         uiState: SettingsUiState = SettingsUiState(),
         onOpenRouterKeyChange: (String) -> Unit = {},
         onAudioModelClick: () -> Unit = {},
-        onAudioModelDismiss: () -> Unit = {},
-        onAudioModelRetry: () -> Unit = {},
-        onAudioModelSelect: (OpenRouterModel) -> Unit = {},
         onNavigateUp: () -> Unit = {},
     ) {
         composeTestRule.setContent {
@@ -164,9 +132,6 @@ class SettingsContentTest {
                     uiState = uiState,
                     onOpenRouterKeyChange = onOpenRouterKeyChange,
                     onAudioModelClick = onAudioModelClick,
-                    onAudioModelDismiss = onAudioModelDismiss,
-                    onAudioModelRetry = onAudioModelRetry,
-                    onAudioModelSelect = onAudioModelSelect,
                     onNavigateUp = onNavigateUp,
                 )
             }
@@ -178,11 +143,6 @@ class SettingsContentTest {
             id = "openai/gpt-4o-audio-preview",
             name = "OpenAI: GPT-4o Audio",
             architecture = ModelArchitecture(listOf("text", "audio")),
-        )
-        val GEMINI_AUDIO = OpenRouterModel(
-            id = "google/gemini-2.5-flash",
-            name = "Google: Gemini 2.5 Flash",
-            architecture = ModelArchitecture(listOf("text", "audio", "image")),
         )
     }
 }

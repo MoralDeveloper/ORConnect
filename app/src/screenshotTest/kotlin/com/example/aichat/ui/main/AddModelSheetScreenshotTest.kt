@@ -51,14 +51,31 @@ fun AddModelNoFavoritesPortrait() {
     }
 }
 
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun AddSttModelLoadedPortrait() {
+    AIChatTheme {
+        AddModelOnScreen(
+            uiState = AddModelSamples.transcriptionLoaded,
+            selectedModelId = AddModelSamples.transcriptionModels.first().id,
+            headline = "Add STT model",
+        )
+    }
+}
+
 // Places the sheet panel at the end edge, as the dialog does on screen.
 @Composable
-private fun AddModelOnScreen(uiState: AddModelUiState) {
+private fun AddModelOnScreen(
+    uiState: AddModelUiState,
+    headline: String = "Add model",
+    selectedModelId: String = AddModelSamples.selectedId,
+) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
-        ModalSideSheetContent(headline = "Add model", onCloseClick = {}) {
+        ModalSideSheetContent(headline = headline, onCloseClick = {}) {
             AddModelContent(
                 uiState = uiState,
-                selectedModelId = AddModelSamples.selectedId,
+                selectedModelId = selectedModelId,
                 onQueryChange = {},
                 onTabSelect = {},
                 onFavoriteClick = {},

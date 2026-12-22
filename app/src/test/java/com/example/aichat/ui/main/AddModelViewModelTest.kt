@@ -5,6 +5,7 @@ import com.example.aichat.data.models.HttpStatusException
 import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.models.ModelsTransport
 import com.example.aichat.data.models.OpenRouterModel
+import com.example.aichat.data.models.OutputModality
 import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.data.settings.testSecretCipher
 import org.junit.Assert.assertEquals
@@ -144,11 +145,38 @@ class AddModelViewModelTest {
         assertEquals(ModelCatalog.Loaded(MODELS), viewModel.uiState.value.catalog)
     }
 
+    @Test
+    fun theTranscriptionListRequestsTranscriptionModelsOnly() {
+        AddModelViewModel(ModelsRepository(settings, transport), settings, OutputModality.Transcription)
+
+        assertEquals(
+            "https://openrouter.ai/api/v1/models?output_modalities=transcription&limit=1000&offset=0",
+            transport.requestedUrls.first(),
+        )
+        assertTrue(transport.requestedUrls.all { it.contains("output_modalities=transcription") })
+    }
+
+    @Test
+    fun theTranscriptionListKeepsItsFavoritesApartFromTheChatModels() {
+        val transcription = AddModelViewModel(
+            ModelsRepository(settings, transport),
+            settings,
+            OutputModality.Transcription,
+        )
+
+        transcription.onFavoriteToggle(GPT.id)
+
+        assertEquals(listOf(GPT.id), transcription.uiState.value.favoriteIds)
+        assertEquals(emptyList<String>(), viewModel().uiState.value.favoriteIds)
+    }
+
     private class FakeTransport : ModelsTransport {
         var failNext = false
         var rejectAuthenticatedRequests = false
+        val requestedUrls = mutableListOf<String>()
 
         override suspend fun get(url: String, bearerToken: String?): String {
+            requestedUrls += url
             if (failNext) {
                 failNext = false
                 throw IOException("offline")
