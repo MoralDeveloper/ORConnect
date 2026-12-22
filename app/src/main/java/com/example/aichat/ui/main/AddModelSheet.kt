@@ -54,26 +54,26 @@ private val SearchGap = 12.dp
 private val RowStartPadding = 16.dp
 
 /**
- * The add models side sheet. It loads the catalog through [AddModelsViewModel] the first time it is shown, and
+ * The add model side sheet. It loads the catalog through [AddModelViewModel] the first time it is shown, and
  * keeps that state while the sheet is closed.
  */
 @Composable
-fun AddModelsSheet(
+fun AddModelSheet(
     modelsRepository: ModelsRepository,
     settingsRepository: SettingsRepository,
     selectedModelId: String?,
     onModelSelect: (OpenRouterModel) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
-    val viewModel: AddModelsViewModel = viewModel {
-        AddModelsViewModel(modelsRepository, settingsRepository)
+    val viewModel: AddModelViewModel = viewModel {
+        AddModelViewModel(modelsRepository, settingsRepository)
     }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     ModalSideSheet(
-        headline = stringResource(R.string.add_models),
+        headline = stringResource(R.string.add_model),
         onDismissRequest = onDismissRequest,
     ) {
-        AddModelsContent(
+        AddModelContent(
             uiState = uiState,
             selectedModelId = selectedModelId,
             onQueryChange = viewModel::onQueryChange,
@@ -94,8 +94,8 @@ fun AddModelsSheet(
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun ColumnScope.AddModelsContent(
-    uiState: AddModelsUiState,
+internal fun ColumnScope.AddModelContent(
+    uiState: AddModelUiState,
     selectedModelId: String?,
     onQueryChange: (String) -> Unit,
     onTabSelect: (ModelTab) -> Unit,
@@ -306,7 +306,7 @@ private fun ModelTab.labelRes(): Int = when (this) {
     ModelTab.Recent -> R.string.tab_recent
 }
 
-private fun emptyMessage(uiState: AddModelsUiState): Int = when {
+private fun emptyMessage(uiState: AddModelUiState): Int = when {
     uiState.query.isNotBlank() -> R.string.no_matching_models
     uiState.selectedTab == ModelTab.Favorite -> R.string.no_favorite_models
     uiState.selectedTab == ModelTab.Recent -> R.string.no_recent_models
@@ -314,7 +314,7 @@ private fun emptyMessage(uiState: AddModelsUiState): Int = when {
 }
 
 /** Sample state for previews and screenshot tests. */
-internal object AddModelsSamples {
+internal object AddModelSamples {
     val models = listOf(
         OpenRouterModel("openai/gpt-4o", "OpenAI: GPT-4o"),
         OpenRouterModel("anthropic/claude-sonnet-4.5", "Anthropic: Claude Sonnet 4.5"),
@@ -322,7 +322,7 @@ internal object AddModelsSamples {
         OpenRouterModel("meta-llama/llama-3.3-70b-instruct:free", "Meta: Llama 3.3 70B Instruct (free)"),
     )
 
-    val loaded = AddModelsUiState(
+    val loaded = AddModelUiState(
         catalog = ModelCatalog.Loaded(models),
         favoriteIds = listOf(models[1].id),
         recentIds = listOf(models[0].id),
@@ -334,16 +334,16 @@ internal object AddModelsSamples {
 
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
-private fun AddModelsContentPreview() {
+private fun AddModelContentPreview() {
     AIChatTheme {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
             ModalSideSheetContent(
-                headline = stringResource(R.string.add_models),
+                headline = stringResource(R.string.add_model),
                 onCloseClick = {},
             ) {
-                AddModelsContent(
-                    uiState = AddModelsSamples.loaded,
-                    selectedModelId = AddModelsSamples.selectedId,
+                AddModelContent(
+                    uiState = AddModelSamples.loaded,
+                    selectedModelId = AddModelSamples.selectedId,
                     onQueryChange = {},
                     onTabSelect = {},
                     onFavoriteClick = {},

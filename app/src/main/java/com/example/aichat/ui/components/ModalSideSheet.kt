@@ -247,7 +247,7 @@ internal fun ModalSideSheetContent(
 private fun ModalSideSheetPreview() {
     AIChatTheme {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
-            ModalSideSheetContent(headline = stringResource(R.string.add_models), onCloseClick = {})
+            ModalSideSheetContent(headline = stringResource(R.string.add_model), onCloseClick = {})
         }
     }
 }

@@ -21,7 +21,7 @@ sealed interface ModelCatalog {
     data object Failed : ModelCatalog
 }
 
-data class AddModelsUiState(
+data class AddModelUiState(
     val catalog: ModelCatalog = ModelCatalog.Loading,
     /** Text typed into the search field. Matches model names and ids, ignoring case. */
     val query: String = "",
@@ -49,17 +49,17 @@ data class AddModelsUiState(
         }
 }
 
-class AddModelsViewModel(
+class AddModelViewModel(
     private val modelsRepository: ModelsRepository,
     private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(
-        AddModelsUiState(
+        AddModelUiState(
             favoriteIds = settingsRepository.loadFavoriteModelIds(),
             recentIds = settingsRepository.loadRecentModelIds(),
         ),
     )
-    val uiState: StateFlow<AddModelsUiState> = _uiState.asStateFlow()
+    val uiState: StateFlow<AddModelUiState> = _uiState.asStateFlow()
 
     init {
         loadModels()

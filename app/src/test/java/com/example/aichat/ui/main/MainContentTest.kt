@@ -153,7 +153,7 @@ class MainContentTest {
         var sheetRequest: Boolean? = null
         setMain(
             MainUiState(modelMenuOpen = true),
-            onAddModelsOpenChange = { sheetRequest = it },
+            onAddModelOpenChange = { sheetRequest = it },
             onModelMenuOpenChange = { menuRequest = it },
         )
 
@@ -611,7 +611,7 @@ class MainContentTest {
     /** Sets the content and returns a function that changes the UI state it shows. */
     private fun setMain(
         uiState: MainUiState,
-        onAddModelsOpenChange: (Boolean) -> Unit = {},
+        onAddModelOpenChange: (Boolean) -> Unit = {},
         onModelMenuOpenChange: (Boolean) -> Unit = {},
         onModelRemove: () -> Unit = {},
         onChatsOpenChange: (Boolean) -> Unit = {},
@@ -625,7 +625,7 @@ class MainContentTest {
                         uiState = state,
                         onInputChange = {},
                         onSend = {},
-                        onAddModelsOpenChange = onAddModelsOpenChange,
+                        onAddModelOpenChange = onAddModelOpenChange,
                         onModelMenuOpenChange = onModelMenuOpenChange,
                         onModelRemove = onModelRemove,
                         onChatsOpenChange = onChatsOpenChange,

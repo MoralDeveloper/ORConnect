@@ -13,37 +13,37 @@ import com.example.aichat.ui.theme.AIChatTheme
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
-fun AddModelsLoadedPortrait() {
+fun AddModelLoadedPortrait() {
     AIChatTheme {
-        AddModelsOnScreen(uiState = AddModelsSamples.loaded)
+        AddModelOnScreen(uiState = AddModelSamples.loaded)
     }
 }
 
 @PreviewTest
 @Preview(showBackground = true, widthDp = 891, heightDp = 411)
 @Composable
-fun AddModelsLoadedLandscape() {
+fun AddModelLoadedLandscape() {
     AIChatTheme {
-        AddModelsOnScreen(uiState = AddModelsSamples.loaded)
+        AddModelOnScreen(uiState = AddModelSamples.loaded)
     }
 }
 
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
-fun AddModelsFailedPortrait() {
+fun AddModelFailedPortrait() {
     AIChatTheme {
-        AddModelsOnScreen(uiState = AddModelsUiState(catalog = ModelCatalog.Failed))
+        AddModelOnScreen(uiState = AddModelUiState(catalog = ModelCatalog.Failed))
     }
 }
 
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
-fun AddModelsNoFavoritesPortrait() {
+fun AddModelNoFavoritesPortrait() {
     AIChatTheme {
-        AddModelsOnScreen(
-            uiState = AddModelsSamples.loaded.copy(
+        AddModelOnScreen(
+            uiState = AddModelSamples.loaded.copy(
                 favoriteIds = emptyList(),
                 selectedTab = ModelTab.Favorite,
             ),
@@ -53,12 +53,12 @@ fun AddModelsNoFavoritesPortrait() {
 
 // Places the sheet panel at the end edge, as the dialog does on screen.
 @Composable
-private fun AddModelsOnScreen(uiState: AddModelsUiState) {
+private fun AddModelOnScreen(uiState: AddModelUiState) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
-        ModalSideSheetContent(headline = "Add models", onCloseClick = {}) {
-            AddModelsContent(
+        ModalSideSheetContent(headline = "Add model", onCloseClick = {}) {
+            AddModelContent(
                 uiState = uiState,
-                selectedModelId = AddModelsSamples.selectedId,
+                selectedModelId = AddModelSamples.selectedId,
                 onQueryChange = {},
                 onTabSelect = {},
                 onFavoriteClick = {},

@@ -16,7 +16,7 @@ import org.robolectric.RuntimeEnvironment
 import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
-class AddModelsViewModelTest {
+class AddModelViewModelTest {
 
     private val settings = SettingsRepository(
         RuntimeEnvironment.getApplication()
@@ -25,8 +25,8 @@ class AddModelsViewModelTest {
     )
     private val transport = FakeTransport()
 
-    private fun viewModel(): AddModelsViewModel =
-        AddModelsViewModel(ModelsRepository(settings, transport), settings)
+    private fun viewModel(): AddModelViewModel =
+        AddModelViewModel(ModelsRepository(settings, transport), settings)
 
     @Test
     fun theCatalogLoadsWhenTheViewModelIsCreated() {

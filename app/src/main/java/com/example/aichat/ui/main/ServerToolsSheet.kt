@@ -48,7 +48,7 @@ internal val ServerToolsArrowEndInset = 21.dp
 
 /**
  * The server tools side sheet, opened from the "Server Tools" item in the input bar's plus menu. It slides in
- * from the end edge of the window, like the add models sheet.
+ * from the end edge of the window, like the add model sheet.
  */
 @Composable
 fun ServerToolsSheet(

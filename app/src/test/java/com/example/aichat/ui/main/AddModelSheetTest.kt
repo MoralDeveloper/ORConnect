@@ -33,7 +33,7 @@ import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h891dp")
-class AddModelsSheetTest {
+class AddModelSheetTest {
 
     @get:Rule
     val composeTestRule = createComposeRule()
@@ -158,7 +158,7 @@ class AddModelsSheetTest {
         }
         composeTestRule.setContent {
             AIChatTheme {
-                AddModelsSheet(
+                AddModelSheet(
                     modelsRepository = ModelsRepository(settings, transport),
                     settingsRepository = settings,
                     selectedModelId = selectedModelId,

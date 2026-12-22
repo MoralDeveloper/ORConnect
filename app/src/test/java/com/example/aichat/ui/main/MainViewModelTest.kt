@@ -153,17 +153,17 @@ class MainViewModelTest {
     }
 
     @Test
-    fun addModelsSheetIsClosedInitially() {
-        assertFalse(viewModel.uiState.value.addModelsOpen)
+    fun addModelSheetIsClosedInitially() {
+        assertFalse(viewModel.uiState.value.addModelOpen)
     }
 
     @Test
-    fun onAddModelsOpenChangeOpensAndClosesTheSheet() {
-        viewModel.onAddModelsOpenChange(true)
-        assertTrue(viewModel.uiState.value.addModelsOpen)
+    fun onAddModelOpenChangeOpensAndClosesTheSheet() {
+        viewModel.onAddModelOpenChange(true)
+        assertTrue(viewModel.uiState.value.addModelOpen)
 
-        viewModel.onAddModelsOpenChange(false)
-        assertFalse(viewModel.uiState.value.addModelsOpen)
+        viewModel.onAddModelOpenChange(false)
+        assertFalse(viewModel.uiState.value.addModelOpen)
     }
 
     @Test

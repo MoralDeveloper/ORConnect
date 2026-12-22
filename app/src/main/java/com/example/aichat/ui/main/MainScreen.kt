@@ -169,7 +169,7 @@ fun MainScreen(
             onMediaRemove = viewModel::onMediaRemoved,
             onSend = viewModel::onSend,
             onStop = viewModel::onStopReply,
-            onAddModelsOpenChange = viewModel::onAddModelsOpenChange,
+            onAddModelOpenChange = viewModel::onAddModelOpenChange,
             onModelMenuOpenChange = viewModel::onModelMenuOpenChange,
             onModelRemove = viewModel::onModelRemove,
             onChatsOpenChange = viewModel::onChatsOpenChange,
@@ -179,13 +179,13 @@ fun MainScreen(
             onOpenSettings = onOpenSettings,
         )
     }
-    if (uiState.addModelsOpen) {
-        AddModelsSheet(
+    if (uiState.addModelOpen) {
+        AddModelSheet(
             modelsRepository = modelsRepository,
             settingsRepository = settingsRepository,
             selectedModelId = uiState.selectedModel?.id,
             onModelSelect = viewModel::onModelSelect,
-            onDismissRequest = { viewModel.onAddModelsOpenChange(false) },
+            onDismissRequest = { viewModel.onAddModelOpenChange(false) },
         )
     }
     if (uiState.chatSettingsOpen) {
@@ -282,7 +282,7 @@ fun MainContent(
     onMediaRemove: (Uri) -> Unit = {},
     onSend: () -> Unit,
     onStop: () -> Unit = {},
-    onAddModelsOpenChange: (Boolean) -> Unit,
+    onAddModelOpenChange: (Boolean) -> Unit,
     onModelMenuOpenChange: (Boolean) -> Unit,
     onModelRemove: () -> Unit,
     onChatsOpenChange: (Boolean) -> Unit,
@@ -347,7 +347,7 @@ fun MainContent(
                     onModelRemove = onModelRemove,
                     onAddModelClick = {
                         onModelMenuOpenChange(false)
-                        onAddModelsOpenChange(true)
+                        onAddModelOpenChange(true)
                     },
                     onNewChatClick = onNewChat,
                     onOpenSettings = onOpenSettings,
@@ -758,7 +758,7 @@ private fun headerButtonColors(): IconButtonColors = IconButtonDefaults.iconButt
 /**
  * Model button in the header. It shows the selected model's name, or a prompt when none is selected. Its Material 3
  * Expressive menu lists the selected model as a checked item, which deselects it when tapped. Below it, the last
- * item is "Remove Model" while a model is selected, and "Add model" otherwise, which opens the add models sheet. The
+ * item is "Remove Model" while a model is selected, and "Add model" otherwise, which opens the add model sheet. The
  * two sections are separate groups.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -847,7 +847,7 @@ private fun MainContentPreview() {
             uiState = MainUiState(),
             onInputChange = {},
             onSend = {},
-            onAddModelsOpenChange = {},
+            onAddModelOpenChange = {},
             onModelMenuOpenChange = {},
             onModelRemove = {},
             onChatsOpenChange = {},

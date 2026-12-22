@@ -102,8 +102,8 @@ data class MainUiState(
      * screen maps it onto the localized subtitle list, which keeps the choice stable across recompositions.
      */
     val subtitleSeed: Int = 0,
-    /** Whether the add models side sheet is open, opened from the "Add model" item in the header dropdown. */
-    val addModelsOpen: Boolean = false,
+    /** Whether the add model side sheet is open, opened from the "Add model" item in the header dropdown. */
+    val addModelOpen: Boolean = false,
     /** Whether the chat history side sheet is open, opened from the menu button. */
     val chatsOpen: Boolean = false,
     /** Whether the chat settings side sheet is open, opened from the "Chat settings" item in the input bar menu. */
@@ -632,8 +632,8 @@ class MainViewModel(
         _uiState.update { it.copy(chats = chats) }
     }
 
-    fun onAddModelsOpenChange(open: Boolean) {
-        _uiState.update { it.copy(addModelsOpen = open) }
+    fun onAddModelOpenChange(open: Boolean) {
+        _uiState.update { it.copy(addModelOpen = open) }
     }
 
     fun onModelMenuOpenChange(open: Boolean) {

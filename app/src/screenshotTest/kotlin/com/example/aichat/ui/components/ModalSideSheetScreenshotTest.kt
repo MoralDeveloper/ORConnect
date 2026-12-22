@@ -15,7 +15,7 @@ import com.example.aichat.ui.theme.AIChatTheme
 fun ModalSideSheetPortrait() {
     AIChatTheme {
         SheetOnScreen {
-            ModalSideSheetContent(headline = "Add models", onCloseClick = {})
+            ModalSideSheetContent(headline = "Add model", onCloseClick = {})
         }
     }
 }
@@ -26,7 +26,7 @@ fun ModalSideSheetPortrait() {
 fun ModalSideSheetLandscape() {
     AIChatTheme {
         SheetOnScreen {
-            ModalSideSheetContent(headline = "Add models", onCloseClick = {})
+            ModalSideSheetContent(headline = "Add model", onCloseClick = {})
         }
     }
 }

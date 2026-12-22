@@ -240,7 +240,7 @@ class ModalSideSheetTest {
             .fetchSemanticsNode().boundsInWindow.left
 
     private companion object {
-        const val HEADLINE = "Add models"
+        const val HEADLINE = "Add model"
         const val ACTION = "Do it"
         const val MAX_FRAMES = 300
         const val DISMISS_FRAME_TOLERANCE = 3
