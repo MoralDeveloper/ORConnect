@@ -11,9 +11,9 @@ import kotlinx.coroutines.flow.update
 data class SettingsUiState(
     /** OpenRouter API key shown in the settings text field. */
     val openRouterKey: String = "",
-    /** Model chosen for speech to text, or null when none is chosen. */
+    /** Model chosen for the microphone, or null when none is chosen. */
     val audioModel: OpenRouterModel? = null,
-    /** True while the add STT model sheet is open. */
+    /** True while the add microphone model sheet is open. */
     val audioModelSheetVisible: Boolean = false,
 )
 
@@ -34,7 +34,7 @@ class SettingsViewModel(
         repository.saveOpenRouterKey(key)
     }
 
-    /** Opens the add STT model sheet, which lists the transcription models. */
+    /** Opens the add microphone model sheet, which lists the transcription models. */
     fun onAudioModelClick() {
         _uiState.update { it.copy(audioModelSheetVisible = true) }
     }
@@ -43,7 +43,7 @@ class SettingsViewModel(
         _uiState.update { it.copy(audioModelSheetVisible = false) }
     }
 
-    /** Saves [model] as the speech to text model and closes the sheet. */
+    /** Saves [model] as the microphone model and closes the sheet. */
     fun onAudioModelSelect(model: OpenRouterModel) {
         repository.saveAudioModel(model)
         _uiState.update { it.copy(audioModel = model, audioModelSheetVisible = false) }

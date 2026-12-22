@@ -53,7 +53,7 @@ data class AddModelUiState(
 class AddModelViewModel(
     private val modelsRepository: ModelsRepository,
     private val settingsRepository: SettingsRepository,
-    /** The kind of models listed: chat models, or transcription models for speech to text. */
+    /** The kind of models listed: chat models, or transcription models for the microphone. */
     private val output: OutputModality = OutputModality.All,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(

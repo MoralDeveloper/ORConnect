@@ -223,7 +223,10 @@ internal fun ModalSideSheetContent(
                     text = headline,
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.semantics { heading() },
+                    // Takes the space left by the close button, so a long headline wraps instead of pushing it out.
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { heading() },
                 )
                 IconButton(
                     onClick = onCloseClick,

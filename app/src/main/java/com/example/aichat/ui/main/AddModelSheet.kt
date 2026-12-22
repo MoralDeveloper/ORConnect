@@ -334,7 +334,7 @@ internal object AddModelSamples {
     /** The model selected in the main screen, shown as selected on its row. */
     val selectedId = models[0].id
 
-    /** Transcription models, as the add STT model sheet lists them. */
+    /** Transcription models, as the add microphone model sheet lists them. */
     val transcriptionModels = listOf(
         OpenRouterModel("openai/whisper-1", "OpenAI: Whisper"),
         OpenRouterModel("groq/whisper-large-v3", "Groq: Whisper Large v3"),

@@ -23,8 +23,8 @@
     <string name="cancel">Cancel</string>
     <string name="settings">Settings</string>
     <string name="settings_openrouter_key">OpenRouter Key</string>
-    <string name="settings_transcribe_model">Transcribe model</string>
-    <string name="add_stt_model">Add STT model</string>
+    <string name="settings_microphone_model">Microphone model</string>
+    <string name="add_microphone_model">Add microphone model</string>
     <string name="back">Back</string>
     <string name="show_openrouter_key">Show key</string>
     <string name="hide_openrouter_key">Hide key</string>
@@ -162,5 +162,17 @@
         <item>What can I help you with?</item>
         <item>What would you like to explore?</item>
         <item>Got a question? Let\'s dig in.</item>
+        <item>How can I help today?</item>
+        <item>What are we working on today?</item>
+        <item>What\'s the plan for today?</item>
+        <item>Need a hand with something?</item>
+        <item>What shall we tackle first?</item>
+        <item>Ask me anything.</item>
+        <item>What do you want to figure out?</item>
+        <item>Where would you like to begin?</item>
+        <item>What\'s next on your list?</item>
+        <item>Got an idea to brainstorm?</item>
+        <item>What are you curious about?</item>
+        <item>Merry Christmas!</item>
     </string-array>
 </resources>

@@ -50,9 +50,9 @@ class AddModelSheetTest {
 
     @Test
     fun theTranscriptionSheetShowsItsHeadlineAndListsOnlyTranscriptionModels() {
-        setSheet(output = OutputModality.Transcription, headline = "Add STT model")
+        setSheet(output = OutputModality.Transcription, headline = "Add microphone model")
 
-        composeTestRule.onNodeWithText("Add STT model").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Add microphone model").assertIsDisplayed()
         assertTrue(requestedUrls.all { it.contains("output_modalities=transcription") })
     }
 

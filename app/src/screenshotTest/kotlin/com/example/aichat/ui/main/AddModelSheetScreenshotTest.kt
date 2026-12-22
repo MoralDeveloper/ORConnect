@@ -59,7 +59,7 @@ fun AddSttModelLoadedPortrait() {
         AddModelOnScreen(
             uiState = AddModelSamples.transcriptionLoaded,
             selectedModelId = AddModelSamples.transcriptionModels.first().id,
-            headline = "Add STT model",
+            headline = "Add microphone model",
         )
     }
 }

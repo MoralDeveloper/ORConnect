@@ -100,7 +100,7 @@ class SettingsContentTest {
     fun theTranscribeModelRowIsLabelled() {
         setSettingsContent()
 
-        composeTestRule.onNodeWithText("Transcribe model").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Microphone model").assertIsDisplayed()
     }
 
     @Test

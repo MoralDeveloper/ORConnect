@@ -56,7 +56,7 @@ private val SettingsRowGap = 16.dp
 
 /**
  * Settings screen under a large top bar. The title collapses into a small bar as the screen scrolls. Each change
- * is saved through [viewModel] as the user types. The speech to text model is picked in the add STT model sheet,
+ * is saved through [viewModel] as the user types. The microphone model is picked in the add microphone model sheet,
  * which lists the transcription models through [modelsRepository].
  */
 @Composable
@@ -79,7 +79,7 @@ fun SettingsScreen(
         AddModelSheet(
             modelsRepository = modelsRepository,
             settingsRepository = settingsRepository,
-            headline = stringResource(R.string.add_stt_model),
+            headline = stringResource(R.string.add_microphone_model),
             selectedModelId = uiState.audioModel?.id,
             onModelSelect = viewModel::onAudioModelSelect,
             onDismissRequest = viewModel::onAudioModelDismiss,
@@ -192,7 +192,7 @@ private fun OpenRouterKeyRow(
 
 /**
  * The transcribe model label on the left and the chosen model's name on a button on the right. Tapping the button
- * opens the add STT model sheet.
+ * opens the add microphone model sheet.
  */
 @Composable
 private fun AudioModelRow(
@@ -206,7 +206,7 @@ private fun AudioModelRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = stringResource(R.string.settings_transcribe_model),
+            text = stringResource(R.string.settings_microphone_model),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurface,
         )
