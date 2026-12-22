@@ -12,8 +12,9 @@ import kotlinx.serialization.json.JsonPrimitive
 internal const val ServerItemInfo = "server-item"
 
 /**
- * The types of the server tool items whose record is kept: a web search and a date and time lookup. A web fetch is kept
- * with its status (see `StreamEvent.Fetch`), and a shell run with its block (see `ShellCall`).
+ * The types of the server tool items whose record is kept: a web search and a date and time lookup. A web search is kept
+ * with its status (see `StreamEvent.Search`), a web fetch with its status (see `StreamEvent.Fetch`), and a shell run with
+ * its block (see `ShellCall`). A search with no query is kept for replay only.
  */
 internal val ServerItemTypes = setOf("openrouter:web_search", "openrouter:datetime")
 

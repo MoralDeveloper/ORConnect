@@ -1025,30 +1025,51 @@ class OpenRouterChatServiceTest {
     }
 
     @Test
-    fun citedSourcesAreShownAsASearchBlockBeforeTheReplyText() {
+    fun aFinishedWebSearchIsShownAsASearchBlockBeforeTheReplyText() {
+        val item = webSearchItem("latest news", sources = 2)
+        enqueueStream(outputItemDone(item), event(chunk("Here are the news.")), event("[DONE]"))
+
+        val output = streamAll(webSearch = true).joinToString("")
+
+        assertEquals(
+            "\n\n```web-search\n{\"query\":\"latest news\",\"results\":2}\n```\n\n" +
+                serverItemBlock(Json.parseToJsonElement(item) as JsonObject) + "Here are the news.",
+            output,
+        )
+    }
+
+    @Test
+    fun aSearchWithoutCitedSourcesOrTextStillShowsItsRow() {
+        val item = webSearchItem("latest news", sources = 0)
+        enqueueStream(outputItemDone(item), event("[DONE]"))
+
+        val output = streamAll(webSearch = true).joinToString("")
+
+        assertEquals(
+            "\n\n```web-search\n{\"query\":\"latest news\",\"results\":0}\n```\n\n" +
+                serverItemBlock(Json.parseToJsonElement(item) as JsonObject),
+            output,
+        )
+    }
+
+    @Test
+    fun eachFinishedWebSearchInARoundIsShownOnItsOwn() {
         enqueueStream(
-            citationChunk("https://a.example/", "https://b.example/"),
-            citationChunk("https://a.example/"),
-            event(chunk("Here are the news.")),
+            outputItemDone(webSearchItem("first", sources = 1)),
+            outputItemDone(webSearchItem("second", sources = 3)),
+            event(chunk("Done.")),
             event("[DONE]"),
         )
 
         val output = streamAll(webSearch = true).joinToString("")
 
-        assertEquals("\n\n```web-search\n{\"query\":\"Hi\",\"results\":2}\n```\n\nHere are the news.", output)
+        assertTrue(output.startsWith("\n\n```web-search\n{\"query\":\"first\",\"results\":1}\n```\n\n"))
+        assertTrue(output.contains("\n\n```web-search\n{\"query\":\"second\",\"results\":3}\n```\n\n"))
+        assertTrue(output.endsWith("Done."))
     }
 
     @Test
-    fun aSearchWithoutTextIsShownAtTheEndOfTheRound() {
-        enqueueStream(citationChunk("https://a.example/"), event("[DONE]"))
-
-        val output = streamAll(webSearch = true).joinToString("")
-
-        assertEquals("\n\n```web-search\n{\"query\":\"Hi\",\"results\":1}\n```\n\n", output)
-    }
-
-    @Test
-    fun aReplyWithoutCitationsHasNoSearchBlock() {
+    fun aReplyWithoutASearchHasNoSearchBlock() {
         enqueueStream(event(chunk("Plain.")), event("[DONE]"))
 
         assertEquals("Plain.", streamAll(webSearch = true).joinToString(""))
@@ -1453,14 +1474,13 @@ class OpenRouterChatServiceTest {
     }
 
     @Test
-    fun aNonStreamedReplyShowsItsSourcesBeforeItsTextAsAStreamedOneDoes() {
-        enqueueStream(citationChunk("https://a.example", "https://b.example"), event(chunk("Answer")), event("[DONE]"))
+    fun aNonStreamedReplyShowsItsSearchesAsAStreamedOneDoes() {
+        val item = webSearchItem("latest news", sources = 2)
+        enqueueStream(outputItemDone(item), event(chunk("Answer")), event("[DONE]"))
         val streamed = collectReply()
         enqueueResponse(
-            messageResponse(
-                "Answer",
-                annotations = """[{"type":"url_citation","url":"https://a.example"},{"type":"url_citation","url":"https://b.example"}]""",
-            ),
+            """{"status":"completed","output":[$item,""" +
+                """{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Answer","annotations":[]}]}]}""",
         )
 
         val whole = collectReply(streaming = false)
@@ -1527,15 +1547,21 @@ class OpenRouterChatServiceTest {
         server.enqueue(MockResponse.Builder().addHeader("Content-Type", "application/json").body(body).build())
     }
 
-    /** A whole response with one message whose text is [text] and whose annotations are [annotations], a JSON array. */
-    private fun messageResponse(text: String, annotations: String = "[]"): String =
+    /** A whole response with one message whose text is [text]. */
+    private fun messageResponse(text: String): String =
         """{"status":"completed","output":[{"type":"message","role":"assistant","content":[""" +
-            """{"type":"output_text","text":"$text","annotations":$annotations}]}]}"""
+            """{"type":"output_text","text":"$text","annotations":[]}]}]}"""
 
-    /** The annotation events that cite the given URLs, as OpenRouter's web search sends them before the reply text. */
-    private fun citationChunk(vararg urls: String): String = urls.joinToString("") { url ->
-        event("""{"type":"response.output_text.annotation.added","annotation":{"type":"url_citation","url":"$url"}}""")
+    /** A finished web search item for [query], with [sources] sources, as OpenRouter sends it when the search completes. */
+    private fun webSearchItem(query: String, sources: Int = 2): String {
+        val urls = (1..sources).joinToString(",") { """{"type":"url","url":"https://a.example/$it"}""" }
+        return """{"id":"ws_1","type":"openrouter:web_search","status":"completed",""" +
+            """"action":{"type":"search","query":${JsonPrimitive(query)},"sources":[$urls]}}"""
     }
+
+    /** The event that finishes the output item [item]. */
+    private fun outputItemDone(item: String): String =
+        event("""{"type":"response.output_item.done","output_index":0,"item":$item}""")
 
     /** One complete event: a `data:` line followed by the blank line that ends it. */
     private fun event(payload: String) = "data: $payload\n\n"

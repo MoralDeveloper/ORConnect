@@ -154,8 +154,41 @@ class ServerSentEventsTest {
     }
 
     @Test
-    fun aFinishedWebSearchItemIsKeptForReplay() {
+    fun aFinishedWebSearchItemGivesItsQueryAndSourceCountAndTheItemItself() {
         val item = """{"id":"ws_1","type":"openrouter:web_search","status":"completed",""" +
+            """"action":{"type":"search","query":"android news","sources":[""" +
+            """{"type":"url","url":"https://a.example/1"},{"type":"url","url":"https://a.example/2"}]}}"""
+        val payload = """{"type":"response.output_item.done","output_index":0,"item":$item}"""
+
+        assertEquals(
+            StreamEvent.Search("android news", 2, Json.parseToJsonElement(item) as JsonObject),
+            parseStreamEvent(payload),
+        )
+    }
+
+    @Test
+    fun aFinishedWebSearchWithoutSourcesHasNoResults() {
+        val item = """{"id":"ws_1","type":"openrouter:web_search","status":"completed",""" +
+            """"action":{"type":"search","query":"android news"}}"""
+        val payload = """{"type":"response.output_item.done","output_index":0,"item":$item}"""
+
+        assertEquals(
+            StreamEvent.Search("android news", 0, Json.parseToJsonElement(item) as JsonObject),
+            parseStreamEvent(payload),
+        )
+    }
+
+    @Test
+    fun aWebSearchWithoutAQueryIsKeptForReplayOnly() {
+        val item = """{"id":"ws_1","type":"openrouter:web_search","status":"completed","action":{"type":"search"}}"""
+        val payload = """{"type":"response.output_item.done","output_index":0,"item":$item}"""
+
+        assertEquals(StreamEvent.ServerItem(Json.parseToJsonElement(item) as JsonObject), parseStreamEvent(payload))
+    }
+
+    @Test
+    fun aWebSearchThatDidNotCompleteIsKeptForReplayOnly() {
+        val item = """{"id":"ws_1","type":"openrouter:web_search","status":"failed",""" +
             """"action":{"type":"search","query":"android news"}}"""
         val payload = """{"type":"response.output_item.done","output_index":0,"item":$item}"""
 
@@ -245,16 +278,9 @@ class ServerSentEventsTest {
     }
 
     @Test
-    fun aCitationAnnotationGivesItsUrlWithoutText() {
+    fun aCitationAnnotationGivesNoEventOfItsOwn() {
         val payload = """{"type":"response.output_text.annotation.added","annotation":""" +
             """{"type":"url_citation","url":"https://a.example/news","title":"A"}}"""
-
-        assertEquals(StreamEvent.Sources(listOf("https://a.example/news")), parseStreamEvent(payload))
-    }
-
-    @Test
-    fun otherAnnotationsAreNotSources() {
-        val payload = """{"type":"response.output_text.annotation.added","annotation":{"type":"file_citation"}}"""
 
         assertEquals(StreamEvent.Empty, parseStreamEvent(payload))
     }

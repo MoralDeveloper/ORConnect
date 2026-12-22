@@ -20,9 +20,6 @@ internal sealed interface StreamEvent {
     /** Function calls the model has finished. Each one arrives whole, once its arguments are complete. */
     data class ToolCalls(val calls: List<ToolCall>) : StreamEvent
 
-    /** A web source the model cites, given by its URL. */
-    data class Sources(val urls: List<String>) : StreamEvent
-
     /**
      * Shell commands OpenRouter ran for the model, in the order they were run. [item] is the finished `openrouter:shell`
      * output item, which holds each command's output and the container it ran in.
@@ -31,6 +28,13 @@ internal sealed interface StreamEvent {
 
     /** An image the model generated, as a data URL such as `data:image/jpeg;base64,...`. */
     data class Image(val dataUrl: String) : StreamEvent
+
+    /**
+     * A finished web search OpenRouter ran for the model. [query] is the text the model searched for, [resultCount] the
+     * number of sources the search returned, and [item] the finished `openrouter:web_search` item, which is kept so that
+     * the model sees the search again on later requests.
+     */
+    data class Search(val query: String, val resultCount: Int, val item: JsonObject) : StreamEvent
 
     /**
      * A page OpenRouter fetched for the model, given by its URL, and the finished `openrouter:web_fetch` item, which is
@@ -80,12 +84,11 @@ internal fun parseStreamEvent(payload: String): StreamEvent {
 
     return when (stringOf(event["type"])) {
         "response.output_text.delta" -> stringOf(event["delta"])?.let { StreamEvent.Text(it) } ?: StreamEvent.Empty
-        "response.output_text.annotation.added" ->
-            citedUrlOf(event["annotation"])?.let { StreamEvent.Sources(listOf(it)) } ?: StreamEvent.Empty
         "response.output_item.added" -> dateTimeStartedOf(event["item"]) ?: StreamEvent.Empty
         "response.output_item.done" ->
             functionCallOf(event["item"]) ?: shellCallOf(event["item"]) ?: imageOf(event["item"])
-                ?: webFetchOf(event["item"]) ?: serverItemOf(event["item"]) ?: StreamEvent.Empty
+                ?: webFetchOf(event["item"]) ?: webSearchOf(event["item"]) ?: serverItemOf(event["item"])
+                ?: StreamEvent.Empty
         // The end of the response. OpenRouter also ends the stream with [DONE], which is handled above.
         "response.completed", "response.incomplete", "response.done" -> StreamEvent.Done
         "response.failed" -> {
@@ -95,13 +98,6 @@ internal fun parseStreamEvent(payload: String): StreamEvent {
         "error" -> StreamEvent.Failed(stringOf(event["message"]) ?: UnknownErrorMessage)
         else -> StreamEvent.Empty
     }
-}
-
-/** Reads the URL of a `url_citation` annotation. Other kinds of annotation have no URL to show, so they give null. */
-private fun citedUrlOf(element: JsonElement?): String? {
-    val annotation = element as? JsonObject ?: return null
-    if (stringOf(annotation["type"]) != "url_citation") return null
-    return stringOf(annotation["url"])
 }
 
 /** Reads a finished `function_call` item. Other kinds of output item give null. */
@@ -155,6 +151,22 @@ private fun webFetchOf(element: JsonElement?): StreamEvent.Fetch? {
 }
 
 /**
+ * Reads a finished `openrouter:web_search` item. Its `action` holds the query the model searched for and the `sources`
+ * the search returned; a missing `sources` counts as none. An item that did not complete, with no query, or another kind
+ * of item gives null, so it is only kept for replay.
+ */
+private fun webSearchOf(element: JsonElement?): StreamEvent.Search? {
+    val item = element as? JsonObject ?: return null
+    if (stringOf(item["type"]) != "openrouter:web_search") return null
+    val status = stringOf(item["status"])
+    if (status != null && status != "completed") return null
+    val action = item["action"] as? JsonObject ?: return null
+    val query = stringOf(action["query"])?.takeIf { it.isNotBlank() } ?: return null
+    val resultCount = (action["sources"] as? JsonArray).orEmpty().size
+    return StreamEvent.Search(query, resultCount, item)
+}
+
+/**
  * Reads a finished web search or date and time item, or a server tool reasoning item, which are kept for replay. Other
  * kinds of item give null.
  */
@@ -173,8 +185,8 @@ private fun dateTimeStartedOf(element: JsonElement?): StreamEvent.DateTime? {
 
 /**
  * Interprets the body of a Responses API response that was not streamed, as the events a stream of the same reply would
- * send: each output item in order, its cited sources before its text, and [StreamEvent.Done] last. A body that reports
- * an error, or is not a response, gives [StreamEvent.Failed].
+ * send: each output item in order, and [StreamEvent.Done] last. A body that reports an error, or is not a response,
+ * gives [StreamEvent.Failed].
  */
 internal fun responseEvents(body: String): List<StreamEvent> {
     val response = parseJsonObject(body) ?: return listOf(StreamEvent.Failed(MalformedStreamMessage))
@@ -186,10 +198,11 @@ internal fun responseEvents(body: String): List<StreamEvent> {
     return output.flatMap { outputItemEvents(it) } + StreamEvent.Done
 }
 
-/** The events of one output item of a whole response. A message gives its sources and text. Other items give what a stream gives for them. */
+/** The events of one output item of a whole response. A message gives its text. Other items give what a stream gives for them. */
 private fun outputItemEvents(element: JsonElement): List<StreamEvent> {
     val item = element as? JsonObject ?: return emptyList()
     if (stringOf(item["type"]) != "message") {
+        webSearchOf(item)?.let { return listOf(it) }
         // A date and time item gives both its status and its item, since a whole response has no separate start.
         return listOfNotNull<StreamEvent>(
             functionCallOf(item) ?: shellCallOf(item) ?: imageOf(item) ?: webFetchOf(item) ?: dateTimeStartedOf(item),
@@ -199,12 +212,8 @@ private fun outputItemEvents(element: JsonElement): List<StreamEvent> {
     return (item["content"] as? JsonArray).orEmpty().flatMap { part ->
         val content = part as? JsonObject
         if (content == null || stringOf(content["type"]) != "output_text") return@flatMap emptyList()
-        val sources = (content["annotations"] as? JsonArray).orEmpty().mapNotNull { citedUrlOf(it) }
         val text = stringOf(content["text"]).orEmpty()
-        listOfNotNull(
-            sources.takeIf { it.isNotEmpty() }?.let { StreamEvent.Sources(it) },
-            text.takeIf { it.isNotEmpty() }?.let { StreamEvent.Text(it) },
-        )
+        listOfNotNull(text.takeIf { it.isNotEmpty() }?.let { StreamEvent.Text(it) })
     }
 }
 

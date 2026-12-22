@@ -410,17 +410,7 @@ class OpenRouterChatService(
 
         val text = StringBuilder()
         val toolCalls = mutableListOf<ToolCall>()
-        // The sources cited in this round. Their status block is emitted once, before the first text that follows them.
-        val sources = LinkedHashSet<String>()
-        var sourcesShown = false
-        val query = conversation.lastOrNull { it.role == ChatRole.USER }?.content.orEmpty()
-        suspend fun emitSourcesOnce() {
-            if (sourcesShown || sources.isEmpty()) return
-            sourcesShown = true
-            emit(WebSearchStatus(query = query.replace(Whitespace, " ").trim(), results = sources.size).toBlock())
-        }
         suspend fun emitReplyText(fragment: String) {
-            emitSourcesOnce()
             text.append(fragment)
             emit(fragment)
         }
@@ -438,25 +428,22 @@ class OpenRouterChatService(
                     is StreamEvent.Text -> emitReplyText(event.text)
                     StreamEvent.Empty -> Unit
                     is StreamEvent.ToolCalls -> toolCalls += event.calls
-                    is StreamEvent.Sources -> sources += event.urls
+                    is StreamEvent.Search ->
+                        emitReplyText(
+                            WebSearchStatus(query = event.query.replace(Whitespace, " ").trim(), results = event.resultCount)
+                                .toBlock() + serverItemBlock(event.item),
+                        )
                     is StreamEvent.Shell -> emitReplyText(ShellCall(event.commands, event.item).toBlock())
                     is StreamEvent.Fetch ->
                         emitReplyText(WebFetchStatus(event.url).toBlock() + serverItemBlock(event.item))
                     is StreamEvent.ServerItem -> emitReplyText(serverItemBlock(event.item))
-                    StreamEvent.DateTime -> {
-                        emitSourcesOnce()
-                        emit(DateTimeStatusBlock)
-                    }
-                    is StreamEvent.Image -> {
-                        emitSourcesOnce()
-                        emit(GeneratedImage(event.dataUrl).asBlock())
-                    }
+                    StreamEvent.DateTime -> emit(DateTimeStatusBlock)
+                    is StreamEvent.Image -> emit(GeneratedImage(event.dataUrl).asBlock())
                     StreamEvent.Done -> break
                     is StreamEvent.Failed -> throw ChatStreamException(event.message)
                 }
             }
         }
-        emitSourcesOnce()
         return StreamedRound(text.toString(), toolCalls.toList())
     }
 
