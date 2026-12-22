@@ -1064,7 +1064,14 @@ class OpenRouterChatServiceTest {
 
         val output = streamAll(webFetch = true).joinToString("")
 
-        assertEquals("\n\n```web-fetch\n{\"url\":\"https://a.example/page\"}\n```\n\nRead it.", output)
+        // The status block is shown, and the fetch item is kept in a hidden block for the model.
+        val item = "{\"id\":\"wf_1\",\"type\":\"openrouter:web_fetch\",\"url\":\"https://a.example/page\",\"status\":\"completed\"}"
+        assertEquals(
+            "\n\n```web-fetch\n{\"url\":\"https://a.example/page\"}\n```\n\n" +
+                "\n\n```server-item\n$item\n```\n\n" +
+                "Read it.",
+            output,
+        )
     }
 
     @Test
@@ -1162,6 +1169,72 @@ class OpenRouterChatServiceTest {
         bodyOf(server.takeRequest())
         val input = bodyOf(server.takeRequest())["input"]!!.jsonArray
         assertTrue(input.contains(Json.parseToJsonElement(ShellItem)))
+    }
+
+    @Test
+    fun aFunctionCallIsReplayedWithTheIdOfItsItem() {
+        enqueueStream(toolCallChunk("{}", itemId = "fc_1"), event("[DONE]"))
+        enqueueStream(event(chunk("Done.")), event("[DONE]"))
+
+        streamAll(supportsTools = true)
+
+        bodyOf(server.takeRequest())
+        val input = bodyOf(server.takeRequest())["input"]!!.jsonArray
+        assertTrue(
+            input.contains(
+                Json.parseToJsonElement(
+                    """{"type":"function_call","id":"fc_1","call_id":"call_1",""" +
+                        """"name":"plot_functions","arguments":"{}"}""",
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun aWebSearchIsReplayedAsItsItemAndItsStatusLineIsLeftOut() {
+        val search = """{"id":"ws_1","type":"openrouter:web_search","status":"completed",""" +
+            """"action":{"type":"search","query":"android news"}}"""
+        enqueueStream(event(chunk("Here are results.")), event("[DONE]"))
+        val content = "\n\n```server-item\n$search\n```\n\n" +
+            "\n\n```web-search\n{\"query\":\"android news\",\"results\":3}\n```\n\n" +
+            "Here are results."
+
+        streamMessages(
+            listOf(
+                ChatMessage(ChatRole.USER, "Android news"),
+                ChatMessage(ChatRole.ASSISTANT, content),
+                ChatMessage(ChatRole.USER, "Again"),
+            ),
+        )
+
+        val input = bodyOf(server.takeRequest())["input"]!!.jsonArray
+        assertEquals(4, input.size)
+        assertEquals(Json.parseToJsonElement(search), input[1])
+        assertEquals("Here are results.", textOf(input[2].jsonObject).trim())
+        assertFalse(input.toString().contains("```"))
+    }
+
+    @Test
+    fun aDateTimeLookupIsReplayedAsItsItemAndItsStatusLineIsLeftOut() {
+        val lookup = """{"id":"dt_1","type":"openrouter:datetime","status":"completed"}"""
+        enqueueStream(event(chunk("It is noon.")), event("[DONE]"))
+        val content = "\n\n```datetime-status\n```\n\n" +
+            "\n\n```server-item\n$lookup\n```\n\n" +
+            "It is noon."
+
+        streamMessages(
+            listOf(
+                ChatMessage(ChatRole.USER, "What time is it?"),
+                ChatMessage(ChatRole.ASSISTANT, content),
+                ChatMessage(ChatRole.USER, "Again"),
+            ),
+        )
+
+        val input = bodyOf(server.takeRequest())["input"]!!.jsonArray
+        assertEquals(4, input.size)
+        assertEquals(Json.parseToJsonElement(lookup), input[1])
+        assertEquals("It is noon.", textOf(input[2].jsonObject).trim())
+        assertFalse(input.toString().contains("```"))
     }
 
     @Test
@@ -1479,9 +1552,18 @@ class OpenRouterChatServiceTest {
         event("""{"type":"response.function_call_arguments.delta","delta":${JsonPrimitive(arguments)}}""")
 
     /** The item the Responses API sends once a function call is complete, with its call id, name and arguments. */
-    private fun toolCallChunk(arguments: String, id: String = "call_1", name: String = "plot_functions"): String {
-        val item = """{"type":"function_call","call_id":${JsonPrimitive(id)},""" +
-            """"name":${JsonPrimitive(name)},"arguments":${JsonPrimitive(arguments)}}"""
+    private fun toolCallChunk(
+        arguments: String,
+        id: String = "call_1",
+        name: String = "plot_functions",
+        itemId: String? = null,
+    ): String {
+        val item = buildString {
+            append("""{"type":"function_call",""")
+            itemId?.let { append(""""id":${JsonPrimitive(it)},""") }
+            append(""""call_id":${JsonPrimitive(id)},""")
+            append(""""name":${JsonPrimitive(name)},"arguments":${JsonPrimitive(arguments)}}""")
+        }
         return event("""{"type":"response.output_item.done","output_index":0,"item":$item}""")
     }
 

@@ -22,6 +22,16 @@ class AssistantReplySplitTest {
     }
 
     @Test
+    fun aServerItemBlockIsNotShownInTheReply() {
+        val block = "```server-item\n{\"id\":\"ws_1\",\"type\":\"openrouter:web_search\"}\n```"
+
+        assertEquals(
+            listOf(ReplyBlock("Hi.", hasMath = false), ReplyBlock("About.", hasMath = false)),
+            splitReply("Hi.\n\n$block\n\nAbout."),
+        )
+    }
+
+    @Test
     fun emptyReplyHasNoBlocks() {
         assertEquals(emptyList<ReplyBlock>(), splitReply(""))
     }

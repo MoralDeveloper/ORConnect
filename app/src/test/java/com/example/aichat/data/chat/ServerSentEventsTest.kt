@@ -99,7 +99,7 @@ class ServerSentEventsTest {
 
         assertEquals(
             StreamEvent.ToolCalls(
-                listOf(ToolCall("call_1", "function", ToolFunction("plot_functions", "{\"x_min\":-2}"))),
+                listOf(ToolCall("call_1", "function", ToolFunction("plot_functions", "{\"x_min\":-2}"), "fc_1")),
             ),
             parseStreamEvent(payload),
         )
@@ -142,12 +142,32 @@ class ServerSentEventsTest {
     }
 
     @Test
-    fun aFinishedWebFetchItemGivesTheUrlItFetched() {
-        val payload = """{"type":"response.output_item.done","output_index":1,"item":{"id":"wf_1",""" +
-            """"type":"openrouter:web_fetch","status":"completed","url":"https://a.example/page",""" +
-            """"title":"Page","content":"Text","http_status":200}}"""
+    fun aFinishedWebFetchItemGivesTheUrlItFetchedAndTheItemItself() {
+        val item = """{"id":"wf_1","type":"openrouter:web_fetch","status":"completed",""" +
+            """"url":"https://a.example/page","title":"Page","content":"Text","http_status":200}"""
+        val payload = """{"type":"response.output_item.done","output_index":1,"item":$item}"""
 
-        assertEquals(StreamEvent.Fetch("https://a.example/page"), parseStreamEvent(payload))
+        assertEquals(
+            StreamEvent.Fetch("https://a.example/page", Json.parseToJsonElement(item) as JsonObject),
+            parseStreamEvent(payload),
+        )
+    }
+
+    @Test
+    fun aFinishedWebSearchItemIsKeptForReplay() {
+        val item = """{"id":"ws_1","type":"openrouter:web_search","status":"completed",""" +
+            """"action":{"type":"search","query":"android news"}}"""
+        val payload = """{"type":"response.output_item.done","output_index":0,"item":$item}"""
+
+        assertEquals(StreamEvent.ServerItem(Json.parseToJsonElement(item) as JsonObject), parseStreamEvent(payload))
+    }
+
+    @Test
+    fun aFinishedDateTimeItemIsKeptForReplay() {
+        val item = """{"id":"dt_1","type":"openrouter:datetime","status":"completed","output":"2026-12-21"}"""
+        val payload = """{"type":"response.output_item.done","output_index":0,"item":$item}"""
+
+        assertEquals(StreamEvent.ServerItem(Json.parseToJsonElement(item) as JsonObject), parseStreamEvent(payload))
     }
 
     @Test

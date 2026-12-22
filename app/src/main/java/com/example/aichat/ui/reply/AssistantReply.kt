@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
 import com.example.aichat.data.chat.ChatTitleInfo
+import com.example.aichat.data.chat.ServerItemInfo
 import com.example.aichat.ui.math.MathSegment
 import com.example.aichat.ui.math.MathText
 import com.example.aichat.ui.math.formulaKeysOf
@@ -250,8 +251,8 @@ internal fun splitReply(text: String): List<ReplyBlock> {
     var openFence: String? = null
     var openInfo = ""
     fun endBlock(code: Boolean, info: String = "") {
-        // A chat title block is kept in the text for the model, and the reply does not show it.
-        if (code && info == ChatTitleInfo) {
+        // A chat title block and a server item are kept in the text for the model, and the reply does not show them.
+        if (code && (info == ChatTitleInfo || info == ServerItemInfo)) {
             lines.clear()
             return
         }

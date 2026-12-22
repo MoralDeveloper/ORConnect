@@ -32,8 +32,17 @@ internal sealed interface StreamEvent {
     /** An image the model generated, as a data URL such as `data:image/jpeg;base64,...`. */
     data class Image(val dataUrl: String) : StreamEvent
 
-    /** A page OpenRouter fetched for the model, given by its URL. */
-    data class Fetch(val url: String) : StreamEvent
+    /**
+     * A page OpenRouter fetched for the model, given by its URL, and the finished `openrouter:web_fetch` item, which is
+     * kept so that the model sees the fetch again on later requests.
+     */
+    data class Fetch(val url: String, val item: JsonObject) : StreamEvent
+
+    /**
+     * A finished server tool item the app keeps for replay: a web search or a date and time lookup. [item] is sent back
+     * to the model as OpenRouter returned it.
+     */
+    data class ServerItem(val item: JsonObject) : StreamEvent
 
     /** OpenRouter started its date and time tool for the model. It shows a status line, not the time itself. */
     data object DateTime : StreamEvent
@@ -76,7 +85,7 @@ internal fun parseStreamEvent(payload: String): StreamEvent {
         "response.output_item.added" -> dateTimeStartedOf(event["item"]) ?: StreamEvent.Empty
         "response.output_item.done" ->
             functionCallOf(event["item"]) ?: shellCallOf(event["item"]) ?: imageOf(event["item"])
-                ?: webFetchOf(event["item"]) ?: StreamEvent.Empty
+                ?: webFetchOf(event["item"]) ?: serverItemOf(event["item"]) ?: StreamEvent.Empty
         // The end of the response. OpenRouter also ends the stream with [DONE], which is handled above.
         "response.completed", "response.incomplete", "response.done" -> StreamEvent.Done
         "response.failed" -> {
@@ -106,6 +115,7 @@ private fun functionCallOf(element: JsonElement?): StreamEvent.ToolCalls? {
             name = stringOf(item["name"]).orEmpty(),
             arguments = stringOf(item["arguments"]).orEmpty(),
         ),
+        itemId = stringOf(item["id"]),
     )
     return StreamEvent.ToolCalls(listOf(call))
 }
@@ -141,7 +151,14 @@ private fun imageOf(element: JsonElement?): StreamEvent.Image? {
 private fun webFetchOf(element: JsonElement?): StreamEvent.Fetch? {
     val item = element as? JsonObject ?: return null
     if (stringOf(item["type"]) != "openrouter:web_fetch") return null
-    return stringOf(item["url"])?.takeIf { it.isNotBlank() }?.let { StreamEvent.Fetch(it) }
+    return stringOf(item["url"])?.takeIf { it.isNotBlank() }?.let { StreamEvent.Fetch(it, item) }
+}
+
+/** Reads a finished web search or date and time item, which is kept for replay. Other kinds of item give null. */
+private fun serverItemOf(element: JsonElement?): StreamEvent.ServerItem? {
+    val item = element as? JsonObject ?: return null
+    val type = stringOf(item["type"]) ?: return null
+    return StreamEvent.ServerItem(item).takeIf { type in ServerItemTypes }
 }
 
 private fun stringOf(element: JsonElement?): String? = (element as? JsonPrimitive)?.takeIf { it.isString }?.content
@@ -171,8 +188,10 @@ internal fun responseEvents(body: String): List<StreamEvent> {
 private fun outputItemEvents(element: JsonElement): List<StreamEvent> {
     val item = element as? JsonObject ?: return emptyList()
     if (stringOf(item["type"]) != "message") {
+        // A date and time item gives both its status and its item, since a whole response has no separate start.
         return listOfNotNull<StreamEvent>(
             functionCallOf(item) ?: shellCallOf(item) ?: imageOf(item) ?: webFetchOf(item) ?: dateTimeStartedOf(item),
+            serverItemOf(item),
         )
     }
     return (item["content"] as? JsonArray).orEmpty().flatMap { part ->

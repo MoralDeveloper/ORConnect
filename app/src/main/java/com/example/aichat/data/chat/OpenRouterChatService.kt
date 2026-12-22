@@ -17,7 +17,9 @@ import com.example.aichat.ui.reply.DateTimeStatusInfo
 import com.example.aichat.ui.reply.GeneratedImage
 import com.example.aichat.ui.reply.ShellCall
 import com.example.aichat.ui.reply.ShellCommandInfo
+import com.example.aichat.ui.reply.WebFetchInfo
 import com.example.aichat.ui.reply.WebFetchStatus
+import com.example.aichat.ui.reply.WebSearchInfo
 import com.example.aichat.ui.reply.WebSearchStatus
 import com.example.aichat.ui.reply.asBlock
 import com.example.aichat.ui.reply.toJson
@@ -126,9 +128,13 @@ data class ChatMessage(
 data class PictureSize(val width: Int, val height: Int)
 
 
-/** A call the model made to a tool, such as plot_functions, with its arguments as JSON text. */
+/**
+ * A call the model made to a tool, such as plot_functions, with its arguments as JSON text. [id] is the call id that
+ * pairs the call with its result. [itemId] is the id of the function call item the API returned, which is replayed
+ * with the call, or null when the item had none.
+ */
 @Serializable
-data class ToolCall(val id: String, val type: String, val function: ToolFunction)
+data class ToolCall(val id: String, val type: String, val function: ToolFunction, val itemId: String? = null)
 
 @Serializable
 data class ToolFunction(val name: String, val arguments: String)
@@ -341,7 +347,7 @@ class OpenRouterChatService(
                 result.chart?.let { emit(it.toChartBlock()) }
                 // A title call is kept in the reply as its own block, so that later requests can replay it.
                 if (call.function.name == SetChatTitleName) {
-                    emit(ChatTitleCall(call.id, call.function.arguments, result.content).toBlock())
+                    emit(ChatTitleCall(call.id, call.function.arguments, result.content, call.itemId).toBlock())
                 }
                 if (offerName && !named) {
                     result.title?.let { title ->
@@ -434,7 +440,9 @@ class OpenRouterChatService(
                     is StreamEvent.ToolCalls -> toolCalls += event.calls
                     is StreamEvent.Sources -> sources += event.urls
                     is StreamEvent.Shell -> emitReplyText(ShellCall(event.commands, event.item).toBlock())
-                    is StreamEvent.Fetch -> emitReplyText(WebFetchStatus(event.url).toBlock())
+                    is StreamEvent.Fetch ->
+                        emitReplyText(WebFetchStatus(event.url).toBlock() + serverItemBlock(event.item))
+                    is StreamEvent.ServerItem -> emitReplyText(serverItemBlock(event.item))
                     StreamEvent.DateTime -> {
                         emitSourcesOnce()
                         emit(DateTimeStatusBlock)
@@ -600,12 +608,14 @@ private fun inputOf(conversation: List<ChatMessage>): List<InputItem> =
 
 /**
  * The input items of an assistant message. Each shell run is replayed as the `openrouter:shell` item OpenRouter returned
- * for it, and each title call as the function call and its result, at their places in the text, so the model sees what
- * it did and the results. The blocks are left out of the text, as the items stand for them. Image data is not replayed,
- * and a reply that only calls tools has no text.
+ * for it, each title call as the function call and its result, and each web search or date and time lookup as the item
+ * OpenRouter returned, at their places in the text, so the model sees what it did and the results. The blocks are left
+ * out of the text, as the items stand for them. The status blocks of searches, fetches and lookups are left out too, so
+ * the model does not read them as its own writing. Image data is not replayed, and a reply that only calls tools has no
+ * text.
  */
 private fun assistantInputs(index: Int, message: ChatMessage): List<JsonElement> {
-    val text = withoutGeneratedImages(message.content)
+    val text = withoutGeneratedImages(message.content).replace(StatusBlock, "")
     val inputs = mutableListOf<JsonElement>()
     var textStart = 0
     for (block in ReplayBlock.findAll(text)) {
@@ -616,7 +626,7 @@ private fun assistantInputs(index: Int, message: ChatMessage): List<JsonElement>
         textStart = block.range.last + 1
     }
     val rest = text.substring(textStart)
-    if (rest.isNotEmpty() || (message.toolCalls.isNullOrEmpty() && inputs.isEmpty())) {
+    if (rest.isNotBlank() || (message.toolCalls.isNullOrEmpty() && inputs.isEmpty())) {
         inputs += assistantMessage(assistantMessageId(index, inputs), rest)
     }
     message.toolCalls.orEmpty().forEach { call -> inputs += functionCall(call) }
@@ -722,6 +732,8 @@ private fun assistantMessage(id: String, text: String): JsonObject = buildJsonOb
 
 private fun functionCall(call: ToolCall): JsonObject = buildJsonObject {
     put("type", "function_call")
+    // The id of the item is sent when the API gave one. The docs list it as a field of a function call.
+    call.itemId?.let { put("id", it) }
     put("call_id", call.id)
     put("name", call.function.name)
     put("arguments", call.function.arguments)
@@ -735,16 +747,17 @@ private fun functionCallOutput(callId: String, output: String): JsonObject = bui
 
 /**
  * The input items that stand for a replay block, or null when the block has none, so it stays in the text: a shell run
- * without its item, or a chat title block that does not parse.
+ * without its item, a chat title block that does not parse, or a server item block that does not parse.
  */
 private fun replayItemsOf(block: MatchResult): List<JsonElement>? = when (block.groupValues[1]) {
     ShellCommandInfo -> shellItemOf(block.groupValues[2])?.let { listOf(it) }
     ChatTitleInfo -> parseChatTitleCall(block.groupValues[2])?.let { call ->
         listOf(
-            functionCall(ToolCall(call.id, "function", ToolFunction(SetChatTitleName, call.arguments))),
+            functionCall(ToolCall(call.id, "function", ToolFunction(SetChatTitleName, call.arguments), call.itemId)),
             functionCallOutput(call.id, call.output),
         )
     }
+    ServerItemInfo -> parseServerItem(block.groupValues[2])?.let { listOf(it) }
     else -> null
 }
 
@@ -845,10 +858,16 @@ private val Whitespace = Regex("\\s+")
 private val ShellRunBlock = Regex("```$ShellCommandInfo\n(.*)\n```")
 
 /**
- * A block whose record is replayed to the model: a shell run or a chat title call. Group 1 is its info string, and
- * group 2 its JSON.
+ * A block whose record is replayed to the model: a shell run, a chat title call, or a server item. Group 1 is its info
+ * string, and group 2 its JSON.
  */
-private val ReplayBlock = Regex("```($ShellCommandInfo|$ChatTitleInfo)\n(.*)\n```")
+private val ReplayBlock = Regex("```($ShellCommandInfo|$ChatTitleInfo|$ServerItemInfo)\n(.*)\n```")
+
+/**
+ * A status block the reply shows for a web search, a web fetch or a date and time lookup. The item that stands for the
+ * lookup is replayed instead, so the status line is left out of the text that is replayed.
+ */
+private val StatusBlock = Regex("```($WebSearchInfo|$WebFetchInfo|$DateTimeStatusInfo)\n(?:.*\n)?```")
 
 /** The characters and length of a container id that the API accepts for `container_reference`. */
 private val ContainerIdPattern = Regex("[A-Za-z0-9_-]{1,40}")
