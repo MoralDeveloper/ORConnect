@@ -211,7 +211,7 @@ class SettingsRepository(
      * saved yet.
      */
     fun loadModelReasoning(modelId: String): ModelReasoningSettings? =
-        loadModelMap(KeyModelReasoning, ModelReasoningSettings.serializer())[modelId]
+        loadMap(KeyModelReasoning, ModelReasoningSettings.serializer())[modelId]
 
     /** Saves [settings] for the model [modelId]. The settings of the other models are kept. */
     fun saveModelReasoning(modelId: String, settings: ModelReasoningSettings) {
@@ -223,7 +223,7 @@ class SettingsRepository(
      * saved yet.
      */
     fun loadModelSampling(modelId: String): ModelSamplingSettings? =
-        loadModelMap(KeyModelSampling, ModelSamplingSettings.serializer())[modelId]
+        loadMap(KeyModelSampling, ModelSamplingSettings.serializer())[modelId]
 
     /** Saves [settings] as the sampling settings of the model [modelId]. The settings of the other models are kept. */
     fun saveModelSampling(modelId: String, settings: ModelSamplingSettings) {
@@ -235,7 +235,7 @@ class SettingsRepository(
      * provider. The tag is kept even when the model no longer lists that provider.
      */
     fun loadModelProvider(modelId: String): String? =
-        loadModelMap(KeyModelProvider, String.serializer().nullable)[modelId]
+        loadMap(KeyModelProvider, String.serializer().nullable)[modelId]
 
     /**
      * Saves [tag] as the provider of the model [modelId], or null to let OpenRouter choose. The providers of the other
@@ -246,10 +246,9 @@ class SettingsRepository(
     }
 
     /**
-     * Returns the settings saved under [key] for every model, or an empty map when none are stored or they cannot be
-     * read.
+     * Returns the map stored under [key], or an empty map when none is stored or it cannot be read.
      */
-    private fun <T> loadModelMap(key: String, valueSerializer: KSerializer<T>): Map<String, T> {
+    private fun <T> loadMap(key: String, valueSerializer: KSerializer<T>): Map<String, T> {
         val stored = preferences.getString(key, null) ?: return emptyMap()
         return try {
             Json.decodeFromString(MapSerializer(String.serializer(), valueSerializer), stored)
@@ -258,11 +257,36 @@ class SettingsRepository(
         }
     }
 
+    /** Stores [map] under [key], replacing the map stored before. */
+    private fun <T> saveMap(key: String, map: Map<String, T>, valueSerializer: KSerializer<T>) {
+        preferences.edit {
+            putString(key, Json.encodeToString(MapSerializer(String.serializer(), valueSerializer), map))
+        }
+    }
+
     /** Saves [value] under [key] for the model [modelId]. The values of the other models are kept. */
     private fun <T> saveModelEntry(key: String, modelId: String, value: T, valueSerializer: KSerializer<T>) {
-        val saved = loadModelMap(key, valueSerializer) + (modelId to value)
+        saveMap(key, loadMap(key, valueSerializer) + (modelId to value), valueSerializer)
+    }
+
+    /**
+     * Returns the text typed in the input bar of each chat, keyed by chat id. The text is kept after the app restarts,
+     * so the input bar shows it again.
+     */
+    fun loadInputDrafts(): Map<String, String> = loadMap(KeyInputDrafts, String.serializer())
+
+    /** Saves the text of the input bar of each chat, replacing the drafts saved before. */
+    fun saveInputDrafts(drafts: Map<String, String>) {
+        saveMap(KeyInputDrafts, drafts, String.serializer())
+    }
+
+    /** Returns the id of the chat that was open when the app last closed, or null when a new chat was open. */
+    fun loadOpenChatId(): String? = preferences.getString(KeyOpenChatId, null)
+
+    /** Saves [id] as the chat that is open, or null when a new chat is open. */
+    fun saveOpenChatId(id: String?) {
         preferences.edit {
-            putString(key, Json.encodeToString(MapSerializer(String.serializer(), valueSerializer), saved))
+            if (id == null) remove(KeyOpenChatId) else putString(KeyOpenChatId, id)
         }
     }
 
@@ -326,6 +350,8 @@ class SettingsRepository(
         private const val KeyModelReasoning = "model_reasoning"
         private const val KeyModelSampling = "model_sampling"
         private const val KeyModelProvider = "model_provider"
+        private const val KeyInputDrafts = "input_drafts"
+        private const val KeyOpenChatId = "open_chat_id"
     }
 }
 

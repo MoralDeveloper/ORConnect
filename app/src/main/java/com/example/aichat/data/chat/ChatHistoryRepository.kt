@@ -114,6 +114,16 @@ class ChatHistoryRepository(
     }
 
     /**
+     * Records [model] as the model of the saved chat [id], so the chat opens with it. The chat keeps its place in the
+     * list and its update time. Returns the updated list.
+     */
+    fun setChatModel(id: String, model: OpenRouterModel): List<ChatSummary> = synchronized(lock) {
+        val chats = readIndex().map { if (it.id == id) it.copy(model = model) else it }
+        writeIndex(chats)
+        chats
+    }
+
+    /**
      * Pins or unpins the chat [id]. The chat moves to the top of its group, pinned or not. Returns the updated list.
      */
     fun setChatPinned(id: String, pinned: Boolean): List<ChatSummary> = synchronized(lock) {

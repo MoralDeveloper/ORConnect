@@ -239,6 +239,21 @@ class ChatHistoryRepositoryTest {
     }
 
     @Test
+    fun settingTheModelOfAChatKeepsItsPlaceAndUpdateTime() {
+        val repository = repository()
+        repository.saveChat(chat("first"))
+        repository.saveChat(chat("second"))
+        val model = OpenRouterModel("openai/gpt-4o", "OpenAI: GPT-4o")
+
+        time = 5_000L
+        val updated = repository.setChatModel("first", model)
+
+        assertEquals(listOf("second", "first"), updated.map { it.id })
+        assertEquals(1_000L, updated.last().updatedAt)
+        assertEquals(model, repository.loadChat("first")?.model)
+    }
+
+    @Test
     fun renamingAChatKeepsItsPlaceInTheList() {
         val repository = repository()
         repository.saveChat(chat("first"))

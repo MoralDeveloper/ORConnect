@@ -485,4 +485,29 @@ class SettingsRepositoryTest {
         assertThrows(IllegalArgumentException::class.java) { repository.saveWebSearchMaxResults(MaxWebSearchResults + 1) }
         assertEquals(7, repository.loadWebSearchMaxResults())
     }
+
+    @Test
+    fun theInputDraftsAndTheOpenChatAreKeptForANewRepository() {
+        repository.saveInputDrafts(mapOf("chat-1" to "Hello", "" to "New chat"))
+        repository.saveOpenChatId("chat-1")
+
+        val next = SettingsRepository(preferences, testSecretCipher())
+        assertEquals(mapOf("chat-1" to "Hello", "" to "New chat"), next.loadInputDrafts())
+        assertEquals("chat-1", next.loadOpenChatId())
+    }
+
+    @Test
+    fun noInputDraftsOrOpenChatAreLoadedBeforeAnyIsSaved() {
+        assertEquals(emptyMap<String, String>(), repository.loadInputDrafts())
+        assertNull(repository.loadOpenChatId())
+    }
+
+    @Test
+    fun savingNoOpenChatForgetsTheOpenChat() {
+        repository.saveOpenChatId("chat-1")
+
+        repository.saveOpenChatId(null)
+
+        assertNull(repository.loadOpenChatId())
+    }
 }

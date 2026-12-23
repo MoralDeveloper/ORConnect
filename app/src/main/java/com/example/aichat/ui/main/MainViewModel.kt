@@ -261,6 +261,10 @@ class MainViewModel(
     // not wait for saves on the storage thread.
     private val imageDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
+    // The text typed in the input bar of each chat, keyed by the chat's id. A new chat is keyed by the empty id, which
+    // no saved chat has. The drafts are saved, so the input bar shows them again after the app restarts.
+    private val drafts: MutableMap<String, String> = settingsRepository.loadInputDrafts().toMutableMap()
+
     // The model selected when the app last closed, and the reasoning settings it was last used with.
     private val savedModel = settingsRepository.loadSelectedModel()
     private val savedReasoning = reasoningSettingsFor(savedModel)
@@ -285,6 +289,7 @@ class MainViewModel(
             reasoningEffort = savedReasoning.effort,
             sampling = savedSampling,
             providerTag = savedModel?.let { settingsRepository.loadModelProvider(it.id) },
+            inputText = draftOf(settingsRepository.loadOpenChatId()),
         ),
     )
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
@@ -292,17 +297,40 @@ class MainViewModel(
     // The coroutine that sends the message and streams the reply. It is cancelled by [onStopReply].
     private var replyJob: Job? = null
 
-    // The text typed in the input bar of each chat, keyed by the chat's id, or by null for a new chat. It is kept while
-    // the app runs, so going back to a chat, or starting a new one, brings its text back.
-    private val drafts = mutableMapOf<String?, String>()
-
     init {
         viewModelScope.launch {
             val chats = withContext(storageDispatcher) { chatHistoryRepository.loadChats() }
             _uiState.update { it.copy(chats = chats) }
+            restoreOpenChat()
         }
         viewModelScope.launch { refreshSelectedModel() }
         loadModelProviders()
+    }
+
+    /**
+     * Opens the chat that was open when the app last closed, with its model and text. When that chat cannot be read,
+     * for example because it was deleted, a new chat is open, with the text that was typed in it.
+     */
+    private suspend fun restoreOpenChat() {
+        val openChatId = settingsRepository.loadOpenChatId() ?: return
+        val state = _uiState.value
+        if (state.currentChatId != null || state.replying) return
+        if (openChat(openChatId)) return
+        settingsRepository.saveOpenChatId(null)
+        setDraft(openChatId, "")
+        _uiState.update { it.copy(inputText = draftOf(null)) }
+    }
+
+    /** The text typed in the input bar of [chatId], or of a new chat when [chatId] is null. */
+    private fun draftOf(chatId: String?): String = drafts[chatId.orEmpty()].orEmpty()
+
+    /**
+     * Keeps [text] as the draft of [chatId], or of a new chat when [chatId] is null, and saves the drafts. An empty
+     * [text] removes the draft.
+     */
+    private fun setDraft(chatId: String?, text: String) {
+        if (text.isEmpty()) drafts.remove(chatId.orEmpty()) else drafts[chatId.orEmpty()] = text
+        settingsRepository.saveInputDrafts(drafts)
     }
 
     /**
@@ -357,7 +385,7 @@ class MainViewModel(
     }
 
     fun onInputChange(text: String) {
-        drafts[_uiState.value.currentChatId] = text
+        setDraft(_uiState.value.currentChatId, text)
         _uiState.update { it.copy(inputText = text) }
     }
 
@@ -426,7 +454,7 @@ class MainViewModel(
                     files = files.map { it.reference },
                     fileNames = files.map { it.name },
                 )
-                drafts.remove(state.currentChatId)
+                setDraft(state.currentChatId, "")
                 _uiState.update {
                     it.copy(
                         inputText = "",
@@ -435,6 +463,7 @@ class MainViewModel(
                         currentChatId = chatId,
                     )
                 }
+                settingsRepository.saveOpenChatId(chatId)
                 saveChat(chatId, history, model)
                 // The pictures that were not uploaded yet are uploaded now, and the chat is saved with their ids. The
                 // reply then names them by their ids, so each picture is uploaded once, not with every request.
@@ -822,32 +851,41 @@ class MainViewModel(
      */
     fun onNewChat() {
         if (_uiState.value.replying) return
+        settingsRepository.saveOpenChatId(null)
         _uiState.update {
-            it.copy(messages = emptyList(), currentChatId = null, replyError = null, inputText = drafts[null].orEmpty())
+            it.copy(messages = emptyList(), currentChatId = null, replyError = null, inputText = draftOf(null))
         }
         showModel(settingsRepository.loadSelectedModel())
     }
 
     /**
      * Opens the saved chat [chatId] in the conversation. Its messages are read from storage first, so the list only
-     * holds the summaries. The chat shows the model it was last sent to, or the model selected last when none was
-     * recorded. Ignored while a reply is streaming in, or when the chat cannot be read.
+     * holds the summaries. The chat shows the model it was last sent to or picked in, or the model selected last when
+     * none was recorded. Ignored while a reply is streaming in, or when the chat cannot be read.
      */
     fun onChatSelect(chatId: String) {
         if (_uiState.value.replying) return
-        viewModelScope.launch {
-            val chat = withContext(storageDispatcher) { chatHistoryRepository.loadChat(chatId) } ?: return@launch
-            if (_uiState.value.replying) return@launch
-            _uiState.update {
-                it.copy(
-                    messages = chat.messages,
-                    currentChatId = chat.id,
-                    replyError = null,
-                    inputText = drafts[chat.id].orEmpty(),
-                )
-            }
-            showModel(chat.model ?: settingsRepository.loadSelectedModel())
+        viewModelScope.launch { openChat(chatId) }
+    }
+
+    /**
+     * Shows the saved chat [chatId] with its messages, its model, and the text typed in it, and keeps it as the open
+     * chat. Returns false when the chat cannot be read. The conversation is left as it is while a reply streams in.
+     */
+    private suspend fun openChat(chatId: String): Boolean {
+        val chat = withContext(storageDispatcher) { chatHistoryRepository.loadChat(chatId) } ?: return false
+        if (_uiState.value.replying) return true
+        _uiState.update {
+            it.copy(
+                messages = chat.messages,
+                currentChatId = chat.id,
+                replyError = null,
+                inputText = draftOf(chat.id),
+            )
         }
+        settingsRepository.saveOpenChatId(chat.id)
+        showModel(chat.model ?: settingsRepository.loadSelectedModel())
+        return true
     }
 
     /** Pins the saved chat [chatId], or unpins it when [pinned] is false. Ignored while a reply is streaming in. */
@@ -878,8 +916,11 @@ class MainViewModel(
                 return@launch
             }
             val current = _uiState.value
-            drafts.remove(chatId)
-            if (current.currentChatId == chatId) drafts[null] = current.inputText
+            setDraft(chatId, "")
+            if (current.currentChatId == chatId) {
+                setDraft(null, current.inputText)
+                settingsRepository.saveOpenChatId(null)
+            }
             _uiState.update { state ->
                 if (state.currentChatId == chatId) {
                     state.copy(chats = chats, messages = emptyList(), currentChatId = null, replyError = null)
@@ -906,15 +947,17 @@ class MainViewModel(
 
     /**
      * Selects [model] as the model that answers chat messages, replacing any model selected before, and saves it as the
-     * model new chats start with. Its reasoning and sampling settings are the ones saved the last time it was used, or
-     * its API defaults when none are saved. Its providers are loaded, and the provider picked for it the last time it
-     * was used is kept.
+     * model new chats start with. An open chat records it too, so the chat opens with it again. Its reasoning and
+     * sampling settings are the ones saved the last time it was used, or its API defaults when none are saved. Its
+     * providers are loaded, and the provider picked for it the last time it was used is kept.
      */
     fun onModelSelect(model: OpenRouterModel) {
         settingsRepository.saveSelectedModel(model)
         settingsRepository.saveSelectedModelFromCatalog(true)
         _uiState.update { it.withSelectedModel(model) }
         loadModelProviders()
+        // The open chat keeps the model picked in it, so the chat opens with that model again.
+        _uiState.value.currentChatId?.let { chatId -> changeSavedChats { it.setChatModel(chatId, model) } }
     }
 
     /**

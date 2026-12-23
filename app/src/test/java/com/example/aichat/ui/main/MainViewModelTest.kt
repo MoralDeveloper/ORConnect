@@ -1719,8 +1719,8 @@ class MainViewModelTest {
         viewModel.onInputChange("Hi")
         viewModel.onSend()
         val gptChatId = viewModel.uiState.value.chats.single().id
-        viewModel.onModelSelect(CLAUDE)
         viewModel.onNewChat()
+        viewModel.onModelSelect(CLAUDE)
         viewModel.onInputChange("Second")
         viewModel.onSend()
         val claudeChatId = viewModel.uiState.value.chats.first { it.id != gptChatId }.id
@@ -1738,6 +1738,7 @@ class MainViewModelTest {
         viewModel.onInputChange("Hi")
         viewModel.onSend()
         val gptChatId = viewModel.uiState.value.chats.single().id
+        viewModel.onNewChat()
         viewModel.onModelSelect(CLAUDE)
 
         viewModel.onChatSelect(gptChatId)
@@ -1802,6 +1803,98 @@ class MainViewModelTest {
 
         assertNull(viewModel.uiState.value.currentChatId)
         assertEquals("Still here", viewModel.uiState.value.inputText)
+    }
+
+    @Test
+    fun theOpenChatWithItsModelAndTextIsShownAfterARestart() {
+        viewModel.onModelSelect(GPT)
+        chatService.reply = flowOf("Hello")
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        val chatId = viewModel.uiState.value.chats.single().id
+        viewModel.onModelSelect(CLAUDE)
+        viewModel.onInputChange("Still typing")
+
+        val nextLaunch = newViewModel(SettingsRepository(preferences, testSecretCipher()))
+
+        assertEquals(chatId, nextLaunch.uiState.value.currentChatId)
+        assertEquals(listOf(USER_HI, ChatMessage(ChatRole.ASSISTANT, "Hello")), nextLaunch.uiState.value.messages)
+        assertEquals(CLAUDE, nextLaunch.uiState.value.selectedModel)
+        assertEquals("Still typing", nextLaunch.uiState.value.inputText)
+    }
+
+    @Test
+    fun aRestartOpensTheChatWithItsOwnModelRatherThanTheModelSelectedLast() {
+        viewModel.onModelSelect(GPT)
+        chatService.reply = flowOf("Hello")
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        val chatId = viewModel.uiState.value.chats.single().id
+        viewModel.onNewChat()
+        viewModel.onModelSelect(CLAUDE)
+        viewModel.onChatSelect(chatId)
+
+        val nextLaunch = newViewModel(SettingsRepository(preferences, testSecretCipher()))
+
+        assertEquals(chatId, nextLaunch.uiState.value.currentChatId)
+        assertEquals(GPT, nextLaunch.uiState.value.selectedModel)
+    }
+
+    @Test
+    fun theTextOfTheNewChatIsShownAfterARestart() {
+        viewModel.onModelSelect(GPT)
+        viewModel.onInputChange("Typed before closing")
+
+        val nextLaunch = newViewModel(SettingsRepository(preferences, testSecretCipher()))
+
+        assertNull(nextLaunch.uiState.value.currentChatId)
+        assertEquals("Typed before closing", nextLaunch.uiState.value.inputText)
+    }
+
+    @Test
+    fun eachChatKeepsItsTextAfterARestart() {
+        viewModel.onModelSelect(GPT)
+        chatService.reply = flowOf("Hello")
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        val chatId = viewModel.uiState.value.chats.single().id
+        viewModel.onInputChange("Draft in chat")
+        viewModel.onNewChat()
+        viewModel.onInputChange("Draft in new chat")
+
+        val nextLaunch = newViewModel(SettingsRepository(preferences, testSecretCipher()))
+        assertEquals("Draft in new chat", nextLaunch.uiState.value.inputText)
+        nextLaunch.onChatSelect(chatId)
+
+        assertEquals("Draft in chat", nextLaunch.uiState.value.inputText)
+    }
+
+    @Test
+    fun aChatDeletedBeforeTheRestartLeavesANewChatWithItsText() {
+        viewModel.onModelSelect(GPT)
+        chatService.reply = flowOf("Hello")
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        val chatId = viewModel.uiState.value.chats.single().id
+        viewModel.onInputChange("Still here")
+        viewModel.onChatDelete(chatId)
+
+        val nextLaunch = newViewModel(SettingsRepository(preferences, testSecretCipher()))
+
+        assertNull(nextLaunch.uiState.value.currentChatId)
+        assertEquals("Still here", nextLaunch.uiState.value.inputText)
+    }
+
+    @Test
+    fun aMissingOpenChatOpensANewChatWithItsText() {
+        settings.saveOpenChatId("gone")
+        settings.saveInputDrafts(mapOf("gone" to "Orphan", "" to "New chat text"))
+
+        val nextLaunch = newViewModel(SettingsRepository(preferences, testSecretCipher()))
+
+        assertNull(nextLaunch.uiState.value.currentChatId)
+        assertEquals("New chat text", nextLaunch.uiState.value.inputText)
+        assertNull(settings.loadOpenChatId())
     }
 
     @Test
