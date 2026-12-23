@@ -11,6 +11,7 @@ import com.example.aichat.data.chat.ChatService
 import com.example.aichat.data.chat.ChatStreamException
 import com.example.aichat.data.chat.MediaRead
 import com.example.aichat.data.chat.PictureSize
+import com.example.aichat.data.chat.SavedChat
 import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.models.ModelArchitecture
 import com.example.aichat.data.models.ModelProvider
@@ -1709,6 +1710,98 @@ class MainViewModelTest {
         assertTrue(viewModel.uiState.value.replying)
         assertEquals(streamingId, viewModel.uiState.value.currentChatId)
         assertEquals("Second", viewModel.uiState.value.messages.first { it.role == ChatRole.USER }.content)
+    }
+
+    @Test
+    fun openingAChatSelectsTheModelItWasLastSentTo() {
+        viewModel.onModelSelect(GPT)
+        chatService.reply = flowOf("Hello")
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        val gptChatId = viewModel.uiState.value.chats.single().id
+        viewModel.onModelSelect(CLAUDE)
+        viewModel.onNewChat()
+        viewModel.onInputChange("Second")
+        viewModel.onSend()
+        val claudeChatId = viewModel.uiState.value.chats.first { it.id != gptChatId }.id
+
+        viewModel.onChatSelect(gptChatId)
+        assertEquals(GPT, viewModel.uiState.value.selectedModel)
+        viewModel.onChatSelect(claudeChatId)
+        assertEquals(CLAUDE, viewModel.uiState.value.selectedModel)
+    }
+
+    @Test
+    fun aNewChatStartsWithTheModelSelectedLastEvenAfterAnOldChatWasOpened() {
+        viewModel.onModelSelect(GPT)
+        chatService.reply = flowOf("Hello")
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        val gptChatId = viewModel.uiState.value.chats.single().id
+        viewModel.onModelSelect(CLAUDE)
+
+        viewModel.onChatSelect(gptChatId)
+        assertEquals(GPT, viewModel.uiState.value.selectedModel)
+        viewModel.onNewChat()
+
+        assertEquals(CLAUDE, viewModel.uiState.value.selectedModel)
+        assertEquals(CLAUDE, settings.loadSelectedModel())
+    }
+
+    @Test
+    fun aChatWithoutARecordedModelOpensWithTheModelSelectedLast() {
+        viewModel.onModelSelect(CLAUDE)
+        ChatHistoryRepository(chatDirectory, attachments).saveChat(SavedChat("old", "Old", listOf(USER_HI)))
+
+        viewModel.onChatSelect("old")
+
+        assertEquals(CLAUDE, viewModel.uiState.value.selectedModel)
+    }
+
+    @Test
+    fun eachChatKeepsItsTextInTheInputBarAndANewChatKeepsItsOwn() {
+        viewModel.onModelSelect(GPT)
+        chatService.reply = flowOf("Hello")
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        val chatId = viewModel.uiState.value.chats.single().id
+        viewModel.onInputChange("Draft in chat")
+        viewModel.onNewChat()
+        assertEquals("", viewModel.uiState.value.inputText)
+        viewModel.onInputChange("Draft in new chat")
+
+        viewModel.onChatSelect(chatId)
+        assertEquals("Draft in chat", viewModel.uiState.value.inputText)
+        viewModel.onNewChat()
+
+        assertEquals("Draft in new chat", viewModel.uiState.value.inputText)
+    }
+
+    @Test
+    fun sendingClearsTheTextSoANewChatStartsEmpty() {
+        viewModel.onModelSelect(GPT)
+        chatService.reply = flowOf("Hello")
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+
+        viewModel.onNewChat()
+
+        assertEquals("", viewModel.uiState.value.inputText)
+    }
+
+    @Test
+    fun deletingTheOpenChatKeepsItsTextInTheInputBar() {
+        viewModel.onModelSelect(GPT)
+        chatService.reply = flowOf("Hello")
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        val chatId = viewModel.uiState.value.chats.single().id
+        viewModel.onInputChange("Still here")
+
+        viewModel.onChatDelete(chatId)
+
+        assertNull(viewModel.uiState.value.currentChatId)
+        assertEquals("Still here", viewModel.uiState.value.inputText)
     }
 
     @Test

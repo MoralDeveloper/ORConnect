@@ -1,5 +1,6 @@
 package com.example.aichat.data.chat
 
+import com.example.aichat.data.models.OpenRouterModel
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
@@ -17,18 +18,21 @@ import java.security.MessageDigest
 
 /**
  * A conversation kept between launches, with its messages. [title] is shown in the chat history. A [pinned] chat is
- * listed before the chats that are not pinned.
+ * listed before the chats that are not pinned. [model] is the model the chat was last sent to, or null when none was
+ * recorded.
  */
 data class SavedChat(
     val id: String,
     val title: String,
     val messages: List<ChatMessage>,
     val pinned: Boolean = false,
+    val model: OpenRouterModel? = null,
 )
 
 /**
  * A saved chat without its messages, which is what the chat history lists. [createdAt] and [updatedAt] are epoch
  * milliseconds. [updatedAt] moves forward when a message is saved. A chat saved before the times were kept has both at 0.
+ * [model] is the model the chat was last sent to. A chat saved before it was recorded has none.
  */
 @Serializable
 data class ChatSummary(
@@ -37,6 +41,7 @@ data class ChatSummary(
     val pinned: Boolean = false,
     val createdAt: Long = 0,
     val updatedAt: Long = 0,
+    val model: OpenRouterModel? = null,
 )
 
 /**
@@ -71,7 +76,7 @@ class ChatHistoryRepository(
         synchronized(lock) {
             val summary = readIndex().firstOrNull { it.id == id } ?: return@synchronized null
             val messages = readMessages(id) ?: return@synchronized null
-            SavedChat(summary.id, summary.title, messages, summary.pinned)
+            SavedChat(summary.id, summary.title, messages, summary.pinned, summary.model)
         }
     } catch (error: IOException) {
         null
@@ -79,9 +84,9 @@ class ChatHistoryRepository(
 
     /**
      * Saves [chat] as the most recently updated one, replacing the saved copy with the same id. The saved copy keeps
-     * its pinned state and its creation time, so a new message does not unpin the chat. The update time is set to now.
-     * Returns the updated list. Throws [IOException] when the files cannot be written, so the saved chats are never
-     * replaced by a partial list.
+     * its pinned state and its creation time, so a new message does not unpin the chat. The update time is set to now,
+     * and the model is the one of [chat]. Returns the updated list. Throws [IOException] when the files cannot be
+     * written, so the saved chats are never replaced by a partial list.
      */
     fun saveChat(chat: SavedChat): List<ChatSummary> = synchronized(lock) {
         val chats = readIndex()
@@ -94,6 +99,7 @@ class ChatHistoryRepository(
             pinned = saved?.pinned ?: chat.pinned,
             createdAt = saved?.createdAt ?: time,
             updatedAt = time,
+            model = chat.model,
         )
         val updated = placeFirst(summary, chats)
         writeIndex(updated)

@@ -1,5 +1,6 @@
 package com.example.aichat.data.chat
 
+import com.example.aichat.data.models.OpenRouterModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -76,6 +77,32 @@ class ChatHistoryRepositoryTest {
         File(directory, "index.json").writeText("""[{"id":"old","title":"Old"}]""")
 
         assertEquals(listOf(ChatSummary("old", "Old", createdAt = 0L, updatedAt = 0L)), repository().loadChats())
+    }
+
+    @Test
+    fun aChatIsReadBackWithTheModelItWasLastSentTo() {
+        val model = OpenRouterModel("openai/gpt-4o", "OpenAI: GPT-4o")
+        repository().saveChat(chat("chat-1").copy(model = model))
+
+        assertEquals(model, repository().loadChat("chat-1")?.model)
+        assertEquals(model, repository().loadChats().single().model)
+    }
+
+    @Test
+    fun aChatSavedWithoutAModelHasNoModel() {
+        repository().saveChat(chat("chat-1"))
+
+        assertNull(repository().loadChat("chat-1")?.model)
+    }
+
+    @Test
+    fun aChatSavedAgainKeepsTheModelOfTheLastSend() {
+        val model = OpenRouterModel("openai/gpt-4o", "OpenAI: GPT-4o")
+        val other = OpenRouterModel("anthropic/claude-sonnet-4.5", "Anthropic: Claude Sonnet 4.5")
+        repository().saveChat(chat("chat-1").copy(model = model))
+        repository().saveChat(chat("chat-1").copy(model = other))
+
+        assertEquals(other, repository().loadChat("chat-1")?.model)
     }
 
     @Test
