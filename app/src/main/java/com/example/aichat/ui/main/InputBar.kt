@@ -91,6 +91,7 @@ import com.example.aichat.data.chat.PickedFile
 import com.example.aichat.data.chat.SupportedFileMimeTypes
 import com.example.aichat.data.chat.pickedFile
 import com.example.aichat.ui.theme.AIChatTheme
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -220,7 +221,12 @@ fun InputBar(
     val menuProgress by animateFloatAsState(
         targetValue = if (menuExpanded) 1f else 0f,
         animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
-        label = "input bar menu",
+        label = "input bar menu fade",
+    )
+    val menuSlideProgress by animateFloatAsState(
+        targetValue = if (menuExpanded) 1f else 0f,
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "input bar menu slide",
     )
     // Saved so that the camera sheet stays open across a rotation.
     var cameraOpen by rememberSaveable { mutableStateOf(false) }
@@ -283,6 +289,7 @@ fun InputBar(
         expansion = expansion,
         menuExpanded = menuExpanded,
         menuProgress = menuProgress,
+        menuSlideProgress = menuSlideProgress,
         onMenuExpandedChange = { menuExpanded = it },
         onChatSettingsClick = onChatSettingsClick,
         modelSelected = modelSelected,
@@ -341,6 +348,7 @@ internal fun InputBarContent(
     expansion: Dp,
     menuExpanded: Boolean,
     menuProgress: Float = if (menuExpanded) 1f else 0f,
+    menuSlideProgress: Float = menuProgress,
     onMenuExpandedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     fieldModifier: Modifier = Modifier,
@@ -440,16 +448,19 @@ internal fun InputBarContent(
                         )
                     }
                     Box(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).clipToBounds(),
                         contentAlignment = Alignment.BottomStart,
                     ) {
-                        if (menuProgress > 0f) {
+                        if (menuExpanded || menuSlideProgress > 0f) {
                             InputBarMenuIcons(
                                 modelSelected = modelSelected,
                                 contentColor = toolbarContentColor,
                                 // Only the menu's own target state takes input, so a fading layer cannot be tapped.
                                 enabled = menuExpanded,
-                                modifier = Modifier.fillMaxWidth().alpha(menuProgress),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .menuSlide(menuSlideProgress)
+                                    .alpha(menuProgress),
                                 onMenuExpandedChange = onMenuExpandedChange,
                                 onCameraClick = onCameraClick,
                                 onGalleryClick = onGalleryClick,
@@ -458,10 +469,11 @@ internal fun InputBarContent(
                                 onModelSettingsClick = onModelSettingsClick,
                             )
                         }
-                        if (menuProgress < 1f) {
+                        if (!menuExpanded || menuSlideProgress < 1f) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .menuSlide(menuSlideProgress + 1f)
                                     .alpha(1f - menuProgress),
                                 verticalAlignment = Alignment.Bottom,
                             ) {
@@ -665,6 +677,16 @@ private fun PickedMediaItem(uri: Uri, onRemove: () -> Unit) {
         )
     } else {
         FileCard(name = picked.name, isAudio = picked.isAudio, onRemove = onRemove)
+    }
+}
+
+private fun Modifier.menuSlide(progress: Float): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    layout(placeable.width, placeable.height) {
+        placeable.placeWithLayer(
+            x = ((progress - 1f) * placeable.width).roundToInt(),
+            y = 0,
+        )
     }
 }
 

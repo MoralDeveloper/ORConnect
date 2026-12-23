@@ -312,38 +312,55 @@ class InputBarTest {
     }
 
     @Test
-    fun menuIconsCrossfadeOpenAndClosedOver250Millis() {
+    fun menuIconsSlideLeftToRightWhenOpeningAndRightToLeftWhenClosing() {
         showInputBar()
         composeTestRule.mainClock.autoAdvance = false
 
-        composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
+        val add = composeTestRule.onNodeWithContentDescription(context.getString(R.string.add))
+        val camera = composeTestRule.onNodeWithContentDescription(context.getString(R.string.camera))
+        val slidingIcon = composeTestRule.onNodeWithContentDescription(context.getString(R.string.chat_settings))
+        val voiceInput = composeTestRule.onNodeWithContentDescription(context.getString(R.string.voice_input))
+
+        add.performClick()
         composeTestRule.mainClock.advanceTimeByFrame()
+        composeTestRule.waitForIdle()
+        val openingStartLeft = slidingIcon.fetchSemanticsNode().boundsInRoot.left
         composeTestRule.mainClock.advanceTimeBy(125)
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithContentDescription(context.getString(R.string.camera)).assertIsEnabled()
-        composeTestRule.onNodeWithContentDescription(context.getString(R.string.voice_input)).assertIsNotEnabled()
+        val openingLaterLeft = slidingIcon.fetchSemanticsNode().boundsInRoot.left
+        assertTrue(
+            "Expected $openingLaterLeft to be greater than $openingStartLeft",
+            openingLaterLeft > openingStartLeft,
+        )
+        camera.assertIsEnabled()
+        voiceInput.assertIsNotEnabled()
         composeTestRule.onNode(hasSetTextAction()).assertDoesNotExist()
 
-        composeTestRule.mainClock.advanceTimeBy(125)
-        composeTestRule.mainClock.advanceTimeByFrame()
+        composeTestRule.mainClock.autoAdvance = true
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithContentDescription(context.getString(R.string.camera)).assertIsDisplayed()
+        camera.assertIsDisplayed()
         composeTestRule.onNode(hasSetTextAction()).assertDoesNotExist()
 
-        composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
+        composeTestRule.mainClock.autoAdvance = false
+        add.performClick()
         composeTestRule.mainClock.advanceTimeByFrame()
+        composeTestRule.waitForIdle()
+        val closingStartLeft = slidingIcon.fetchSemanticsNode().boundsInRoot.left
         composeTestRule.mainClock.advanceTimeBy(125)
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithContentDescription(context.getString(R.string.camera)).assertIsNotEnabled()
-        composeTestRule.onNodeWithContentDescription(context.getString(R.string.voice_input)).assertIsEnabled()
+        val closingLaterLeft = slidingIcon.fetchSemanticsNode().boundsInRoot.left
+        assertTrue(
+            "Expected $closingLaterLeft to be less than $closingStartLeft",
+            closingLaterLeft < closingStartLeft,
+        )
+        camera.assertIsNotEnabled()
+        voiceInput.assertIsEnabled()
         composeTestRule.onNode(hasSetTextAction()).assertExists()
 
-        composeTestRule.mainClock.advanceTimeBy(125)
-        composeTestRule.mainClock.advanceTimeByFrame()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithContentDescription(context.getString(R.string.camera)).assertDoesNotExist()
-        composeTestRule.onNode(hasSetTextAction()).assertIsDisplayed()
         composeTestRule.mainClock.autoAdvance = true
+        composeTestRule.waitForIdle()
+        camera.assertDoesNotExist()
+        composeTestRule.onNode(hasSetTextAction()).assertIsDisplayed()
     }
 
     @Test
