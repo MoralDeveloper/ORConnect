@@ -71,6 +71,33 @@ fun ChatHistoryReplyInProgressPortrait() {
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
+fun ChatHistorySearchResultsPortrait() {
+    AIChatTheme {
+        ChatHistoryOnScreen(chats = ChatHistorySamples.chats, searchQuery = "weekend")
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun ChatHistorySearchNoResultsLandscape() {
+    AIChatTheme {
+        ChatHistoryOnScreen(chats = ChatHistorySamples.chats, searchQuery = "not found")
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891, fontScale = 2f)
+@Composable
+fun ChatHistorySearchFieldLargeFontPortrait() {
+    AIChatTheme {
+        ChatHistoryOnScreen(chats = ChatHistorySamples.chats, searchQuery = "weekend")
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
 fun ChatActionsUnpinnedPortrait() {
     AIChatTheme {
         ChatActionsOnScreen(pinned = false)
@@ -121,11 +148,17 @@ private fun ChatActionsOnScreen(pinned: Boolean) {
 
 // Places the sheet panel at the start edge, as the dialog does on screen.
 @Composable
-private fun ChatHistoryOnScreen(chats: List<ChatSummary>, actionsEnabled: Boolean = true) {
+private fun ChatHistoryOnScreen(
+    chats: List<ChatSummary>,
+    actionsEnabled: Boolean = true,
+    searchQuery: String = "",
+) {
+    val searchState = rememberTextFieldState(initialText = searchQuery)
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
         ModalSideSheetContent(headline = "Chats", onCloseClick = {}, side = ModalSideSheetSide.Start) {
             ChatHistoryContent(
                 chats = chats,
+                searchState = searchState,
                 today = ChatHistorySamples.today,
                 currentChatId = chats.firstOrNull()?.id,
                 actionsEnabled = actionsEnabled,

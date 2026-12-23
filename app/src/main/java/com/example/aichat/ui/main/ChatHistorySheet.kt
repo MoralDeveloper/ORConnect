@@ -6,20 +6,28 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,10 +42,11 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -52,12 +61,17 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
-// Space between the new chat button and the chat list, and between sections and chat rows.
+// Space between the controls and the chat list, and between sections and chat rows.
 private val SectionGap = 12.dp
 private val RowGap = 4.dp
 
 // Space between the icon and the label of the new chat button.
 private val ButtonIconGap = 8.dp
+
+// The search field is at least 48dp, the minimum touch target, and grows with larger font sizes. The 24dp text line
+// with 4dp above and below it fits in 48dp at the default font size.
+private val SearchFieldMinHeight = 48.dp
+private val SearchFieldVerticalPadding = 4.dp
 
 // Padding inside a chat row, and the size of the pin shown on a pinned chat.
 private val RowHorizontalPadding = 16.dp
@@ -95,6 +109,7 @@ fun ChatHistorySheet(
     // closes by itself when its chat is deleted.
     var actionsChatId by rememberSaveable { mutableStateOf<String?>(null) }
     var renameChatId by rememberSaveable { mutableStateOf<String?>(null) }
+    val searchState = rememberSaveable(saver = TextFieldState.Saver) { TextFieldState() }
 
     ModalSideSheet(
         headline = stringResource(R.string.chats),
@@ -103,6 +118,7 @@ fun ChatHistorySheet(
     ) { closeSheet ->
         ChatHistoryContent(
             chats = chats,
+            searchState = searchState,
             today = LocalDate.now(),
             currentChatId = currentChatId,
             actionsEnabled = actionsEnabled,
@@ -157,6 +173,7 @@ fun ChatHistorySheet(
 @Composable
 internal fun ColumnScope.ChatHistoryContent(
     chats: List<ChatSummary>,
+    searchState: TextFieldState,
     today: LocalDate,
     currentChatId: String?,
     actionsEnabled: Boolean,
@@ -164,21 +181,53 @@ internal fun ColumnScope.ChatHistoryContent(
     onChatClick: (String) -> Unit,
     onChatLongClick: (String) -> Unit,
 ) {
-    val sections = remember(chats, today) { groupChats(chats, today, ZoneId.systemDefault()) }
+    val query = searchState.text.toString()
+    val matchingChats = remember(chats, query) {
+        val search = query.trim()
+        chats.filter { it.title.contains(search, ignoreCase = true) }
+    }
+    val sections = remember(matchingChats, today) { groupChats(matchingChats, today, ZoneId.systemDefault()) }
     FilledTonalButton(
         onClick = onNewChatClick,
         enabled = actionsEnabled,
         modifier = Modifier.fillMaxWidth(),
+        shape = ButtonDefaults.shape,
     ) {
         Icon(painter = painterResource(R.drawable.ic_edit_square), contentDescription = null)
         Spacer(Modifier.width(ButtonIconGap))
         Text(stringResource(R.string.new_chat))
     }
     Spacer(Modifier.height(SectionGap))
-    if (chats.isEmpty()) {
+    val searchLabel = stringResource(R.string.search_chats)
+    OutlinedTextField(
+        state = searchState,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = SearchFieldMinHeight)
+            .semantics { contentDescription = searchLabel },
+        lineLimits = TextFieldLineLimits.SingleLine,
+        shape = ButtonDefaults.shape,
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = SearchFieldVerticalPadding),
+        placeholder = { Text(searchLabel) },
+        leadingIcon = { Icon(painter = painterResource(R.drawable.ic_search), contentDescription = null) },
+        trailingIcon = if (query.isNotEmpty()) {
+            {
+                IconButton(onClick = { searchState.edit { replace(0, length, "") } }) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_close),
+                        contentDescription = stringResource(R.string.clear_search),
+                    )
+                }
+            }
+        } else {
+            null
+        },
+    )
+    Spacer(Modifier.height(SectionGap))
+    if (matchingChats.isEmpty()) {
         Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             Text(
-                text = stringResource(R.string.no_chats),
+                text = stringResource(if (chats.isEmpty()) R.string.no_chats else R.string.no_matching_chats),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -367,6 +416,7 @@ internal object ChatHistorySamples {
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
 private fun ChatHistoryContentPreview() {
+    val searchState = rememberTextFieldState()
     AIChatTheme {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
             ModalSideSheetContent(
@@ -376,6 +426,7 @@ private fun ChatHistoryContentPreview() {
             ) {
                 ChatHistoryContent(
                     chats = ChatHistorySamples.chats,
+                    searchState = searchState,
                     today = ChatHistorySamples.today,
                     currentChatId = ChatHistorySamples.chats.first().id,
                     actionsEnabled = true,
@@ -387,4 +438,3 @@ private fun ChatHistoryContentPreview() {
         }
     }
 }
-

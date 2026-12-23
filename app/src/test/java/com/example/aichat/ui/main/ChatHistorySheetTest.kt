@@ -3,22 +3,34 @@ package com.example.aichat.ui.main
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.example.aichat.R
 import com.example.aichat.data.chat.ChatSummary
 import com.example.aichat.ui.theme.AIChatTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -51,6 +63,46 @@ class ChatHistorySheetTest {
     }
 
     @Test
+    fun searchingFiltersTitlesAndClearingRestoresTheList() {
+        setSheet()
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.search_chats))
+            .performTextReplacement("  WEEKEND  ")
+        composeTestRule.onNodeWithText(chats[1].title).assertIsDisplayed()
+        composeTestRule.onAllNodesWithText(chats[0].title).assertCountEquals(0)
+        composeTestRule.onAllNodesWithText(chats[2].title).assertCountEquals(0)
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.clear_search)).performClick()
+        chats.forEach { composeTestRule.onNodeWithText(it.title).assertIsDisplayed() }
+    }
+
+    @Test
+    fun noMatchesShowsASeparateMessageAndClearingRecovers() {
+        setSheet()
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.search_chats))
+            .performTextReplacement("not found")
+        composeTestRule.onNodeWithText(context.getString(R.string.no_matching_chats)).assertIsDisplayed()
+        composeTestRule.onAllNodesWithText(context.getString(R.string.no_chats)).assertCountEquals(0)
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.clear_search)).performClick()
+        composeTestRule.onNodeWithText(chats[0].title).assertIsDisplayed()
+    }
+
+    @Test
+    fun selectingAFilteredChatUsesItsOriginalId() {
+        var selectedId: String? = null
+        var dismissals = 0
+        setSheet(onChatSelect = { selectedId = it }, onDismissRequest = { dismissals++ })
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.search_chats))
+            .performTextReplacement("weekend")
+        composeTestRule.onNodeWithText(chats[1].title).performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(chats[1].id, selectedId)
+        assertEquals(1, dismissals)
+    }
+
+    @Test
     fun theChatsAreListedUnderTheSectionsTheyWereUpdatedIn() {
         composeTestRule.setContent {
             AIChatTheme {
@@ -58,6 +110,7 @@ class ChatHistorySheetTest {
                     Column(modifier = Modifier.fillMaxSize()) {
                         ChatHistoryContent(
                             chats = chats,
+                            searchState = rememberTextFieldState(),
                             today = ChatHistorySamples.today,
                             currentChatId = null,
                             actionsEnabled = true,
@@ -75,6 +128,43 @@ class ChatHistorySheetTest {
         composeTestRule.onNodeWithText(context.getString(R.string.chats_last_week)).assertIsDisplayed()
     }
 
+    @Test
+    fun theSearchFieldIsFortyEightDpAtTheDefaultFontSize() {
+        setSearchField(fontScale = 1f)
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.search_chats))
+            .assertHeightIsEqualTo(48.dp)
+    }
+
+    @Test
+    fun theSearchFieldGrowsWhenTheFontSizeIsLarger() {
+        var fontScale by mutableFloatStateOf(1f)
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                AIChatTheme {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        ChatHistoryContent(
+                            chats = chats,
+                            searchState = rememberTextFieldState(),
+                            today = ChatHistorySamples.today,
+                            currentChatId = null,
+                            actionsEnabled = true,
+                            onNewChatClick = {},
+                            onChatClick = {},
+                            onChatLongClick = {},
+                        )
+                    }
+                }
+            }
+        }
+        val searchField = composeTestRule.onNodeWithContentDescription(context.getString(R.string.search_chats))
+        val defaultHeight = searchField.fetchSemanticsNode().size.height
+
+        composeTestRule.runOnIdle { fontScale = 2f }
+        composeTestRule.waitForIdle()
+
+        assertTrue(searchField.fetchSemanticsNode().size.height > defaultHeight)
+    }
 
     @Test
     fun tappingAChatOpensItAndClosesTheSheet() {
@@ -169,7 +259,7 @@ class ChatHistorySheetTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText(context.getString(R.string.rename_chat)).performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNode(hasSetTextAction()).performTextReplacement("  Trip plans  ")
+        composeTestRule.onNode(hasSetTextAction() and hasText(chats[1].title)).performTextReplacement("  Trip plans  ")
         composeTestRule.onNodeWithText(context.getString(R.string.save)).performClick()
         composeTestRule.waitForIdle()
 
@@ -184,6 +274,27 @@ class ChatHistorySheetTest {
         composeTestRule.waitForIdle()
 
         composeTestRule.onAllNodesWithText(context.getString(R.string.pin_chat)).assertCountEquals(0)
+    }
+
+    private fun setSearchField(fontScale: Float) {
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                AIChatTheme {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        ChatHistoryContent(
+                            chats = chats,
+                            searchState = rememberTextFieldState(),
+                            today = ChatHistorySamples.today,
+                            currentChatId = null,
+                            actionsEnabled = true,
+                            onNewChatClick = {},
+                            onChatClick = {},
+                            onChatLongClick = {},
+                        )
+                    }
+                }
+            }
+        }
     }
 
     private fun setSheet(
