@@ -16,8 +16,10 @@ enum class WebFetchEngine(val apiValue: String) {
 /** The engine used when none is saved. It matches the engine web search uses by default. */
 val DefaultWebFetchEngine = WebFetchEngine.Exa
 
-/** Most fetches one request may make. The tool returns an error for each fetch after this many. */
-const val WebFetchMaxUses = 10
+/** Most fetches one request makes when none is saved. The tool returns an error for each fetch after this many. */
+const val DefaultWebFetchMaxUses = 10
 
-/** Longest content, in approximate tokens, one fetch returns. Longer content is truncated. */
-const val WebFetchMaxContentTokens = 100000
+/**
+ * Longest content, in approximate tokens, one fetch returns when none is saved. Longer content is truncated.
+ */
+const val DefaultWebFetchMaxContentTokens = 100000

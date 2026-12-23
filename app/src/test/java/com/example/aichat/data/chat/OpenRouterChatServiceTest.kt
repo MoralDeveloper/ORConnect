@@ -28,6 +28,8 @@ import org.junit.rules.TemporaryFolder
 import com.example.aichat.data.OpenRouterAttribution
 import com.example.aichat.data.settings.DefaultFileParserEngine
 import com.example.aichat.data.settings.DefaultWebFetchEngine
+import com.example.aichat.data.settings.DefaultWebFetchMaxContentTokens
+import com.example.aichat.data.settings.DefaultWebFetchMaxUses
 import com.example.aichat.data.settings.DefaultWebSearchEngine
 import com.example.aichat.data.settings.DefaultWebSearchMaxResults
 import com.example.aichat.data.settings.FileParserEngine
@@ -948,6 +950,17 @@ class OpenRouterChatServiceTest {
     }
 
     @Test
+    fun theWebFetchToolUsesTheMaxFetchesAndContentTokensItIsGiven() {
+        enqueueStream(event(chunk("Fetched it.")), event("[DONE]"))
+
+        streamAll(webFetch = true, fetchMaxUses = 3, fetchMaxContentTokens = 20000)
+
+        val parameters = bodyOf(server.takeRequest())["tools"]!!.jsonArray.single().jsonObject["parameters"]!!.jsonObject
+        assertEquals(3, parameters["max_uses"]?.jsonPrimitive?.int)
+        assertEquals(20000, parameters["max_content_tokens"]?.jsonPrimitive?.int)
+    }
+
+    @Test
     fun noWebFetchToolIsSentWhenWebFetchIsOff() {
         enqueueStream(event(chunk("Hi.")), event("[DONE]"))
 
@@ -1634,6 +1647,8 @@ class OpenRouterChatServiceTest {
         maxResults: Int = DefaultWebSearchMaxResults,
         webFetch: Boolean = false,
         fetchEngine: WebFetchEngine = DefaultWebFetchEngine,
+        fetchMaxUses: Int = DefaultWebFetchMaxUses,
+        fetchMaxContentTokens: Int = DefaultWebFetchMaxContentTokens,
         shell: Boolean = false,
         datetime: Boolean = false,
         dateTimeZone: String? = null,
@@ -1649,6 +1664,8 @@ class OpenRouterChatServiceTest {
             maxResults,
             webFetch,
             fetchEngine,
+            fetchMaxUses,
+            fetchMaxContentTokens,
             shell,
             datetime,
             dateTimeZone,
@@ -1666,6 +1683,8 @@ class OpenRouterChatServiceTest {
         maxResults: Int = DefaultWebSearchMaxResults,
         webFetch: Boolean = false,
         fetchEngine: WebFetchEngine = DefaultWebFetchEngine,
+        fetchMaxUses: Int = DefaultWebFetchMaxUses,
+        fetchMaxContentTokens: Int = DefaultWebFetchMaxContentTokens,
         shell: Boolean = false,
         datetime: Boolean = false,
         dateTimeZone: String? = null,
@@ -1683,6 +1702,8 @@ class OpenRouterChatServiceTest {
                 webSearchMaxResults = maxResults,
                 webFetch = webFetch,
                 webFetchEngine = fetchEngine,
+                webFetchMaxUses = fetchMaxUses,
+                webFetchMaxContentTokens = fetchMaxContentTokens,
                 shell = shell,
                 datetime = datetime,
                 dateTimeZone = dateTimeZone,

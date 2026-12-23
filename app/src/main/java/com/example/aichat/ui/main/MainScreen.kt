@@ -243,7 +243,11 @@ fun MainScreen(
         WebFetchSettingsDialog(
             engine = uiState.webFetchEngine,
             nativeFetchAvailable = uiState.nativeWebFetchAvailable,
+            maxUses = uiState.webFetchMaxUses,
+            maxContentTokens = uiState.webFetchMaxContentTokens,
             onEngineSelect = viewModel::onWebFetchEngineChange,
+            onMaxUsesChange = viewModel::onWebFetchMaxUsesChange,
+            onMaxContentTokensChange = viewModel::onWebFetchMaxContentTokensChange,
             onDismissRequest = { viewModel.onWebFetchSettingsOpenChange(false) },
         )
     }

@@ -153,6 +153,33 @@ class SettingsRepository(
         preferences.edit { putString(KeyWebFetchEngine, engine.name) }
     }
 
+    /** Returns how many fetches one request may make. A saved value below 1 is replaced by [DefaultWebFetchMaxUses]. */
+    fun loadWebFetchMaxUses(): Int {
+        val saved = preferences.getInt(KeyWebFetchMaxUses, DefaultWebFetchMaxUses)
+        return if (saved >= 1) saved else DefaultWebFetchMaxUses
+    }
+
+    /** Saves [count] fetches per request. Throws [IllegalArgumentException] when it is below 1. */
+    fun saveWebFetchMaxUses(count: Int) {
+        require(count >= 1) { "Web fetches per request must be at least 1" }
+        preferences.edit { putInt(KeyWebFetchMaxUses, count) }
+    }
+
+    /**
+     * Returns the longest content one fetch returns, in approximate tokens. A saved value below 1 is replaced by
+     * [DefaultWebFetchMaxContentTokens].
+     */
+    fun loadWebFetchMaxContentTokens(): Int {
+        val saved = preferences.getInt(KeyWebFetchMaxContentTokens, DefaultWebFetchMaxContentTokens)
+        return if (saved >= 1) saved else DefaultWebFetchMaxContentTokens
+    }
+
+    /** Saves [count] as the longest content one fetch returns. Throws [IllegalArgumentException] when it is below 1. */
+    fun saveWebFetchMaxContentTokens(count: Int) {
+        require(count >= 1) { "Web fetch content tokens must be at least 1" }
+        preferences.edit { putInt(KeyWebFetchMaxContentTokens, count) }
+    }
+
     /** Returns the engine that reads PDFs, or [DefaultFileParserEngine] when none is saved or the saved name is unknown. */
     fun loadFileParserEngine(): FileParserEngine {
         val name = preferences.getString(KeyFileParserEngine, null)
@@ -339,6 +366,8 @@ class SettingsRepository(
         private const val KeyWebSearchMaxResults = "web_search_max_results"
         private const val KeyWebFetchEnabled = "web_fetch_enabled"
         private const val KeyWebFetchEngine = "web_fetch_engine"
+        private const val KeyWebFetchMaxUses = "web_fetch_max_uses"
+        private const val KeyWebFetchMaxContentTokens = "web_fetch_max_content_tokens"
         private const val KeyFileParserEngine = "file_parser_engine"
         private const val KeyShellEnabled = "shell_enabled"
         private const val KeyDateTimeEnabled = "datetime_enabled"

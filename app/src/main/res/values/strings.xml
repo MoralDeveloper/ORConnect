@@ -127,6 +127,9 @@
     <string name="web_fetch_engine_firecrawl">Firecrawl</string>
     <string name="web_fetch_engine_parallel">Parallel</string>
     <string name="web_fetch_engine_openrouter">OpenRouter</string>
+    <string name="web_fetch_max_uses">Max fetches</string>
+    <string name="web_fetch_max_content_tokens">Max content tokens</string>
+    <string name="web_fetch_count_minimum">Enter a number of 1 or more</string>
     <string name="shell_prompt">shell</string>
     <string name="generated_image_description">Generated image</string>
     <string name="sent_image_description">Sent image</string>

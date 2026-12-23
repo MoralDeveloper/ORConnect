@@ -21,6 +21,8 @@ import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.data.settings.DefaultFileParserEngine
 import com.example.aichat.data.settings.DefaultWebFetchEngine
+import com.example.aichat.data.settings.DefaultWebFetchMaxContentTokens
+import com.example.aichat.data.settings.DefaultWebFetchMaxUses
 import com.example.aichat.data.settings.DefaultWebSearchEngine
 import com.example.aichat.data.settings.DefaultWebSearchMaxResults
 import com.example.aichat.data.settings.FileParserEngine
@@ -166,6 +168,10 @@ data class MainUiState(
     val webFetchEnabled: Boolean = false,
     /** The engine web fetch runs with. It is saved, like whether web fetch is on. */
     val webFetchEngine: WebFetchEngine = DefaultWebFetchEngine,
+    /** How many fetches one request may make. It is saved, like the engine. */
+    val webFetchMaxUses: Int = DefaultWebFetchMaxUses,
+    /** The longest content one fetch returns, in approximate tokens. It is saved, like the engine. */
+    val webFetchMaxContentTokens: Int = DefaultWebFetchMaxContentTokens,
     /** Whether the web fetch settings dialog is open. The arrow on the Web Fetch row opens it. */
     val webFetchSettingsOpen: Boolean = false,
     /**
@@ -279,6 +285,8 @@ class MainViewModel(
             webSearchMaxResults = settingsRepository.loadWebSearchMaxResults(),
             webFetchEnabled = settingsRepository.loadWebFetchEnabled(),
             webFetchEngine = settingsRepository.loadWebFetchEngine(),
+            webFetchMaxUses = settingsRepository.loadWebFetchMaxUses(),
+            webFetchMaxContentTokens = settingsRepository.loadWebFetchMaxContentTokens(),
             shellEnabled = settingsRepository.loadShellEnabled(),
             datetimeEnabled = settingsRepository.loadDateTimeEnabled(),
             dateTimeZone = settingsRepository.loadDateTimeZone(),
@@ -612,6 +620,8 @@ class MainViewModel(
                 webSearchMaxResults = settings.webSearchMaxResults,
                 webFetch = settings.webFetchEnabled,
                 webFetchEngine = settings.webFetchEngine,
+                webFetchMaxUses = settings.webFetchMaxUses,
+                webFetchMaxContentTokens = settings.webFetchMaxContentTokens,
                 shell = settings.shellEnabled,
                 datetime = settings.datetimeEnabled,
                 dateTimeZone = settings.dateTimeZone,
@@ -818,6 +828,26 @@ class MainViewModel(
     fun onWebFetchEngineChange(engine: WebFetchEngine) {
         settingsRepository.saveWebFetchEngine(engine)
         _uiState.update { it.copy(webFetchEngine = engine) }
+    }
+
+    /**
+     * Saves [count] as the number of fetches per request. A count below 1 is ignored, so the saved value always stays
+     * valid.
+     */
+    fun onWebFetchMaxUsesChange(count: Int) {
+        if (count < 1) return
+        settingsRepository.saveWebFetchMaxUses(count)
+        _uiState.update { it.copy(webFetchMaxUses = count) }
+    }
+
+    /**
+     * Saves [count] as the longest content one fetch returns, in approximate tokens. A count below 1 is ignored, so the
+     * saved value always stays valid.
+     */
+    fun onWebFetchMaxContentTokensChange(count: Int) {
+        if (count < 1) return
+        settingsRepository.saveWebFetchMaxContentTokens(count)
+        _uiState.update { it.copy(webFetchMaxContentTokens = count) }
     }
 
     /** Runs [check], and counts a failed or unreadable answer as no. */

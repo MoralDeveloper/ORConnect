@@ -18,6 +18,8 @@ import com.example.aichat.data.models.ModelProvider
 import com.example.aichat.data.models.ModelReasoning
 import com.example.aichat.data.models.ModelsTransport
 import com.example.aichat.data.models.OpenRouterModel
+import com.example.aichat.data.settings.DefaultWebFetchMaxContentTokens
+import com.example.aichat.data.settings.DefaultWebFetchMaxUses
 import com.example.aichat.data.settings.FileParserEngine
 import com.example.aichat.data.settings.MaxWebSearchResults
 import com.example.aichat.data.settings.ModelSamplingSettings
@@ -1322,6 +1324,46 @@ class MainViewModelTest {
     }
 
     @Test
+    fun theWebFetchLimitsStartAtTheDefaultsAndAreSavedForTheNextLaunch() {
+        assertEquals(DefaultWebFetchMaxUses, viewModel.uiState.value.webFetchMaxUses)
+        assertEquals(DefaultWebFetchMaxContentTokens, viewModel.uiState.value.webFetchMaxContentTokens)
+
+        viewModel.onWebFetchMaxUsesChange(3)
+        viewModel.onWebFetchMaxContentTokensChange(20000)
+
+        val nextLaunch = newViewModel(SettingsRepository(preferences, testSecretCipher()))
+        assertEquals(3, nextLaunch.uiState.value.webFetchMaxUses)
+        assertEquals(20000, nextLaunch.uiState.value.webFetchMaxContentTokens)
+    }
+
+    @Test
+    fun aWebFetchLimitBelowOneIsIgnored() {
+        viewModel.onWebFetchMaxUsesChange(4)
+        viewModel.onWebFetchMaxContentTokensChange(5000)
+
+        viewModel.onWebFetchMaxUsesChange(0)
+        viewModel.onWebFetchMaxContentTokensChange(-1)
+
+        assertEquals(4, viewModel.uiState.value.webFetchMaxUses)
+        assertEquals(5000, viewModel.uiState.value.webFetchMaxContentTokens)
+    }
+
+    @Test
+    fun theSendUsesTheWebFetchLimits() {
+        viewModel.onModelSelect(GPT)
+        viewModel.onWebFetchChange(true)
+        viewModel.onWebFetchMaxUsesChange(3)
+        viewModel.onWebFetchMaxContentTokensChange(20000)
+        viewModel.onInputChange("Hi")
+
+        viewModel.onSend()
+
+        val request = chatService.requests.single()
+        assertEquals(3, request.webFetchMaxUses)
+        assertEquals(20000, request.webFetchMaxContentTokens)
+    }
+
+    @Test
     fun theWebFetchRequestIsOffWhenWebFetchIsOff() {
         viewModel.onModelSelect(GPT)
         viewModel.onInputChange("Hi")
@@ -2084,6 +2126,8 @@ class MainViewModelTest {
             webSearchMaxResults: Int,
             webFetch: Boolean,
             webFetchEngine: WebFetchEngine,
+            webFetchMaxUses: Int,
+            webFetchMaxContentTokens: Int,
             shell: Boolean,
             datetime: Boolean,
             dateTimeZone: String?,
@@ -2107,6 +2151,8 @@ class MainViewModelTest {
                 webSearchMaxResults,
                 webFetch,
                 webFetchEngine,
+                webFetchMaxUses,
+                webFetchMaxContentTokens,
                 shell,
                 datetime,
                 dateTimeZone,
@@ -2133,6 +2179,8 @@ class MainViewModelTest {
             val webSearchMaxResults: Int,
             val webFetch: Boolean,
             val webFetchEngine: WebFetchEngine,
+            val webFetchMaxUses: Int,
+            val webFetchMaxContentTokens: Int,
             val shell: Boolean,
             val datetime: Boolean,
             val dateTimeZone: String?,

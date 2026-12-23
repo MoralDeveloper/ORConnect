@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
+import com.example.aichat.data.settings.DefaultWebFetchMaxContentTokens
+import com.example.aichat.data.settings.DefaultWebFetchMaxUses
 import com.example.aichat.data.settings.WebFetchEngine
 import com.example.aichat.ui.theme.AIChatTheme
 
@@ -20,6 +22,34 @@ import com.example.aichat.ui.theme.AIChatTheme
 fun WebFetchSettingsDefaultPortrait() {
     AIChatTheme {
         WebFetchSettingsOnScreen(engine = WebFetchEngine.Exa, engineMenuOpen = false)
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun WebFetchSettingsCustomLimitsPortrait() {
+    AIChatTheme {
+        WebFetchSettingsOnScreen(
+            engine = WebFetchEngine.Exa,
+            engineMenuOpen = false,
+            maxUses = 3,
+            maxContentTokens = 20000,
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891, fontScale = 2f)
+@Composable
+fun WebFetchSettingsLargeFontPortrait() {
+    AIChatTheme {
+        WebFetchSettingsOnScreen(
+            engine = WebFetchEngine.Exa,
+            engineMenuOpen = false,
+            maxUses = 3,
+            maxContentTokens = 20000,
+        )
     }
 }
 
@@ -60,6 +90,8 @@ private fun WebFetchSettingsOnScreen(
     engine: WebFetchEngine,
     engineMenuOpen: Boolean,
     nativeFetchAvailable: Boolean = false,
+    maxUses: Int = DefaultWebFetchMaxUses,
+    maxContentTokens: Int = DefaultWebFetchMaxContentTokens,
 ) {
     Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Surface(
@@ -70,9 +102,13 @@ private fun WebFetchSettingsOnScreen(
                 WebFetchSettingsContent(
                     engine = engine,
                     nativeFetchAvailable = nativeFetchAvailable,
+                    maxUses = maxUses,
+                    maxContentTokens = maxContentTokens,
                     engineMenuOpen = engineMenuOpen,
                     onEngineMenuOpenChange = {},
                     onEngineSelect = {},
+                    onMaxUsesChange = {},
+                    onMaxContentTokensChange = {},
                 )
             }
         }

@@ -1,11 +1,21 @@
 package com.example.aichat.ui.main
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
+import com.example.aichat.R
+import com.example.aichat.data.settings.DefaultWebFetchMaxContentTokens
+import com.example.aichat.data.settings.DefaultWebFetchMaxUses
 import com.example.aichat.data.settings.WebFetchEngine
 import com.example.aichat.ui.theme.AIChatTheme
 import org.junit.Assert.assertEquals
@@ -63,19 +73,128 @@ class WebFetchSettingsDialogTest {
         composeTestRule.onAllNodesWithText(engineLabel(WebFetchEngine.Parallel)).assertCountEquals(0)
     }
 
+    @Test
+    fun anUnchangedCountFieldShowsItsDefaultAsThePlaceholder() {
+        setDialog()
+
+        composeTestRule.onNodeWithContentDescription("${maxFetchesLabel()}, ${DefaultWebFetchMaxUses}").assertIsDisplayed()
+        composeTestRule
+            .onNodeWithContentDescription("${maxContentTokensLabel()}, ${DefaultWebFetchMaxContentTokens}")
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun eachCountFieldIsNamedByItsLabelAndTheCountItHolds() {
+        setDialog(maxUses = 3, maxContentTokens = 20000)
+
+        composeTestRule.onNodeWithContentDescription("${maxFetchesLabel()}, 3").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("${maxContentTokensLabel()}, 20000").assertIsDisplayed()
+    }
+
+    @Test
+    fun aCountBelowOneIsAnnouncedAsAnError() {
+        setDialog(maxUses = 3)
+
+        maxFetchesField().performTextReplacement("0")
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithContentDescription("${maxFetchesLabel()}, 0").assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.Error, context.getString(R.string.web_fetch_count_minimum)),
+        )
+    }
+
+    @Test
+    fun aValidCountIsNotAnnouncedAsAnError() {
+        setDialog(maxUses = 3)
+
+        composeTestRule.onNodeWithContentDescription("${maxFetchesLabel()}, 3").assert(
+            SemanticsMatcher.keyNotDefined(SemanticsProperties.Error),
+        )
+    }
+
+    @Test
+    fun aSavedCountIsShownInItsField() {
+        setDialog(maxUses = 3, maxContentTokens = 20000)
+
+        maxFetchesField().assertTextEquals("3")
+        maxContentTokensField().assertTextEquals("20000")
+    }
+
+    @Test
+    fun aCountTypedInTheFieldIsPassedOnAsItIsTyped() {
+        val counts = mutableListOf<Int>()
+        setDialog(maxUses = 3, onMaxUsesChange = { counts += it })
+
+        maxFetchesField().performTextReplacement("12")
+        composeTestRule.waitForIdle()
+
+        assertEquals(listOf(12), counts)
+    }
+
+    @Test
+    fun anEmptyCountFieldPassesOnTheDefault() {
+        val counts = mutableListOf<Int>()
+        setDialog(maxContentTokens = 20000, onMaxContentTokensChange = { counts += it })
+
+        maxContentTokensField().performTextReplacement("")
+        composeTestRule.waitForIdle()
+
+        assertEquals(listOf(DefaultWebFetchMaxContentTokens), counts)
+    }
+
+    @Test
+    fun lettersAndSymbolsAreRefusedInACountField() {
+        val counts = mutableListOf<Int>()
+        setDialog(maxUses = 3, onMaxUsesChange = { counts += it })
+
+        maxFetchesField().performTextReplacement("1a")
+        composeTestRule.waitForIdle()
+
+        maxFetchesField().assertTextEquals("3")
+        assertEquals(emptyList<Int>(), counts)
+    }
+
+    @Test
+    fun aCountBelowOneShowsAnErrorAndIsNotPassedOn() {
+        val counts = mutableListOf<Int>()
+        setDialog(maxUses = 3, onMaxUsesChange = { counts += it })
+
+        maxFetchesField().performTextReplacement("0")
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText(context.getString(R.string.web_fetch_count_minimum)).assertIsDisplayed()
+        assertEquals(emptyList<Int>(), counts)
+    }
+
+    private fun maxFetchesField() = composeTestRule.onAllNodes(hasSetTextAction())[0]
+
+    private fun maxContentTokensField() = composeTestRule.onAllNodes(hasSetTextAction())[1]
+
     private fun engineLabel(engine: WebFetchEngine): String = context.getString(engine.labelRes())
+
+    private fun maxFetchesLabel(): String = context.getString(R.string.web_fetch_max_uses)
+
+    private fun maxContentTokensLabel(): String = context.getString(R.string.web_fetch_max_content_tokens)
 
     private fun setDialog(
         engine: WebFetchEngine = WebFetchEngine.Exa,
         nativeFetchAvailable: Boolean = true,
+        maxUses: Int = DefaultWebFetchMaxUses,
+        maxContentTokens: Int = DefaultWebFetchMaxContentTokens,
         onEngineSelect: (WebFetchEngine) -> Unit = {},
+        onMaxUsesChange: (Int) -> Unit = {},
+        onMaxContentTokensChange: (Int) -> Unit = {},
     ) {
         composeTestRule.setContent {
             AIChatTheme {
                 WebFetchSettingsDialog(
                     engine = engine,
                     nativeFetchAvailable = nativeFetchAvailable,
+                    maxUses = maxUses,
+                    maxContentTokens = maxContentTokens,
                     onEngineSelect = onEngineSelect,
+                    onMaxUsesChange = onMaxUsesChange,
+                    onMaxContentTokensChange = onMaxContentTokensChange,
                     onDismissRequest = {},
                 )
             }

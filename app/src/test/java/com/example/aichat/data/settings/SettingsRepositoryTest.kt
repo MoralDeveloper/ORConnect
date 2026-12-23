@@ -449,6 +449,41 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun theWebFetchLimitsAreTheDefaultsUntilSaved() {
+        assertEquals(DefaultWebFetchMaxUses, repository.loadWebFetchMaxUses())
+        assertEquals(DefaultWebFetchMaxContentTokens, repository.loadWebFetchMaxContentTokens())
+    }
+
+    @Test
+    fun theWebFetchLimitsAreKeptAcrossRepositories() {
+        repository.saveWebFetchMaxUses(3)
+        repository.saveWebFetchMaxContentTokens(20000)
+
+        val next = SettingsRepository(preferences, testSecretCipher())
+        assertEquals(3, next.loadWebFetchMaxUses())
+        assertEquals(20000, next.loadWebFetchMaxContentTokens())
+    }
+
+    @Test
+    fun aSavedWebFetchLimitBelowOneFallsBackToTheDefault() {
+        preferences.edit {
+            putInt("web_fetch_max_uses", 0)
+            putInt("web_fetch_max_content_tokens", -5)
+        }
+
+        assertEquals(DefaultWebFetchMaxUses, repository.loadWebFetchMaxUses())
+        assertEquals(DefaultWebFetchMaxContentTokens, repository.loadWebFetchMaxContentTokens())
+    }
+
+    @Test
+    fun aWebFetchLimitBelowOneIsNotSaved() {
+        assertThrows(IllegalArgumentException::class.java) { repository.saveWebFetchMaxUses(0) }
+        assertThrows(IllegalArgumentException::class.java) { repository.saveWebFetchMaxContentTokens(0) }
+        assertEquals(DefaultWebFetchMaxUses, repository.loadWebFetchMaxUses())
+        assertEquals(DefaultWebFetchMaxContentTokens, repository.loadWebFetchMaxContentTokens())
+    }
+
+    @Test
     fun theFileParserEngineIsAutomaticUntilSaved() {
         assertEquals(DefaultFileParserEngine, repository.loadFileParserEngine())
     }
