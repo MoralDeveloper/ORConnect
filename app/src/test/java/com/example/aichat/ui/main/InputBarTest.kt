@@ -2,16 +2,17 @@ package com.example.aichat.ui.main
 
 import android.net.Uri
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -32,12 +33,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.aichat.R
@@ -300,15 +300,42 @@ class InputBarTest {
     }
 
     @Test
-    fun tappingThePlusButtonOpensTheMenu() {
+    fun tappingThePlusButtonShowsTheMenuAsIconsInTheBar() {
         showInputBar()
 
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
         composeTestRule.waitForIdle()
 
         listOf(R.string.camera, R.string.gallery, R.string.files, R.string.chat_settings).forEach { label ->
-            composeTestRule.onNodeWithText(context.getString(label)).assertIsDisplayed()
+            composeTestRule.onNodeWithContentDescription(context.getString(label)).assertIsDisplayed()
         }
+    }
+
+    @Test
+    fun theMenuIconsHaveNoTextLabels() {
+        showInputBar(modelSelected = true)
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
+        composeTestRule.waitForIdle()
+
+        listOf(R.string.camera, R.string.gallery, R.string.files, R.string.chat_settings, R.string.model_settings)
+            .forEach { label ->
+                composeTestRule.onAllNodesWithText(context.getString(label)).assertCountEquals(0)
+            }
+    }
+
+    @Test
+    fun theMenuIconsReplaceTheTextFieldAndTheVoiceAndSendButtons() {
+        input.value = "hello"
+        showInputBar()
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onAllNodes(hasSetTextAction()).assertCountEquals(0)
+        composeTestRule.onAllNodesWithContentDescription(context.getString(R.string.voice_input)).assertCountEquals(0)
+        composeTestRule.onAllNodesWithContentDescription(context.getString(R.string.voice_mode)).assertCountEquals(0)
+        composeTestRule.onAllNodesWithContentDescription(context.getString(R.string.send)).assertCountEquals(0)
     }
 
     @Test
@@ -318,7 +345,7 @@ class InputBarTest {
 
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText(context.getString(R.string.chat_settings)).performClick()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.chat_settings)).performClick()
         composeTestRule.waitForIdle()
 
         assertEquals(1, requests)
@@ -331,7 +358,8 @@ class InputBarTest {
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
         composeTestRule.waitForIdle()
 
-        composeTestRule.onAllNodesWithText(context.getString(R.string.model_settings)).assertCountEquals(0)
+        composeTestRule.onAllNodesWithContentDescription(context.getString(R.string.model_settings))
+            .assertCountEquals(0)
     }
 
     @Test
@@ -341,7 +369,7 @@ class InputBarTest {
 
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText(context.getString(R.string.model_settings)).performClick()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.model_settings)).performClick()
         composeTestRule.waitForIdle()
 
         assertEquals(1, requests)
@@ -369,7 +397,7 @@ class InputBarTest {
 
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText(context.getString(R.string.gallery)).performClick()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.gallery)).performClick()
         composeTestRule.waitForIdle()
 
         assertEquals(1, requests)
@@ -382,7 +410,7 @@ class InputBarTest {
 
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText(context.getString(R.string.camera)).performClick()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.camera)).performClick()
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.take_photo)).assertIsDisplayed()
@@ -393,7 +421,7 @@ class InputBarTest {
         showInputBar()
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText(context.getString(R.string.camera)).performClick()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.camera)).performClick()
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
@@ -465,14 +493,14 @@ class InputBarTest {
     }
 
     @Test
-    fun openingTheMenuDoesNotMoveTheBarContents() {
+    fun openingTheMenuKeepsTheBarAndThePlusButtonInPlace() {
         showInputBar()
-        val before = barElementBounds()
+        val before = barAndPlusBounds()
 
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
         composeTestRule.waitForIdle()
 
-        val after = barElementBounds()
+        val after = barAndPlusBounds()
         before.zip(after).forEach { (old, new) ->
             assertEquals(old.center.y, new.center.y, 0.5f)
             assertEquals(old.top, new.top, 0.5f)
@@ -499,33 +527,65 @@ class InputBarTest {
 
         restorationTester.emulateSavedInstanceStateRestore()
 
-        composeTestRule.onNodeWithText(context.getString(R.string.camera)).assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.camera)).assertIsDisplayed()
     }
 
     @Test
-    fun tappingAMenuItemClosesTheMenu() {
+    fun tappingAMenuIconClosesTheMenu() {
         showInputBar()
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
         composeTestRule.waitForIdle()
 
-        // A real touch goes through hit testing, so this also checks that the menu items above the bar receive it.
-        composeTestRule.onNodeWithText(context.getString(R.string.camera)).performTouchInput { click() }
+        // A real touch goes through hit testing, so this also checks that the menu icons receive it.
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.camera)).performTouchInput { click() }
 
         composeTestRule.waitUntil(timeoutMillis = 5_000) {
-            composeTestRule.onAllNodesWithText(context.getString(R.string.camera)).fetchSemanticsNodes().isEmpty()
+            composeTestRule.onAllNodesWithContentDescription(context.getString(R.string.camera))
+                .fetchSemanticsNodes().isEmpty()
         }
     }
 
     @Test
-    fun aMenuTallerThanTheSpaceAboveTheBarScrollsInsteadOfLeavingItemsOffscreen() {
-        showInputBar(modelSelected = true, screenHeight = 240.dp)
-
+    fun tappingTheBarWhileTheMenuIsOpenClosesIt() {
+        showInputBar()
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
         composeTestRule.waitForIdle()
 
-        // The first item is on screen, and the last one can be scrolled into view.
-        composeTestRule.onNodeWithText(context.getString(R.string.camera)).assertIsDisplayed()
-        composeTestRule.onNodeWithText(context.getString(R.string.model_settings)).performScrollTo().assertIsDisplayed()
+        // The right edge of the bar is padding, so the tap lands on the bar rather than on an icon.
+        composeTestRule.onNodeWithTag(InputBarTestTag).performTouchInput {
+            click(Offset(width - 4f, height / 2f))
+        }
+
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodesWithContentDescription(context.getString(R.string.camera))
+                .fetchSemanticsNodes().isEmpty()
+        }
+    }
+
+    @Test
+    fun theMenuIconsScrollSidewaysOnANarrowBar() {
+        composeTestRule.setContent {
+            AIChatTheme {
+                Box(modifier = Modifier.width(280.dp).fillMaxHeight(), contentAlignment = Alignment.BottomCenter) {
+                    InputBarContent(
+                        fieldState = rememberTextFieldState(),
+                        showPlaceholder = true,
+                        expansion = 0.dp,
+                        menuExpanded = true,
+                        onMenuExpandedChange = {},
+                        modelSelected = true,
+                    )
+                }
+            }
+        }
+
+        // Five icons do not fit in 280dp, so the last one is out of view until the row is dragged sideways.
+        composeTestRule.onNodeWithTag(InputBarTestTag).performTouchInput {
+            swipe(start = Offset(width * 0.7f, height / 2f), end = Offset(width * 0.1f, height / 2f))
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.model_settings)).assertIsDisplayed()
     }
 
     @Test
@@ -603,47 +663,38 @@ class InputBarTest {
     }
 
     @Test
-    fun theMenuOpensAboveAGrownBar() {
+    fun theMenuIconsStayInsideAGrownBar() {
         input.value = "first\nsecond\nthird"
         showInputBar()
 
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
         composeTestRule.waitForIdle()
 
-        val plusTop = composeTestRule.onNodeWithContentDescription(context.getString(R.string.add))
-            .fetchSemanticsNode().boundsInRoot.top
-        // The menu stacks upward from the plus button, so its lowest item is the one nearest the button.
-        val menuItemBottom = composeTestRule.onNodeWithText(context.getString(R.string.chat_settings))
-            .fetchSemanticsNode().boundsInRoot.bottom
-        assertTrue(menuItemBottom <= plusTop)
+        val bar = composeTestRule.onNodeWithTag(InputBarTestTag).fetchSemanticsNode().boundsInRoot
+        val chatSettings = composeTestRule.onNodeWithContentDescription(context.getString(R.string.chat_settings))
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(chatSettings.top >= bar.top)
+        assertTrue(chatSettings.bottom <= bar.bottom)
     }
 
     @Test
-    fun theMenuCoversTheBarSoItsLowestItemStaysTappable() {
+    fun aMenuIconStaysTappableWhenTheBarHasGrown() {
         var chatSettingsOpens = 0
         input.value = "first\nsecond\nthird"
         showInputBar(onChatSettingsClick = { chatSettingsOpens++ })
 
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
         composeTestRule.waitForIdle()
-
-        // The item lies over the bar's body, where the bar would take the tap if it were drawn above the menu.
-        val chatSettings = composeTestRule.onNodeWithText(context.getString(R.string.chat_settings))
-        val barTop = composeTestRule.onNodeWithTag(InputBarTestTag).fetchSemanticsNode().boundsInRoot.top
-        assertTrue(chatSettings.fetchSemanticsNode().boundsInRoot.bottom > barTop)
-
-        chatSettings.performTouchInput { click() }
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.chat_settings))
+            .performTouchInput { click() }
 
         assertEquals(1, chatSettingsOpens)
     }
 
-    /** Bounds of the bar and the things on it, in the same order every time. */
-    private fun barElementBounds(): List<Rect> = listOf(
+    /** Bounds of the bar and the plus button, in the same order every time. */
+    private fun barAndPlusBounds(): List<Rect> = listOf(
         composeTestRule.onNodeWithTag(InputBarTestTag),
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)),
-        composeTestRule.onNodeWithText(context.getString(R.string.input_placeholder)),
-        composeTestRule.onNodeWithContentDescription(context.getString(R.string.voice_input)),
-        composeTestRule.onNodeWithContentDescription(context.getString(R.string.voice_mode)),
     ).map { it.fetchSemanticsNode().boundsInRoot }
 
     private fun barWidth(): Float =
@@ -661,16 +712,10 @@ class InputBarTest {
         onChatSettingsClick: () -> Unit = {},
         modelSelected: Boolean = false,
         onModelSettingsClick: () -> Unit = {},
-        screenHeight: Dp? = null,
     ) {
         composeTestRule.setContent {
             AIChatTheme {
-                val screen = if (screenHeight == null) {
-                    Modifier.fillMaxSize()
-                } else {
-                    Modifier.fillMaxWidth().height(screenHeight)
-                }
-                Box(modifier = screen, contentAlignment = Alignment.BottomCenter) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
                     CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
                         InputBar(
                             text = input.value,

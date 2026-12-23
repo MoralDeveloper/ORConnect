@@ -183,3 +183,45 @@ fun InputBarWithMediaScreenshot() {
         }
     }
 }
+
+// The plus menu is open: the bar takes the vibrant toolbar colors, and its icons replace the text field.
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 120)
+@Composable
+fun InputBarMenuOpenScreenshot() {
+    AIChatTheme {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                InputBarContent(
+                    fieldState = rememberTextFieldState(),
+                    showPlaceholder = true,
+                    expansion = 0.dp,
+                    menuExpanded = true,
+                    onMenuExpandedChange = {},
+                    modelSelected = true,
+                )
+            }
+        }
+    }
+}
+
+// On a narrow phone the menu icons scroll sideways so the remaining icons can be reached.
+@PreviewTest
+@Preview(showBackground = true, widthDp = 320, heightDp = 120)
+@Composable
+fun InputBarMenuOpenNarrowScreenshot() {
+    AIChatTheme {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                InputBarContent(
+                    fieldState = rememberTextFieldState(),
+                    showPlaceholder = true,
+                    expansion = 0.dp,
+                    menuExpanded = true,
+                    onMenuExpandedChange = {},
+                    modelSelected = true,
+                )
+            }
+        }
+    }
+}
