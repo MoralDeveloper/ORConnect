@@ -15,6 +15,9 @@ import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.ui.reply.ChartSpec
 import com.example.aichat.ui.reply.DateTimeStatusInfo
 import com.example.aichat.ui.reply.GeneratedImage
+import com.example.aichat.ui.reply.ReasoningBlockClose
+import com.example.aichat.ui.reply.ReasoningBlockOpen
+import com.example.aichat.ui.reply.ReasoningInfo
 import com.example.aichat.ui.reply.ShellCall
 import com.example.aichat.ui.reply.ShellCommandInfo
 import com.example.aichat.ui.reply.WebFetchInfo
@@ -22,6 +25,7 @@ import com.example.aichat.ui.reply.WebFetchStatus
 import com.example.aichat.ui.reply.WebSearchInfo
 import com.example.aichat.ui.reply.WebSearchStatus
 import com.example.aichat.ui.reply.asBlock
+import com.example.aichat.ui.reply.jsonStringContent
 import com.example.aichat.ui.reply.toJson
 import com.example.aichat.ui.reply.withoutGeneratedImages
 import kotlinx.coroutines.Dispatchers
@@ -416,6 +420,8 @@ class OpenRouterChatService(
 
         val text = StringBuilder()
         val toolCalls = mutableListOf<ToolCall>()
+        // Whether a reasoning block is open. It is written as its reasoning arrives, and closed by the next other event.
+        var reasoningOpen = false
         suspend fun emitReplyText(fragment: String) {
             text.append(fragment)
             emit(fragment)
@@ -430,8 +436,20 @@ class OpenRouterChatService(
                 responseEvents(responseBody).asSequence()
             }
             for (event in events) {
+                if (reasoningOpen && event !is StreamEvent.ReasoningText && event != StreamEvent.Empty) {
+                    emitReplyText(ReasoningBlockClose)
+                    reasoningOpen = false
+                }
                 when (event) {
                     is StreamEvent.Text -> emitReplyText(event.text)
+                    is StreamEvent.ReasoningText -> {
+                        if (!reasoningOpen) {
+                            emitReplyText(ReasoningBlockOpen)
+                            reasoningOpen = true
+                        }
+                        emitReplyText(jsonStringContent(event.text))
+                    }
+                    StreamEvent.ReasoningEnd -> Unit
                     StreamEvent.Empty -> Unit
                     is StreamEvent.ToolCalls -> toolCalls += event.calls
                     is StreamEvent.Search -> {
@@ -608,7 +626,7 @@ private fun inputOf(conversation: List<ChatMessage>): List<InputItem> =
  * text.
  */
 private fun assistantInputs(index: Int, message: ChatMessage): List<JsonElement> {
-    val text = withoutGeneratedImages(message.content).replace(StatusBlock, "")
+    val text = withoutGeneratedImages(message.content).replace(StatusBlock, "").replace(ReasoningBlock, "")
     val inputs = mutableListOf<JsonElement>()
     var textStart = 0
     for (block in ReplayBlock.findAll(text)) {
@@ -861,6 +879,12 @@ private val ReplayBlock = Regex("```($ShellCommandInfo|$ChatTitleInfo|$ServerIte
  * lookup is replayed instead, so the status line is left out of the text that is replayed.
  */
 private val StatusBlock = Regex("```($WebSearchInfo|$WebFetchInfo|$DateTimeStatusInfo)\n(?:.*\n)?```")
+
+/**
+ * A reasoning block. It is left out of the text that is replayed, so the model does not read its own reasoning as
+ * writing it showed. A block still open at the end of the text, such as one of an interrupted reply, is left out too.
+ */
+private val ReasoningBlock = Regex("```$ReasoningInfo\n[^\n]*(?:\n```)?")
 
 /** The characters and length of a container id that the API accepts for `container_reference`. */
 private val ContainerIdPattern = Regex("[A-Za-z0-9_-]{1,40}")

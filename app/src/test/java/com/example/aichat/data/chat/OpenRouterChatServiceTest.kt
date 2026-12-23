@@ -1282,6 +1282,56 @@ class OpenRouterChatServiceTest {
     }
 
     @Test
+    fun aStreamedReasoningIsWrittenAsAReasoningBlockBeforeTheReplyText() {
+        enqueueStream(
+            reasoningDelta("Think \"hard\"\n"),
+            event("""{"type":"response.reasoning_text.done","text":"Think \"hard\"\n"}"""),
+            event(chunk("Answer")),
+            event("[DONE]"),
+        )
+
+        val output = streamAll().joinToString("")
+
+        assertEquals("\n\n```reasoning\n{\"text\":\"Think \\\"hard\\\"\\n\"}\n```\n\nAnswer", output)
+    }
+
+    @Test
+    fun aReasoningBlockIsNotReplayedToTheModel() {
+        enqueueStream(event(chunk("Again.")), event("[DONE]"))
+        val content = "\n\n```reasoning\n{\"text\":\"Secret plan\"}\n```\n\nIt is noon."
+
+        streamMessages(
+            listOf(
+                ChatMessage(ChatRole.USER, "What time is it?"),
+                ChatMessage(ChatRole.ASSISTANT, content),
+                ChatMessage(ChatRole.USER, "Again"),
+            ),
+        )
+
+        val input = bodyOf(server.takeRequest())["input"]!!.jsonArray
+        assertEquals("It is noon.", textOf(input[1].jsonObject).trim())
+        assertFalse(input.toString().contains("Secret plan"))
+    }
+
+    @Test
+    fun aReasoningBlockLeftOpenByAnInterruptedReplyIsNotReplayedToTheModel() {
+        enqueueStream(event(chunk("Again.")), event("[DONE]"))
+        val content = "It is noon.\n\n```reasoning\n{\"text\":\"Secret plan"
+
+        streamMessages(
+            listOf(
+                ChatMessage(ChatRole.USER, "What time is it?"),
+                ChatMessage(ChatRole.ASSISTANT, content),
+                ChatMessage(ChatRole.USER, "Again"),
+            ),
+        )
+
+        val input = bodyOf(server.takeRequest())["input"]!!.jsonArray
+        assertEquals("It is noon.", textOf(input[1].jsonObject).trim())
+        assertFalse(input.toString().contains("Secret plan"))
+    }
+
+    @Test
     fun aDateTimeLookupIsShownAsAStatusBlockBeforeTheReplyText() {
         enqueueStream(
             event(
@@ -1599,6 +1649,10 @@ class OpenRouterChatServiceTest {
     /** A piece of the arguments of a function call that is still being streamed. */
     private fun argumentsDelta(arguments: String) =
         event("""{"type":"response.function_call_arguments.delta","delta":${JsonPrimitive(arguments)}}""")
+
+    /** A piece of the model's reasoning, as the Responses API streams it. */
+    private fun reasoningDelta(text: String) =
+        event("""{"type":"response.reasoning_text.delta","delta":${JsonPrimitive(text)}}""")
 
     /** The item the Responses API sends once a function call is complete, with its call id, name and arguments. */
     private fun toolCallChunk(

@@ -93,6 +93,7 @@ fun AssistantReply(
                 val fetch = block.fetch
                 val shell = block.shell
                 val image = block.image
+                val reasoning = block.reasoning
                 if (chart != null) {
                     ReplyChart(chart)
                 } else if (search != null) {
@@ -105,6 +106,8 @@ fun AssistantReply(
                     ReplyDateTime()
                 } else if (image != null) {
                     ReplyImage(image, immediate = inspection)
+                } else if (reasoning != null) {
+                    ReplyReasoning(reasoning, style = style)
                 } else if (block.hasMath) {
                     MathText(text = block.text, style = style, color = color, immediate = inspection)
                 } else {
@@ -144,7 +147,7 @@ internal suspend fun prewarmReply(text: String, context: Context, argb: Int) {
             val image = block.image
             when {
                 block.chart != null || block.search != null || block.shell != null ||
-                    block.dateTime -> Unit
+                    block.dateTime || block.reasoning != null -> Unit
                 image != null -> prewarmGeneratedImage(image)
                 block.hasMath ->
                     prewarmFormulas(context, formulaKeysOf(parseMathSegments(block.text), argb))
@@ -198,8 +201,9 @@ private class ReplyMarkdownHolder(state: State, var parsedText: String) {
  * A run of lines of a reply. [hasMath] is true when the run contains formulas that [MathText] must draw. [chart] is set
  * when the run is a `chart` block whose JSON is valid, [search] when it is a `web-search` block whose JSON is valid,
  * [fetch] when it is a `web-fetch` block whose JSON is valid, [shell] when it is a `shell-command` block whose JSON is
- * valid, [dateTime] when it is a `datetime-status` block, and [image] when it is a `generated-image` block whose JSON is
- * valid. An invalid block stays an ordinary code block.
+ * valid, [dateTime] when it is a `datetime-status` block, [image] when it is a `generated-image` block whose JSON is
+ * valid, and [reasoning] when it is a `reasoning` block whose JSON holds a text. [text] is the reasoning in that case.
+ * An invalid block stays an ordinary code block.
  */
 internal data class ReplyBlock(
     val text: String,
@@ -210,13 +214,14 @@ internal data class ReplyBlock(
     val dateTime: Boolean = false,
     val image: GeneratedImage? = null,
     val fetch: WebFetchStatus? = null,
+    val reasoning: String? = null,
 )
 
 /**
  * Joins adjacent blocks without math into one block, so the text between two formulas is one Markdown document.
  * Each Markdown document is laid out on its own, so drawing a run of text as several of them shows only the first.
- * A chart, a web search or fetch status, a shell command, a date and time status or an image is never joined, because it
- * is drawn on its own.
+ * A chart, a web search or fetch status, a shell command, a date and time status, an image or reasoning is never joined,
+ * because it is drawn on its own.
  */
 internal fun groupReply(blocks: List<ReplyBlock>): List<ReplyBlock> {
     val groups = mutableListOf<ReplyBlock>()
@@ -232,7 +237,7 @@ internal fun groupReply(blocks: List<ReplyBlock>): List<ReplyBlock> {
 }
 
 private fun ReplyBlock.isText(): Boolean =
-    chart == null && search == null && fetch == null && shell == null && !dateTime && image == null
+    chart == null && search == null && fetch == null && shell == null && !dateTime && image == null && reasoning == null
 
 
 /** An opening or closing code fence: three or more backticks or tildes, indented by at most three spaces. */
@@ -250,11 +255,22 @@ internal fun splitReply(text: String): List<ReplyBlock> {
     val lines = mutableListOf<String>()
     var openFence: String? = null
     var openInfo = ""
-    fun endBlock(code: Boolean, info: String = "") {
+    fun endBlock(code: Boolean, info: String = "", closed: Boolean = true) {
         // A chat title block and a server item are kept in the text for the model, and the reply does not show them.
         if (code && (info == ChatTitleInfo || info == ServerItemInfo)) {
             lines.clear()
             return
+        }
+        // A reasoning block is drawn as a card. Its JSON is the line after the opening fence, and the closing fence is
+        // the last line when the block is closed. A block still open at the end of the text is drawn as it stands.
+        if (code && info == ReasoningInfo) {
+            val json = lines.drop(1).let { if (closed) it.dropLast(1) else it }.joinToString("\n")
+            val reasoning = parseReasoningText(json)
+            if (reasoning != null) {
+                blocks += ReplyBlock(reasoning, hasMath = false, reasoning = reasoning)
+                lines.clear()
+                return
+            }
         }
         if (lines.any { it.isNotBlank() }) {
             val raw = lines.joinToString("\n")
@@ -295,7 +311,9 @@ internal fun splitReply(text: String): List<ReplyBlock> {
             else -> lines += line
         }
     }
-    endBlock(code = openFence != null)
+    // A reasoning block still open at the end of the text is drawn as it stands, so its card shows while it streams.
+    val unclosedInfo = if (openFence != null && openInfo == ReasoningInfo) ReasoningInfo else ""
+    endBlock(code = openFence != null, info = unclosedInfo, closed = false)
     return blocks
 }
 

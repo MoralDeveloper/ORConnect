@@ -46,6 +46,44 @@ class ServerSentEventsTest {
     }
 
     @Test
+    fun aReasoningDeltaIsReasoningText() {
+        val payload = """{"type":"response.reasoning_text.delta","delta":"Think"}"""
+
+        assertEquals(StreamEvent.ReasoningText("Think"), parseStreamEvent(payload))
+    }
+
+    @Test
+    fun anEmptyReasoningDeltaIsEmpty() {
+        val payload = """{"type":"response.reasoning_text.delta","delta":""}"""
+
+        assertEquals(StreamEvent.Empty, parseStreamEvent(payload))
+    }
+
+    @Test
+    fun theEndOfTheReasoningTextEndsTheReasoning() {
+        val payload = """{"type":"response.reasoning_text.done","text":"Think."}"""
+
+        assertEquals(StreamEvent.ReasoningEnd, parseStreamEvent(payload))
+    }
+
+    @Test
+    fun aWholeResponsesReasoningGivesItsTextThenItsEnd() {
+        val body = """{"status":"completed","output":[""" +
+            """{"type":"reasoning","id":"rs_tmp_1","content":[{"type":"reasoning_text","text":"Think."}],"summary":[]},""" +
+            """{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Hi","annotations":[]}]}]}"""
+
+        assertEquals(
+            listOf(
+                StreamEvent.ReasoningText("Think."),
+                StreamEvent.ReasoningEnd,
+                StreamEvent.Text("Hi"),
+                StreamEvent.Done,
+            ),
+            responseEvents(body),
+        )
+    }
+
+    @Test
     fun eventsWithoutReplyTextHaveNoText() {
         assertEquals(StreamEvent.Empty, parseStreamEvent("""{"type":"response.created","response":{"status":"in_progress"}}"""))
         assertEquals(

@@ -14,6 +14,12 @@ internal sealed interface StreamEvent {
     /** A text fragment to append to the reply. */
     data class Text(val text: String) : StreamEvent
 
+    /** A fragment of the model's reasoning. The reply shows it in a reasoning card, not as text. */
+    data class ReasoningText(val text: String) : StreamEvent
+
+    /** The end of the model's reasoning. Reasoning text that follows it belongs to a new reasoning card. */
+    data object ReasoningEnd : StreamEvent
+
     /** An event without reply text, such as the creation of the response. */
     data object Empty : StreamEvent
 
@@ -84,6 +90,9 @@ internal fun parseStreamEvent(payload: String): StreamEvent {
 
     return when (stringOf(event["type"])) {
         "response.output_text.delta" -> stringOf(event["delta"])?.let { StreamEvent.Text(it) } ?: StreamEvent.Empty
+        "response.reasoning_text.delta" ->
+            stringOf(event["delta"])?.takeIf { it.isNotEmpty() }?.let { StreamEvent.ReasoningText(it) } ?: StreamEvent.Empty
+        "response.reasoning_text.done" -> StreamEvent.ReasoningEnd
         "response.output_item.added" -> dateTimeStartedOf(event["item"]) ?: StreamEvent.Empty
         "response.output_item.done" ->
             functionCallOf(event["item"]) ?: shellCallOf(event["item"]) ?: imageOf(event["item"])
@@ -204,6 +213,18 @@ internal fun responseEvents(body: String): List<StreamEvent> {
 /** The events of one output item of a whole response. A message gives its text. Other items give what a stream gives for them. */
 private fun outputItemEvents(element: JsonElement): List<StreamEvent> {
     val item = element as? JsonObject ?: return emptyList()
+    if (stringOf(item["type"]) == "reasoning") {
+        // A reasoning item gives its text, which a stream sends as deltas, and then its end. Its server item is kept too.
+        val text = (item["content"] as? JsonArray).orEmpty().mapNotNull { part ->
+            val content = part as? JsonObject ?: return@mapNotNull null
+            if (stringOf(content["type"]) == "reasoning_text") stringOf(content["text"]) else null
+        }.joinToString("")
+        return listOfNotNull(
+            text.takeIf { it.isNotEmpty() }?.let { StreamEvent.ReasoningText(it) },
+            StreamEvent.ReasoningEnd,
+            serverItemOf(item),
+        )
+    }
     if (stringOf(item["type"]) != "message") {
         webSearchOf(item)?.let { return listOf(it) }
         // A date and time item gives both its status and its item, since a whole response has no separate start.

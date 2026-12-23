@@ -99,6 +99,9 @@
     <string name="reasoning_effort_medium">Medium</string>
     <string name="reasoning_effort_low">Low</string>
     <string name="reasoning_effort_minimal">Minimal</string>
+    <string name="reasoning_title">Reasoning</string>
+    <string name="reasoning_expand">Expand reasoning</string>
+    <string name="reasoning_collapse">Collapse reasoning</string>
     <string name="web_search">Web Search</string>
     <string name="web_search_settings">Web search settings</string>
     <string name="shell">Shell</string>
