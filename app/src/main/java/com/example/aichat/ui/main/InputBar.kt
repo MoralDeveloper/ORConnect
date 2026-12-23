@@ -588,7 +588,7 @@ internal fun InputBarContent(
                                 contentDescription = stringResource(R.string.send),
                             )
                             else -> Icon(
-                                painter = painterResource(R.drawable.ic_graphic_eq),
+                                painter = painterResource(R.drawable.ic_voice_selection),
                                 contentDescription = stringResource(R.string.voice_mode),
                             )
                         }
