@@ -434,11 +434,11 @@ class OpenRouterChatService(
                     is StreamEvent.Text -> emitReplyText(event.text)
                     StreamEvent.Empty -> Unit
                     is StreamEvent.ToolCalls -> toolCalls += event.calls
-                    is StreamEvent.Search ->
-                        emitReplyText(
-                            WebSearchStatus(query = event.query.replace(Whitespace, " ").trim(), results = event.resultCount)
-                                .toBlock() + serverItemBlock(event.item),
-                        )
+                    is StreamEvent.Search -> {
+                        val query = event.query.replace(Whitespace, " ").trim()
+                        val status = WebSearchStatus(query, results = event.sources.size, sources = event.sources)
+                        emitReplyText(status.toBlock() + serverItemBlock(event.item))
+                    }
                     is StreamEvent.Shell -> emitReplyText(ShellCall(event.commands, event.item).toBlock())
                     is StreamEvent.Fetch ->
                         emitReplyText(WebFetchStatus(event.url).toBlock() + serverItemBlock(event.item))

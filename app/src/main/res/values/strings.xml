@@ -117,6 +117,8 @@
     <string name="web_search_max_results">Max results</string>
     <string name="web_search_max_results_range">Enter a number from 1 to %1$d</string>
     <string name="web_search_searched_for">Searched for</string>
+    <string name="web_search_expand">Show search details</string>
+    <string name="web_search_collapse">Hide search details</string>
     <string name="web_fetch">Web Fetch</string>
     <string name="web_fetch_fetched">Fetched</string>
     <string name="web_fetch_settings">Web fetch settings</string>

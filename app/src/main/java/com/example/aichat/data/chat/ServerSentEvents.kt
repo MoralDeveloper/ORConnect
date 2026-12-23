@@ -30,11 +30,11 @@ internal sealed interface StreamEvent {
     data class Image(val dataUrl: String) : StreamEvent
 
     /**
-     * A finished web search OpenRouter ran for the model. [query] is the text the model searched for, [resultCount] the
-     * number of sources the search returned, and [item] the finished `openrouter:web_search` item, which is kept so that
-     * the model sees the search again on later requests.
+     * A finished web search OpenRouter ran for the model. [query] is the text the model searched for, [sources] the URLs
+     * of the pages the search returned, in the order they were returned, and [item] the finished `openrouter:web_search`
+     * item, which is kept so that the model sees the search again on later requests.
      */
-    data class Search(val query: String, val resultCount: Int, val item: JsonObject) : StreamEvent
+    data class Search(val query: String, val sources: List<String>, val item: JsonObject) : StreamEvent
 
     /**
      * A page OpenRouter fetched for the model, given by its URL, and the finished `openrouter:web_fetch` item, which is
@@ -152,8 +152,9 @@ private fun webFetchOf(element: JsonElement?): StreamEvent.Fetch? {
 
 /**
  * Reads a finished `openrouter:web_search` item. Its `action` holds the query the model searched for and the `sources`
- * the search returned; a missing `sources` counts as none. An item that did not complete, with no query, or another kind
- * of item gives null, so it is only kept for replay.
+ * the search returned, each with the `url` of its page; a source with no URL is left out, and a missing `sources` counts
+ * as none. An item that did not complete, with no query, or another kind of item gives null, so it is only kept for
+ * replay.
  */
 private fun webSearchOf(element: JsonElement?): StreamEvent.Search? {
     val item = element as? JsonObject ?: return null
@@ -162,8 +163,10 @@ private fun webSearchOf(element: JsonElement?): StreamEvent.Search? {
     if (status != null && status != "completed") return null
     val action = item["action"] as? JsonObject ?: return null
     val query = stringOf(action["query"])?.takeIf { it.isNotBlank() } ?: return null
-    val resultCount = (action["sources"] as? JsonArray).orEmpty().size
-    return StreamEvent.Search(query, resultCount, item)
+    val sources = (action["sources"] as? JsonArray).orEmpty().mapNotNull { source ->
+        stringOf((source as? JsonObject)?.get("url"))?.takeIf { it.isNotBlank() }
+    }
+    return StreamEvent.Search(query, sources, item)
 }
 
 /**

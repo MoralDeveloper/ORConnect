@@ -96,7 +96,7 @@ fun AssistantReply(
                 if (chart != null) {
                     ReplyChart(chart)
                 } else if (search != null) {
-                    ReplyWebSearch(search)
+                    ReplyWebSearch(search, style = style)
                 } else if (fetch != null) {
                     ReplyWebFetch(fetch)
                 } else if (shell != null) {

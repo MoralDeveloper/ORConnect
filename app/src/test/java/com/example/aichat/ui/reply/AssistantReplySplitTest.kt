@@ -145,8 +145,9 @@ class AssistantReplySplitTest {
 
     @Test
     fun aValidWebSearchBlockIsItsOwnBlockAndIsNotJoinedToTheText() {
-        val status = WebSearchStatus("latest Android news", 5)
-        val fence = "```web-search\n{\"query\":\"latest Android news\",\"results\":5}\n```"
+        val status = WebSearchStatus("latest Android news", 1, listOf("https://a.example/news"))
+        val fence = "```web-search\n" +
+            "{\"query\":\"latest Android news\",\"results\":1,\"sources\":[\"https://a.example/news\"]}\n```"
         assertEquals(
             listOf(
                 ReplyBlock("Searching:", hasMath = false),
@@ -155,6 +156,13 @@ class AssistantReplySplitTest {
             ),
             groupReply(splitReply("Searching:\n$fence\nDone.")),
         )
+    }
+
+    @Test
+    fun aWebSearchBlockWrittenBeforeSourcesExistedIsStillAValidBlock() {
+        val status = WebSearchStatus("latest Android news", 5)
+        val fence = "```web-search\n{\"query\":\"latest Android news\",\"results\":5}\n```"
+        assertEquals(listOf(ReplyBlock(fence, hasMath = false, search = status)), splitReply(fence))
     }
 
     @Test

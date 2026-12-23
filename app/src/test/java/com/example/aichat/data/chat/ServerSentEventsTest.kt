@@ -154,26 +154,43 @@ class ServerSentEventsTest {
     }
 
     @Test
-    fun aFinishedWebSearchItemGivesItsQueryAndSourceCountAndTheItemItself() {
+    fun aFinishedWebSearchItemGivesItsQueryItsSourceUrlsAndTheItemItself() {
         val item = """{"id":"ws_1","type":"openrouter:web_search","status":"completed",""" +
             """"action":{"type":"search","query":"android news","sources":[""" +
             """{"type":"url","url":"https://a.example/1"},{"type":"url","url":"https://a.example/2"}]}}"""
         val payload = """{"type":"response.output_item.done","output_index":0,"item":$item}"""
 
         assertEquals(
-            StreamEvent.Search("android news", 2, Json.parseToJsonElement(item) as JsonObject),
+            StreamEvent.Search(
+                "android news",
+                listOf("https://a.example/1", "https://a.example/2"),
+                Json.parseToJsonElement(item) as JsonObject,
+            ),
             parseStreamEvent(payload),
         )
     }
 
     @Test
-    fun aFinishedWebSearchWithoutSourcesHasNoResults() {
+    fun aWebSearchSourceWithoutAUrlIsLeftOutOfTheSourceUrls() {
+        val item = """{"id":"ws_1","type":"openrouter:web_search","status":"completed",""" +
+            """"action":{"type":"search","query":"android news","sources":[""" +
+            """{"type":"url"},{"type":"url","url":"https://a.example/1"}]}}"""
+        val payload = """{"type":"response.output_item.done","output_index":0,"item":$item}"""
+
+        assertEquals(
+            StreamEvent.Search("android news", listOf("https://a.example/1"), Json.parseToJsonElement(item) as JsonObject),
+            parseStreamEvent(payload),
+        )
+    }
+
+    @Test
+    fun aFinishedWebSearchWithoutSourcesHasNoSourceUrls() {
         val item = """{"id":"ws_1","type":"openrouter:web_search","status":"completed",""" +
             """"action":{"type":"search","query":"android news"}}"""
         val payload = """{"type":"response.output_item.done","output_index":0,"item":$item}"""
 
         assertEquals(
-            StreamEvent.Search("android news", 0, Json.parseToJsonElement(item) as JsonObject),
+            StreamEvent.Search("android news", emptyList(), Json.parseToJsonElement(item) as JsonObject),
             parseStreamEvent(payload),
         )
     }

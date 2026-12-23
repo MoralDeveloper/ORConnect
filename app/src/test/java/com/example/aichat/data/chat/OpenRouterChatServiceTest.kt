@@ -1045,7 +1045,8 @@ class OpenRouterChatServiceTest {
         val output = streamAll(webSearch = true).joinToString("")
 
         assertEquals(
-            "\n\n```web-search\n{\"query\":\"latest news\",\"results\":2}\n```\n\n" +
+            "\n\n```web-search\n{\"query\":\"latest news\",\"results\":2,\"sources\":[" +
+                "\"https://a.example/1\",\"https://a.example/2\"]}\n```\n\n" +
                 serverItemBlock(Json.parseToJsonElement(item) as JsonObject) + "Here are the news.",
             output,
         )
@@ -1076,8 +1077,17 @@ class OpenRouterChatServiceTest {
 
         val output = streamAll(webSearch = true).joinToString("")
 
-        assertTrue(output.startsWith("\n\n```web-search\n{\"query\":\"first\",\"results\":1}\n```\n\n"))
-        assertTrue(output.contains("\n\n```web-search\n{\"query\":\"second\",\"results\":3}\n```\n\n"))
+        assertTrue(
+            output.startsWith(
+                "\n\n```web-search\n{\"query\":\"first\",\"results\":1,\"sources\":[\"https://a.example/1\"]}\n```\n\n",
+            ),
+        )
+        assertTrue(
+            output.contains(
+                "\n\n```web-search\n{\"query\":\"second\",\"results\":3," +
+                    "\"sources\":[\"https://a.example/1\",\"https://a.example/2\",\"https://a.example/3\"]}\n```\n\n",
+            ),
+        )
         assertTrue(output.endsWith("Done."))
     }
 
