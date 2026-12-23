@@ -62,7 +62,7 @@ private val ButtonIconGap = 8.dp
 // Padding inside a chat row, and the size of the pin shown on a pinned chat.
 private val RowHorizontalPadding = 16.dp
 private val RowVerticalPadding = 12.dp
-private val PinIconSize = 16.dp
+private val PinIconSize = 20.dp
 private val PinIconGap = 8.dp
 
 // Space between a section label and the line that runs after it.
@@ -284,7 +284,7 @@ private fun ChatRow(
             if (pinned) {
                 Spacer(Modifier.width(PinIconGap))
                 Icon(
-                    painter = painterResource(R.drawable.ic_push_pin),
+                    painter = painterResource(R.drawable.ic_push_pin_filled),
                     contentDescription = stringResource(R.string.pinned_chat),
                     modifier = Modifier.size(PinIconSize),
                 )

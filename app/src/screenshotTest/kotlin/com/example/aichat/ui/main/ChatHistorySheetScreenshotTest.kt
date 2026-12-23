@@ -42,6 +42,17 @@ fun ChatHistoryLandscape() {
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
+fun ChatHistoryPinnedPortrait() {
+    AIChatTheme {
+        ChatHistoryOnScreen(
+            chats = ChatHistorySamples.chats.mapIndexed { index, chat -> if (index == 1) chat.copy(pinned = true) else chat },
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
 fun ChatHistoryEmptyPortrait() {
     AIChatTheme {
         ChatHistoryOnScreen(chats = emptyList())
