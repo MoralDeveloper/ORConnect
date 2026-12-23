@@ -225,3 +225,43 @@ fun InputBarMenuOpenNarrowScreenshot() {
         }
     }
 }
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 120)
+@Composable
+fun InputBarMenuTransitionStartScreenshot() {
+    InputBarMenuTransitionScreenshot(menuExpanded = false, menuProgress = 0f)
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 120)
+@Composable
+fun InputBarMenuTransitionHalfScreenshot() {
+    InputBarMenuTransitionScreenshot(menuExpanded = true, menuProgress = 0.5f)
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 120)
+@Composable
+fun InputBarMenuTransitionEndScreenshot() {
+    InputBarMenuTransitionScreenshot(menuExpanded = true, menuProgress = 1f)
+}
+
+@Composable
+private fun InputBarMenuTransitionScreenshot(menuExpanded: Boolean, menuProgress: Float) {
+    AIChatTheme {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                InputBarContent(
+                    fieldState = rememberTextFieldState(),
+                    showPlaceholder = true,
+                    expansion = 0.dp,
+                    menuExpanded = menuExpanded,
+                    menuProgress = menuProgress,
+                    onMenuExpandedChange = {},
+                    modelSelected = true,
+                )
+            }
+        }
+    }
+}

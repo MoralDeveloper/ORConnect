@@ -312,6 +312,39 @@ class InputBarTest {
     }
 
     @Test
+    fun menuIconsCrossfadeOpenAndClosedOver250Millis() {
+        showInputBar()
+        composeTestRule.mainClock.autoAdvance = false
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
+        composeTestRule.mainClock.advanceTimeByFrame()
+        composeTestRule.mainClock.advanceTimeBy(125)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.camera)).assertExists()
+        composeTestRule.onNode(hasSetTextAction()).assertExists()
+
+        composeTestRule.mainClock.advanceTimeBy(125)
+        composeTestRule.mainClock.advanceTimeByFrame()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.camera)).assertIsDisplayed()
+        composeTestRule.onNode(hasSetTextAction()).assertDoesNotExist()
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
+        composeTestRule.mainClock.advanceTimeByFrame()
+        composeTestRule.mainClock.advanceTimeBy(125)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.camera)).assertExists()
+        composeTestRule.onNode(hasSetTextAction()).assertExists()
+
+        composeTestRule.mainClock.advanceTimeBy(125)
+        composeTestRule.mainClock.advanceTimeByFrame()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.camera)).assertDoesNotExist()
+        composeTestRule.onNode(hasSetTextAction()).assertIsDisplayed()
+        composeTestRule.mainClock.autoAdvance = true
+    }
+
+    @Test
     fun theMenuIconsHaveNoTextLabels() {
         showInputBar(modelSelected = true)
 

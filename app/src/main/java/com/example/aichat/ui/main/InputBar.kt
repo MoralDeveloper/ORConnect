@@ -9,7 +9,10 @@ import androidx.activity.result.contract.ActivityResultContracts.PickMultipleVis
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -18,7 +21,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -63,6 +65,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -119,6 +122,11 @@ private val TrailingButtonGap = 6.dp
 
 // Space between the icons of the plus menu, which replace the text field while the menu is open.
 private val MenuIconGap = 8.dp
+private const val InputBarMenuAnimationDurationMillis = 250
+private val InputBarMenuAnimationSpec = tween<Float>(
+    durationMillis = InputBarMenuAnimationDurationMillis,
+    easing = FastOutSlowInEasing,
+)
 
 // The row of picked media sits above the controls. Each thumbnail is 150dp wide and 50dp tall. The row starts
 // MediaRowTop below the top of the bar, and the first thumbnail starts under the plus glyph, which is inset by
@@ -216,6 +224,11 @@ fun InputBar(
     var imePeakBottom by remember { mutableIntStateOf(0) }
     // Saved so that the plus menu stays open across a rotation.
     var menuExpanded by rememberSaveable { mutableStateOf(false) }
+    val menuProgress by animateFloatAsState(
+        targetValue = if (menuExpanded) 1f else 0f,
+        animationSpec = InputBarMenuAnimationSpec,
+        label = "input bar menu",
+    )
     // Saved so that the camera sheet stays open across a rotation.
     var cameraOpen by rememberSaveable { mutableStateOf(false) }
     val expansion by animateDpAsState(
@@ -276,6 +289,7 @@ fun InputBar(
         onStop = onStop,
         expansion = expansion,
         menuExpanded = menuExpanded,
+        menuProgress = menuProgress,
         onMenuExpandedChange = { menuExpanded = it },
         onChatSettingsClick = onChatSettingsClick,
         modelSelected = modelSelected,
@@ -333,6 +347,7 @@ internal fun InputBarContent(
     showPlaceholder: Boolean,
     expansion: Dp,
     menuExpanded: Boolean,
+    menuProgress: Float = if (menuExpanded) 1f else 0f,
     onMenuExpandedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     fieldModifier: Modifier = Modifier,
@@ -431,114 +446,131 @@ internal fun InputBarContent(
                             modifier = Modifier.size(ActionIconSize),
                         )
                     }
-                    if (menuExpanded) {
-                        InputBarMenuIcons(
-                            modelSelected = modelSelected,
-                            contentColor = toolbarContentColor,
-                            onMenuExpandedChange = onMenuExpandedChange,
-                            onCameraClick = onCameraClick,
-                            onGalleryClick = onGalleryClick,
-                            onFilesClick = onFilesClick,
-                            onChatSettingsClick = onChatSettingsClick,
-                            onModelSettingsClick = onModelSettingsClick,
-                        )
-                    } else {
-                        Spacer(Modifier.width(LeadingTextGap))
-                        // The field is not limited to lines itself. This box holds up to InputBarMaxLines and scrolls
-                        // the field, so the caret is brought into view from each new layout. The field's own scroll
-                        // follows the caret one edit late, which hid the newest line.
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(max = fieldMaxHeight)
-                                .verticalScroll(fieldScrollState),
-                        ) {
-                            BasicTextField(
-                                state = fieldState,
-                                // Enter inserts a line break, and the keyboard shows a return key for it.
-                                lineLimits = TextFieldLineLimits.MultiLine(),
-                                textStyle = MaterialTheme.typography.titleLarge.copy(
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                ),
-                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                onTextLayout = { getLayout ->
-                                    scope.launch {
-                                        val layout = getLayout() ?: return@launch
-                                        val caret = fieldState.selection.end.coerceIn(0, layout.layoutInput.text.length)
-                                        caretRequester.bringIntoView(layout.getCursorRect(caret))
-                                    }
-                                },
-                                // At least the height of the icon buttons, so one line is centered on the same line as
-                                // the icons.
-                                modifier = fieldModifier
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.BottomStart,
+                    ) {
+                        if (menuProgress > 0f) {
+                            InputBarMenuIcons(
+                                modelSelected = modelSelected,
+                                contentColor = toolbarContentColor,
+                                modifier = Modifier.fillMaxWidth().alpha(menuProgress),
+                                onMenuExpandedChange = onMenuExpandedChange,
+                                onCameraClick = onCameraClick,
+                                onGalleryClick = onGalleryClick,
+                                onFilesClick = onFilesClick,
+                                onChatSettingsClick = onChatSettingsClick,
+                                onModelSettingsClick = onModelSettingsClick,
+                            )
+                        }
+                        if (menuProgress < 1f) {
+                            Row(
+                                modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = ActionButtonSize)
-                                    .bringIntoViewRequester(caretRequester),
-                                decorator = TextFieldDecorator { innerTextField ->
-                                    Box(contentAlignment = Alignment.CenterStart) {
-                                        if (showPlaceholder) {
-                                            Text(
-                                                text = stringResource(R.string.input_placeholder),
-                                                style = MaterialTheme.typography.titleLarge,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                        innerTextField()
+                                    .alpha(1f - menuProgress),
+                                verticalAlignment = Alignment.Bottom,
+                            ) {
+                                Spacer(Modifier.width(LeadingTextGap))
+                                // The field is not limited to lines itself. This box holds up to InputBarMaxLines and
+                                // scrolls the field, so the caret is brought into view from each new layout. The
+                                // field's own scroll follows the caret one edit late, which hid the newest line.
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(max = fieldMaxHeight)
+                                        .verticalScroll(fieldScrollState),
+                                ) {
+                                    BasicTextField(
+                                        state = fieldState,
+                                        // Enter inserts a line break, and the keyboard shows a return key for it.
+                                        lineLimits = TextFieldLineLimits.MultiLine(),
+                                        textStyle = MaterialTheme.typography.titleLarge.copy(
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        ),
+                                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                        onTextLayout = { getLayout ->
+                                            scope.launch {
+                                                val layout = getLayout() ?: return@launch
+                                                val caret = fieldState.selection.end.coerceIn(
+                                                    0,
+                                                    layout.layoutInput.text.length,
+                                                )
+                                                caretRequester.bringIntoView(layout.getCursorRect(caret))
+                                            }
+                                        },
+                                        // At least the height of the icon buttons, so one line is centered on the same
+                                        // line as the icons.
+                                        modifier = fieldModifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = ActionButtonSize)
+                                            .bringIntoViewRequester(caretRequester),
+                                        decorator = TextFieldDecorator { innerTextField ->
+                                            Box(contentAlignment = Alignment.CenterStart) {
+                                                if (showPlaceholder) {
+                                                    Text(
+                                                        text = stringResource(R.string.input_placeholder),
+                                                        style = MaterialTheme.typography.titleLarge,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                                innerTextField()
+                                            }
+                                        },
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {},
+                                    modifier = Modifier.size(ActionButtonSize),
+                                    colors = IconButtonDefaults.iconButtonColors(
+                                        contentColor = MaterialTheme.colorScheme.onSurface,
+                                    ),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_mic),
+                                        contentDescription = stringResource(R.string.voice_input),
+                                        modifier = Modifier.size(ActionIconSize),
+                                    )
+                                }
+                                Spacer(Modifier.width(TrailingButtonGap))
+                                FilledIconButton(
+                                    // Voice mode does nothing yet. Send is only reachable once there is text to send.
+                                    // Stop is reachable while a reply streams in, whatever the field holds.
+                                    onClick = {
+                                        if (streaming) onStop() else if (showSend) onSend()
+                                    },
+                                    enabled = streaming || !showSend || sendEnabled,
+                                    modifier = Modifier
+                                        .padding(bottom = ActionButtonSize - VoiceButtonSize)
+                                        .size(VoiceButtonSize),
+                                    colors = if (streaming) {
+                                        IconButtonDefaults.filledIconButtonColors(
+                                            containerColor = MaterialTheme.colorScheme.error,
+                                            contentColor = MaterialTheme.colorScheme.onError,
+                                        )
+                                    } else {
+                                        IconButtonDefaults.filledIconButtonColors(
+                                            containerColor = MaterialTheme.colorScheme.primary,
+                                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                                        )
+                                    },
+                                ) {
+                                    when {
+                                        streaming -> Icon(
+                                            painter = painterResource(R.drawable.ic_stop),
+                                            contentDescription = stringResource(R.string.stop),
+                                        )
+                                        showSend -> Icon(
+                                            painter = painterResource(R.drawable.ic_arrow_upward),
+                                            contentDescription = stringResource(R.string.send),
+                                        )
+                                        else -> Icon(
+                                            painter = painterResource(R.drawable.ic_voice_selection),
+                                            contentDescription = stringResource(R.string.voice_mode),
+                                        )
                                     }
-                                },
-                            )
-                        }
-                        IconButton(
-                            onClick = {},
-                            modifier = Modifier.size(ActionButtonSize),
-                            colors = IconButtonDefaults.iconButtonColors(
-                                contentColor = MaterialTheme.colorScheme.onSurface,
-                            ),
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_mic),
-                                contentDescription = stringResource(R.string.voice_input),
-                                modifier = Modifier.size(ActionIconSize),
-                            )
-                        }
-                        Spacer(Modifier.width(TrailingButtonGap))
-                        FilledIconButton(
-                            // Voice mode does nothing yet. Send is only reachable once there is text to send. Stop is
-                            // reachable while a reply streams in, whatever the field holds.
-                            onClick = {
-                                if (streaming) onStop() else if (showSend) onSend()
-                            },
-                            enabled = streaming || !showSend || sendEnabled,
-                            modifier = Modifier
-                                .padding(bottom = ActionButtonSize - VoiceButtonSize)
-                                .size(VoiceButtonSize),
-                            colors = if (streaming) {
-                                IconButtonDefaults.filledIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.error,
-                                    contentColor = MaterialTheme.colorScheme.onError,
-                                )
-                            } else {
-                                IconButtonDefaults.filledIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                                )
-                            },
-                        ) {
-                            when {
-                                streaming -> Icon(
-                                    painter = painterResource(R.drawable.ic_stop),
-                                    contentDescription = stringResource(R.string.stop),
-                                )
-                                showSend -> Icon(
-                                    painter = painterResource(R.drawable.ic_arrow_upward),
-                                    contentDescription = stringResource(R.string.send),
-                                )
-                                else -> Icon(
-                                    painter = painterResource(R.drawable.ic_voice_selection),
-                                    contentDescription = stringResource(R.string.voice_mode),
-                                )
+                                }
                             }
                         }
                     }
@@ -553,9 +585,10 @@ internal fun InputBarContent(
  * readers, so no text sits beside it. The row scrolls sideways on narrow windows, so every icon can be reached.
  */
 @Composable
-private fun RowScope.InputBarMenuIcons(
+private fun InputBarMenuIcons(
     modelSelected: Boolean,
     contentColor: Color,
+    modifier: Modifier = Modifier,
     onMenuExpandedChange: (Boolean) -> Unit,
     onCameraClick: () -> Unit,
     onGalleryClick: () -> Unit,
@@ -564,7 +597,7 @@ private fun RowScope.InputBarMenuIcons(
     onModelSettingsClick: () -> Unit,
 ) {
     Row(
-        modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+        modifier = modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(MenuIconGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
