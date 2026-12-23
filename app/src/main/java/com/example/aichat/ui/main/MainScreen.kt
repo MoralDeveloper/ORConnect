@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.CheckableDropdownMenuItem
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
@@ -477,27 +478,30 @@ private fun Conversation(
                 }
             }
     }
-    LazyColumn(
-        modifier = modifier.fillMaxWidth().nestedScroll(followConnection),
-        state = listState,
-        verticalArrangement = Arrangement.spacedBy(MessageSpacing),
-        contentPadding = PaddingValues(top = topInset, bottom = bottomInset),
-    ) {
-        // Keyed by position from the oldest message, which a new message never changes, so each reply keeps its
-        // bubble and its charts do not animate again.
-        items(
-            count = messages.size,
-            key = { position -> position },
-        ) { position ->
-            MessageBubble(messages[position])
-        }
-        if (replyError != null) {
-            item(key = "reply-error") {
-                Text(
-                    text = replyError.message(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                )
+    // Wrapping the list lets the user select and copy text across the messages on screen.
+    SelectionContainer {
+        LazyColumn(
+            modifier = modifier.fillMaxWidth().nestedScroll(followConnection),
+            state = listState,
+            verticalArrangement = Arrangement.spacedBy(MessageSpacing),
+            contentPadding = PaddingValues(top = topInset, bottom = bottomInset),
+        ) {
+            // Keyed by position from the oldest message, which a new message never changes, so each reply keeps its
+            // bubble and its charts do not animate again.
+            items(
+                count = messages.size,
+                key = { position -> position },
+            ) { position ->
+                MessageBubble(messages[position])
+            }
+            if (replyError != null) {
+                item(key = "reply-error") {
+                    Text(
+                        text = replyError.message(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
         }
     }
