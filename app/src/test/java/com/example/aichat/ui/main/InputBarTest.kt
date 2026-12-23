@@ -320,8 +320,9 @@ class InputBarTest {
         composeTestRule.mainClock.advanceTimeByFrame()
         composeTestRule.mainClock.advanceTimeBy(125)
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithContentDescription(context.getString(R.string.camera)).assertExists()
-        composeTestRule.onNode(hasSetTextAction()).assertExists()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.camera)).assertIsEnabled()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.voice_input)).assertIsNotEnabled()
+        composeTestRule.onNode(hasSetTextAction()).assertDoesNotExist()
 
         composeTestRule.mainClock.advanceTimeBy(125)
         composeTestRule.mainClock.advanceTimeByFrame()
@@ -333,7 +334,8 @@ class InputBarTest {
         composeTestRule.mainClock.advanceTimeByFrame()
         composeTestRule.mainClock.advanceTimeBy(125)
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithContentDescription(context.getString(R.string.camera)).assertExists()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.camera)).assertIsNotEnabled()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.voice_input)).assertIsEnabled()
         composeTestRule.onNode(hasSetTextAction()).assertExists()
 
         composeTestRule.mainClock.advanceTimeBy(125)

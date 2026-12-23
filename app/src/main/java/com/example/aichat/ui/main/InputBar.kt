@@ -9,10 +9,8 @@ import androidx.activity.result.contract.ActivityResultContracts.PickMultipleVis
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -122,11 +120,6 @@ private val TrailingButtonGap = 6.dp
 
 // Space between the icons of the plus menu, which replace the text field while the menu is open.
 private val MenuIconGap = 8.dp
-private const val InputBarMenuAnimationDurationMillis = 250
-private val InputBarMenuAnimationSpec = tween<Float>(
-    durationMillis = InputBarMenuAnimationDurationMillis,
-    easing = FastOutSlowInEasing,
-)
 
 // The row of picked media sits above the controls. Each thumbnail is 150dp wide and 50dp tall. The row starts
 // MediaRowTop below the top of the bar, and the first thumbnail starts under the plus glyph, which is inset by
@@ -226,7 +219,7 @@ fun InputBar(
     var menuExpanded by rememberSaveable { mutableStateOf(false) }
     val menuProgress by animateFloatAsState(
         targetValue = if (menuExpanded) 1f else 0f,
-        animationSpec = InputBarMenuAnimationSpec,
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "input bar menu",
     )
     // Saved so that the camera sheet stays open across a rotation.
@@ -454,6 +447,8 @@ internal fun InputBarContent(
                             InputBarMenuIcons(
                                 modelSelected = modelSelected,
                                 contentColor = toolbarContentColor,
+                                // Only the menu's own target state takes input, so a fading layer cannot be tapped.
+                                enabled = menuExpanded,
                                 modifier = Modifier.fillMaxWidth().alpha(menuProgress),
                                 onMenuExpandedChange = onMenuExpandedChange,
                                 onCameraClick = onCameraClick,
@@ -484,6 +479,7 @@ internal fun InputBarContent(
                                         state = fieldState,
                                         // Enter inserts a line break, and the keyboard shows a return key for it.
                                         lineLimits = TextFieldLineLimits.MultiLine(),
+                                        enabled = !menuExpanded,
                                         textStyle = MaterialTheme.typography.titleLarge.copy(
                                             color = MaterialTheme.colorScheme.onSurface,
                                         ),
@@ -522,6 +518,7 @@ internal fun InputBarContent(
                                 }
                                 IconButton(
                                     onClick = {},
+                                    enabled = !menuExpanded,
                                     modifier = Modifier.size(ActionButtonSize),
                                     colors = IconButtonDefaults.iconButtonColors(
                                         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -540,7 +537,7 @@ internal fun InputBarContent(
                                     onClick = {
                                         if (streaming) onStop() else if (showSend) onSend()
                                     },
-                                    enabled = streaming || !showSend || sendEnabled,
+                                    enabled = !menuExpanded && (streaming || !showSend || sendEnabled),
                                     modifier = Modifier
                                         .padding(bottom = ActionButtonSize - VoiceButtonSize)
                                         .size(VoiceButtonSize),
@@ -588,6 +585,7 @@ internal fun InputBarContent(
 private fun InputBarMenuIcons(
     modelSelected: Boolean,
     contentColor: Color,
+    enabled: Boolean,
     modifier: Modifier = Modifier,
     onMenuExpandedChange: (Boolean) -> Unit,
     onCameraClick: () -> Unit,
@@ -601,24 +599,24 @@ private fun InputBarMenuIcons(
         horizontalArrangement = Arrangement.spacedBy(MenuIconGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        InputBarMenuIcon(R.string.camera, R.drawable.ic_photo_camera, contentColor) {
+        InputBarMenuIcon(R.string.camera, R.drawable.ic_photo_camera, contentColor, enabled) {
             onMenuExpandedChange(false)
             onCameraClick()
         }
-        InputBarMenuIcon(R.string.gallery, R.drawable.ic_image, contentColor) {
+        InputBarMenuIcon(R.string.gallery, R.drawable.ic_image, contentColor, enabled) {
             onMenuExpandedChange(false)
             onGalleryClick()
         }
-        InputBarMenuIcon(R.string.files, R.drawable.ic_folder, contentColor) {
+        InputBarMenuIcon(R.string.files, R.drawable.ic_folder, contentColor, enabled) {
             onMenuExpandedChange(false)
             onFilesClick()
         }
-        InputBarMenuIcon(R.string.chat_settings, R.drawable.ic_settings, contentColor) {
+        InputBarMenuIcon(R.string.chat_settings, R.drawable.ic_settings, contentColor, enabled) {
             onMenuExpandedChange(false)
             onChatSettingsClick()
         }
         if (modelSelected) {
-            InputBarMenuIcon(R.string.model_settings, R.drawable.ic_tune, contentColor) {
+            InputBarMenuIcon(R.string.model_settings, R.drawable.ic_tune, contentColor, enabled) {
                 onMenuExpandedChange(false)
                 onModelSettingsClick()
             }
@@ -632,10 +630,12 @@ private fun InputBarMenuIcon(
     @StringRes label: Int,
     @DrawableRes icon: Int,
     contentColor: Color,
+    enabled: Boolean,
     onClick: () -> Unit,
 ) {
     IconButton(
         onClick = onClick,
+        enabled = enabled,
         colors = IconButtonDefaults.iconButtonColors(contentColor = contentColor),
     ) {
         Icon(
