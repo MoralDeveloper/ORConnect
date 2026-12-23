@@ -50,6 +50,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 class InputBarTest {
@@ -312,6 +313,47 @@ class InputBarTest {
     }
 
     @Test
+    fun openingTheMenuShrinksTheBarToWrapTheIcons() {
+        showInputBar()
+        val initialWidth = barWidth()
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
+        composeTestRule.waitForIdle()
+
+        val expectedWidth = with(composeTestRule.density) { inputBarMenuToolbarWidth(false).toPx() }
+        assertEquals(expectedWidth, barWidth(), 0.5f)
+        assertTrue(barWidth() < initialWidth)
+        val bar = composeTestRule.onNodeWithTag(InputBarTestTag).fetchSemanticsNode().boundsInRoot
+        val lastIcon = composeTestRule.onNodeWithContentDescription(context.getString(R.string.chat_settings))
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(lastIcon.left >= bar.left)
+        assertTrue(lastIcon.right <= bar.right)
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(initialWidth, barWidth(), 0.5f)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h800dp")
+    fun theWideMenuBarWrapsAllFiveIcons() {
+        showInputBar(modelSelected = true)
+        val initialWidth = barWidth()
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
+        composeTestRule.waitForIdle()
+
+        val expectedWidth = with(composeTestRule.density) { inputBarMenuToolbarWidth(true).toPx() }
+        assertEquals(expectedWidth, barWidth(), 0.5f)
+        assertTrue(barWidth() < initialWidth)
+        val bar = composeTestRule.onNodeWithTag(InputBarTestTag).fetchSemanticsNode().boundsInRoot
+        val lastIcon = composeTestRule.onNodeWithContentDescription(context.getString(R.string.model_settings))
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(lastIcon.left >= bar.left)
+        assertTrue(lastIcon.right <= bar.right)
+    }
+
+    @Test
     fun menuIconsSlideLeftToRightWhenOpeningAndRightToLeftWhenClosing() {
         showInputBar()
         composeTestRule.mainClock.autoAdvance = false
@@ -545,7 +587,7 @@ class InputBarTest {
     }
 
     @Test
-    fun openingTheMenuKeepsTheBarAndThePlusButtonInPlace() {
+    fun openingTheMenuKeepsTheBarAndPlusButtonVerticallyInPlace() {
         showInputBar()
         val before = barAndPlusBounds()
 
@@ -631,6 +673,7 @@ class InputBarTest {
             }
         }
 
+        assertEquals(with(composeTestRule.density) { 280.dp.toPx() }, barWidth(), 0.5f)
         // Five icons do not fit in 280dp, so the last one is out of view until the row is dragged sideways.
         composeTestRule.onNodeWithTag(InputBarTestTag).performTouchInput {
             swipe(start = Offset(width * 0.7f, height / 2f), end = Offset(width * 0.1f, height / 2f))

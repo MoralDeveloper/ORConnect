@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts.PickMultipleVis
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -121,6 +123,8 @@ private val TrailingButtonGap = 6.dp
 
 // Space between the icons of the plus menu, which replace the text field while the menu is open.
 private val MenuIconGap = 8.dp
+private val ToolbarContentStartPadding = 18.dp
+private val ToolbarContentEndPadding = 20.dp
 
 // The row of picked media sits above the controls. Each thumbnail is 150dp wide and 50dp tall. The row starts
 // MediaRowTop below the top of the bar, and the first thumbnail starts under the plus glyph, which is inset by
@@ -391,8 +395,23 @@ internal fun InputBarContent(
     } else {
         MaterialTheme.colorScheme.onSurface
     }
-    // The bar keeps its place while the menu is open, so nothing else in the layout moves.
-    Box(modifier = modifier.fillMaxWidth().expandedWidth(expansion)) {
+    val wrapToolbarWidth = menuExpanded && menuSlideProgress >= 1f
+    val outerWidthModifier = if (wrapToolbarWidth) {
+        Modifier.widthIn(max = inputBarMenuToolbarWidth(modelSelected))
+    } else {
+        Modifier.fillMaxWidth().expandedWidth(expansion)
+    }
+    Box(
+        modifier = modifier
+            .then(
+                if (menuExpanded || menuSlideProgress > 0f) {
+                    Modifier.animateContentSize(animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec())
+                } else {
+                    Modifier
+                },
+            )
+            .then(outerWidthModifier),
+    ) {
         HorizontalFloatingToolbar(
             expanded = true,
             colors = toolbarColors,
@@ -407,7 +426,10 @@ internal fun InputBarContent(
                     // While the menu is open the field is not composed, so a tap on the bar closes the menu instead.
                     onClick = { if (menuExpanded) onMenuExpandedChange(false) else onBarClick() },
                 ),
-            contentPadding = PaddingValues(start = 18.dp, end = 20.dp),
+            contentPadding = PaddingValues(
+                start = ToolbarContentStartPadding,
+                end = ToolbarContentEndPadding,
+            ),
             shape = MaterialTheme.shapes.extraExtraLarge,
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -678,6 +700,12 @@ private fun PickedMediaItem(uri: Uri, onRemove: () -> Unit) {
     } else {
         FileCard(name = picked.name, isAudio = picked.isAudio, onRemove = onRemove)
     }
+}
+
+internal fun inputBarMenuToolbarWidth(modelSelected: Boolean): Dp {
+    val iconCount = if (modelSelected) 5 else 4
+    return ToolbarContentStartPadding + ToolbarContentEndPadding + ActionButtonSize +
+        ActionButtonSize * iconCount + MenuIconGap * (iconCount - 1)
 }
 
 private fun Modifier.menuSlide(progress: Float): Modifier = layout { measurable, constraints ->
