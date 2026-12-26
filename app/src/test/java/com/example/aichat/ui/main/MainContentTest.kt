@@ -19,6 +19,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
@@ -576,6 +577,44 @@ class MainContentTest {
         composeTestRule.waitUntilExactlyOneExists(hasText("Chunk two"))
         composeTestRule.onNodeWithText("Chunk one").assertIsDisplayed()
         composeTestRule.onNodeWithText("Chunk two").assertIsDisplayed()
+    }
+
+    @Test
+    fun aStreamingReplyScrollsItsEndSixteenDpAboveTheInputBar() {
+        val update = setMain(
+            MainUiState(
+                messages = listOf(
+                    ChatMessage(ChatRole.USER, "Stream"),
+                    ChatMessage(ChatRole.ASSISTANT, "Chunk one"),
+                ),
+                replying = true,
+                currentChatId = "streaming-end",
+            ),
+        )
+        val streamedReply = (1..12).joinToString("\n\n") { paragraph ->
+            "Streamed paragraph $paragraph with enough words to wrap across several lines on screen."
+        } + "\n\nStreaming tail"
+
+        composeTestRule.runOnIdle {
+            update(
+                MainUiState(
+                    messages = listOf(
+                        ChatMessage(ChatRole.USER, "Stream"),
+                        ChatMessage(ChatRole.ASSISTANT, streamedReply),
+                    ),
+                    replying = true,
+                    currentChatId = "streaming-end",
+                ),
+            )
+        }
+        composeTestRule.waitUntilExactlyOneExists(hasText("Streaming tail"))
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("Streaming tail").assertIsDisplayed()
+        val tail = boundsOf("Streaming tail")
+        val inputBar = composeTestRule.onNodeWithTag(InputBarTestTag).fetchSemanticsNode().boundsInRoot
+        val expectedGap = with(composeTestRule.density) { 16.dp.toPx() }
+        assertEquals(expectedGap, inputBar.top - tail.bottom, 1f)
     }
 
     private fun longMarkdownConversation(pairs: Int, startIndex: Int = 0): List<ChatMessage> = buildList {

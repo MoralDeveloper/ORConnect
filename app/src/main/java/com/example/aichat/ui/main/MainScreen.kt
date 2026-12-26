@@ -137,6 +137,7 @@ private val InputBarMaxWidth = 604.dp
 // Space between messages, and the widest a message bubble may grow before it wraps.
 private val MessageSpacing = 12.dp
 private val MaxBubbleWidth = 480.dp
+private val ConversationBottomSpacing = 16.dp
 
 // Space between the pictures of a user message and the text bubble below them.
 private val MessageImagesGap = 8.dp
@@ -331,7 +332,7 @@ fun MainContent(
                             replyError = content.replyError,
                             replying = content.replying,
                             topInset = headerHeight + MessageSpacing,
-                            bottomInset = inputBarHeight + MessageSpacing,
+                            bottomInset = inputBarHeight + ConversationBottomSpacing,
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
@@ -439,11 +440,12 @@ private fun Conversation(
     val lastIndex = messages.size + (if (replyError != null) 1 else 0) - 1
     // The number of messages the list has seen. A send appends the user's message, which is how a send is recognized.
     var seenCount by remember { mutableIntStateOf(messages.size) }
+    var lastItemHeight by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     // The animated scroll that follows a send. It runs in its own job, because the effect below restarts with every
     // streamed fragment and would otherwise cut the animation short.
     var sendScroll by remember { mutableStateOf<Job?>(null) }
-    LaunchedEffect(messages, replyError, bottomInset) {
+    LaunchedEffect(messages, replyError, bottomInset, lastItemHeight) {
         val sent = messages.size > seenCount && messages[seenCount].role == ChatRole.USER
         seenCount = messages.size
         if (lastIndex < 0) return@LaunchedEffect
@@ -492,7 +494,14 @@ private fun Conversation(
                 count = messages.size,
                 key = { position -> position },
             ) { position ->
-                MessageBubble(messages[position])
+                MessageBubble(
+                    message = messages[position],
+                    modifier = if (position == lastIndex) {
+                        Modifier.onSizeChanged { lastItemHeight = it.height }
+                    } else {
+                        Modifier
+                    },
+                )
             }
             if (replyError != null) {
                 item(key = "reply-error") {
@@ -500,6 +509,7 @@ private fun Conversation(
                         text = replyError.message(),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.onSizeChanged { lastItemHeight = it.height },
                     )
                 }
             }
@@ -571,11 +581,11 @@ private val FollowBottomThreshold = 48.dp
  * the left and is drawn as [AssistantReply].
  */
 @Composable
-private fun MessageBubble(message: ChatMessage) {
+private fun MessageBubble(message: ChatMessage, modifier: Modifier = Modifier) {
     val style = MaterialTheme.typography.bodyLarge
     val textColor = MaterialTheme.colorScheme.onSurface
     if (message.role == ChatRole.USER) {
-        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+        Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
             Column(
                 modifier = Modifier.widthIn(max = MaxBubbleWidth),
                 horizontalAlignment = Alignment.End,
@@ -611,7 +621,7 @@ private fun MessageBubble(message: ChatMessage) {
             text = message.content,
             style = style,
             color = replyTextColor(),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = modifier.fillMaxWidth(),
         )
     }
 }
