@@ -30,12 +30,12 @@ import androidx.compose.ui.unit.dp
 import com.example.aichat.R
 
 /**
- * The reasoning of the model as a card. It starts expanded, and the arrow in its header collapses and expands it. The
+ * The reasoning of the model as a card. It starts collapsed, and the arrow in its header expands and collapses it. The
  * state is kept while the reply stays in composition.
  */
 @Composable
 internal fun ReplyReasoning(text: String, style: TextStyle, modifier: Modifier = Modifier) {
-    var expanded by rememberSaveable { mutableStateOf(true) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
     ReasoningCard(
         text = text,
         style = style,
