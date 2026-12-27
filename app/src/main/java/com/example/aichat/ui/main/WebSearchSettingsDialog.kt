@@ -160,7 +160,6 @@ private fun MaxResultsField(
         isError = !valid,
         supportingText = if (valid) null else { { MaxResultsRangeHint() } },
         shape = OutlinedTextFieldDefaults.roundedShape,
-        colors = OutlinedTextFieldDefaults.tonalColors(),
     )
 }
 
