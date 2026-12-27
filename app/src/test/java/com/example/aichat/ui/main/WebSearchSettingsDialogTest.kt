@@ -1,8 +1,8 @@
 package com.example.aichat.ui.main
 
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -72,7 +72,7 @@ class WebSearchSettingsDialogTest {
     fun theMaxResultsFieldShowsTheSavedCount() {
         setDialog(maxResults = 7)
 
-        composeTestRule.onNode(hasSetTextAction()).assertTextEquals("7")
+        assertMaxResultsText("7")
     }
 
     @Test
@@ -83,7 +83,7 @@ class WebSearchSettingsDialogTest {
         composeTestRule.onNode(hasSetTextAction()).performTextReplacement("1a")
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNode(hasSetTextAction()).assertTextEquals("5")
+        assertMaxResultsText("5")
         assertEquals(emptyList<Int>(), counts)
     }
 
@@ -94,7 +94,7 @@ class WebSearchSettingsDialogTest {
         composeTestRule.onNode(hasSetTextAction()).performTextReplacement("123")
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNode(hasSetTextAction()).assertTextEquals("5")
+        assertMaxResultsText("5")
     }
 
     @Test
@@ -119,6 +119,12 @@ class WebSearchSettingsDialogTest {
         composeTestRule.onNodeWithText(context.getString(R.string.web_search_max_results_range, MaxWebSearchResults))
             .assertIsDisplayed()
         assertEquals(emptyList<Int>(), counts)
+    }
+
+    private fun assertMaxResultsText(expected: String) {
+        val text = composeTestRule.onNode(hasSetTextAction()).fetchSemanticsNode()
+            .config[SemanticsProperties.EditableText].text
+        assertEquals(expected, text)
     }
 
     private fun engineLabel(engine: WebSearchEngine): String = context.getString(engine.labelRes())

@@ -13,10 +13,13 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextFieldLabelPosition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -130,6 +133,7 @@ private fun availableEngines(nativeSearchAvailable: Boolean): List<WebSearchEngi
  * A text field that accepts only digits, up to [MaxResultsDigits] of them. Each count that is in range is passed to
  * [onMaxResultsChange] as it is typed. The field starts with [maxResults], and the first value is not saved again.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MaxResultsField(
     maxResults: Int,
@@ -144,24 +148,20 @@ private fun MaxResultsField(
             .collect { count -> if (count != null) currentOnMaxResultsChange(count) }
     }
     val valid = state.text.toString().toResultCount() != null
-    Column {
-        Text(
-            text = stringResource(R.string.web_search_max_results),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Spacer(Modifier.height(WebSearchDialogLabelGap))
-        OutlinedTextField(
-            state = state,
-            modifier = Modifier.fillMaxWidth(),
-            textStyle = MaterialTheme.typography.bodyLarge,
-            lineLimits = TextFieldLineLimits.SingleLine,
-            inputTransformation = DigitsOnly,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            isError = !valid,
-            supportingText = if (valid) null else { { MaxResultsRangeHint() } },
-        )
-    }
+    OutlinedTextField(
+        state = state,
+        modifier = Modifier.fillMaxWidth(),
+        textStyle = MaterialTheme.typography.bodyLarge,
+        label = { Text(stringResource(R.string.web_search_max_results)) },
+        labelPosition = TextFieldLabelPosition.Inside(),
+        lineLimits = TextFieldLineLimits.SingleLine,
+        inputTransformation = DigitsOnly,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        isError = !valid,
+        supportingText = if (valid) null else { { MaxResultsRangeHint() } },
+        shape = OutlinedTextFieldDefaults.roundedShape,
+        colors = OutlinedTextFieldDefaults.tonalColors(),
+    )
 }
 
 @Composable
