@@ -1,25 +1,28 @@
 package com.example.aichat.ui.settings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedSecureTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Text
@@ -53,6 +56,9 @@ import kotlinx.coroutines.flow.drop
 private val SettingsHorizontalPadding = 16.dp
 private val SettingsRowVerticalPadding = 12.dp
 private val SettingsRowGap = 16.dp
+private val AudioModelValueMaxWidth = 120.dp
+private val KeyFieldMinHeight = 48.dp
+private val KeyFieldVerticalPadding = 4.dp
 
 /**
  * Settings screen under a large top bar. The title collapses into a small bar as the screen scrolls. Each change
@@ -166,8 +172,11 @@ private fun OpenRouterKeyRow(
         Spacer(Modifier.width(SettingsRowGap))
         OutlinedSecureTextField(
             state = keyState,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = KeyFieldMinHeight),
             textStyle = MaterialTheme.typography.bodyLarge,
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = KeyFieldVerticalPadding),
             // Hidden is set explicitly so the key stays masked even when the system shows passwords.
             textObfuscationMode = if (keyVisible) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
             trailingIcon = {
@@ -182,45 +191,45 @@ private fun OpenRouterKeyRow(
                     )
                 }
             },
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                unfocusedBorderColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            ),
         )
     }
 }
 
 /**
- * The transcribe model label on the left and the chosen model's name on a button on the right. Tapping the button
- * opens the add microphone model sheet.
+ * The microphone model list item shows its purpose and chosen model. Tapping the row opens the add microphone model
+ * sheet.
  */
 @Composable
 private fun AudioModelRow(
     audioModel: OpenRouterModel?,
     onClick: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = SettingsHorizontalPadding, vertical = SettingsRowVerticalPadding),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = stringResource(R.string.settings_microphone_model),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Spacer(Modifier.width(SettingsRowGap))
-        OutlinedButton(
-            onClick = onClick,
-            modifier = Modifier.weight(1f),
-        ) {
+    ListItem(
+        supportingContent = {
             Text(
-                text = audioModel?.let(::modelDisplayName) ?: stringResource(R.string.select_model),
-                style = MaterialTheme.typography.bodyLarge,
+                text = stringResource(R.string.settings_microphone_model_supporting),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-        }
+        },
+        trailingContent = {
+            Text(
+                text = audioModel?.let(::modelDisplayName) ?: stringResource(R.string.select_model),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = AudioModelValueMaxWidth),
+            )
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+    ) {
+        Text(
+            text = stringResource(R.string.settings_microphone_model),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

@@ -2,14 +2,18 @@ package com.example.aichat.ui.settings
 
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
 import com.example.aichat.R
 import com.example.aichat.data.models.ModelArchitecture
 import com.example.aichat.data.models.OpenRouterModel
@@ -42,6 +46,13 @@ class SettingsContentTest {
 
         assertTrue(field.left >= label.right)
         assertEquals(label.center.y, field.center.y, 1f)
+    }
+
+    @Test
+    fun theKeyFieldIsFortyEightDpAtTheDefaultFontSize() {
+        setSettingsContent()
+
+        composeTestRule.onNode(hasSetTextAction()).assertHeightIsEqualTo(48.dp)
     }
 
     @Test
@@ -97,25 +108,27 @@ class SettingsContentTest {
     }
 
     @Test
-    fun theTranscribeModelRowIsLabelled() {
+    fun theMicrophoneModelRowHasLabelAndSupportingText() {
         setSettingsContent()
 
-        composeTestRule.onNodeWithText("Microphone model").assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.settings_microphone_model)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.settings_microphone_model_supporting))
+            .assertIsDisplayed()
     }
 
     @Test
-    fun theTranscribeModelButtonShowsTheChosenModelName() {
+    fun theMicrophoneModelRowShowsTheChosenModelName() {
         setSettingsContent(uiState = SettingsUiState(audioModel = GPT_AUDIO))
 
         composeTestRule.onNodeWithText("GPT-4o Audio").assertIsDisplayed()
     }
 
     @Test
-    fun theTranscribeModelButtonAsksToOpenTheSheet() {
+    fun theMicrophoneModelRowAsksToOpenTheSheet() {
         var opened = false
         setSettingsContent(onAudioModelClick = { opened = true })
 
-        composeTestRule.onNodeWithText(context.getString(R.string.select_model)).performClick()
+        composeTestRule.onNodeWithText(context.getString(R.string.select_model)).performTouchInput { click() }
 
         assertTrue(opened)
     }

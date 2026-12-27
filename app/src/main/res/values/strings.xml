@@ -26,6 +26,7 @@
     <string name="settings">Settings</string>
     <string name="settings_openrouter_key">OpenRouter Key</string>
     <string name="settings_microphone_model">Microphone model</string>
+    <string name="settings_microphone_model_supporting">For voice input in the message field.</string>
     <string name="add_microphone_model">Add microphone model</string>
     <string name="back">Back</string>
     <string name="show_openrouter_key">Show key</string>
