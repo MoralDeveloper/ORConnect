@@ -3,7 +3,6 @@ package com.example.aichat.ui.main
 import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -37,7 +36,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -370,7 +369,7 @@ class InputBarTest {
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
         composeTestRule.waitForIdle()
 
-        val expectedWidth = with(composeTestRule.density) { inputBarMenuToolbarWidth(false).toPx() }
+        val expectedWidth = with(composeTestRule.density) { inputBarMenuSize(false, Dp.Infinity).width.toPx() }
         assertEquals(expectedWidth, barWidth(), 0.5f)
         assertTrue(barWidth() < initialWidth)
         val bar = composeTestRule.onNodeWithTag(InputBarTestTag).fetchSemanticsNode().boundsInRoot
@@ -393,7 +392,7 @@ class InputBarTest {
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
         composeTestRule.waitForIdle()
 
-        val expectedWidth = with(composeTestRule.density) { inputBarMenuToolbarWidth(true).toPx() }
+        val expectedWidth = with(composeTestRule.density) { inputBarMenuSize(true, Dp.Infinity).width.toPx() }
         assertEquals(expectedWidth, barWidth(), 0.5f)
         assertTrue(barWidth() < initialWidth)
         val bar = composeTestRule.onNodeWithTag(InputBarTestTag).fetchSemanticsNode().boundsInRoot
@@ -637,22 +636,6 @@ class InputBarTest {
     }
 
     @Test
-    fun openingTheMenuKeepsTheBarAndPlusButtonVerticallyInPlace() {
-        showInputBar()
-        val before = barAndPlusBounds()
-
-        composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
-        composeTestRule.waitForIdle()
-
-        val after = barAndPlusBounds()
-        before.zip(after).forEach { (old, new) ->
-            assertEquals(old.center.y, new.center.y, 0.5f)
-            assertEquals(old.top, new.top, 0.5f)
-            assertEquals(old.bottom, new.bottom, 0.5f)
-        }
-    }
-
-    @Test
     fun theOpenPlusMenuSurvivesAStateRestore() {
         val restorationTester = StateRestorationTester(composeTestRule)
         restorationTester.setContent {
@@ -707,30 +690,91 @@ class InputBarTest {
     }
 
     @Test
-    fun theMenuIconsScrollSidewaysOnANarrowBar() {
+    @Config(qualifiers = "w320dp-h700dp")
+    fun theMenuIconsShrinkWhenTheWindowIsTooNarrowForThemAtFullSize() {
+        showInputBar(modelSelected = true)
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
+        composeTestRule.waitForIdle()
+
+        val menu = inputBarMenuSize(modelSelected = true, availableWidth = 320.dp - 16.dp)
+        assertTrue(menu.buttonSize < 48.dp)
+        assertEquals(with(composeTestRule.density) { (320.dp - 16.dp).toPx() }, barWidth(), 0.5f)
+        val bar = composeTestRule.onNodeWithTag(InputBarTestTag).fetchSemanticsNode().boundsInRoot
+        listOf(R.string.camera, R.string.gallery, R.string.files, R.string.chat_settings, R.string.model_settings)
+            .forEach { label ->
+                val icon = composeTestRule.onNodeWithContentDescription(context.getString(label))
+                    .fetchSemanticsNode().boundsInRoot
+                assertTrue(icon.left >= bar.left)
+                assertTrue(icon.right <= bar.right)
+                assertEquals(with(composeTestRule.density) { menu.buttonSize.toPx() }, icon.width, 1f)
+            }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h700dp")
+    fun theMenuWidensTheBarPastItsParentUpToTheScreenMargins() {
         composeTestRule.setContent {
             AIChatTheme {
-                Box(modifier = Modifier.width(280.dp).fillMaxHeight(), contentAlignment = Alignment.BottomCenter) {
-                    InputBarContent(
-                        fieldState = rememberTextFieldState(),
-                        showPlaceholder = true,
-                        expansion = 0.dp,
-                        menuExpanded = true,
-                        onMenuExpandedChange = {},
-                        modelSelected = true,
-                    )
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                    Box(modifier = Modifier.width(200.dp)) {
+                        InputBarContent(
+                            fieldState = rememberTextFieldState(),
+                            showPlaceholder = true,
+                            expansion = 0.dp,
+                            menuExpanded = true,
+                            onMenuExpandedChange = {},
+                            modelSelected = true,
+                        )
+                    }
                 }
             }
         }
-
-        assertEquals(with(composeTestRule.density) { 280.dp.toPx() }, barWidth(), 0.5f)
-        // Five icons do not fit in 280dp, so the last one is out of view until the row is dragged sideways.
-        composeTestRule.onNodeWithTag(InputBarTestTag).performTouchInput {
-            swipe(start = Offset(width * 0.7f, height / 2f), end = Offset(width * 0.1f, height / 2f))
-        }
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithContentDescription(context.getString(R.string.model_settings)).assertIsDisplayed()
+        val bar = composeTestRule.onNodeWithTag(InputBarTestTag).fetchSemanticsNode().boundsInRoot
+        assertEquals(with(composeTestRule.density) { 8.dp.toPx() }, bar.left, 0.5f)
+        assertEquals(with(composeTestRule.density) { 312.dp.toPx() }, bar.right, 0.5f)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h800dp")
+    fun theBarHeightAndWidthAnimateTogetherWhenTheMenuOpens() {
+        // Three lines make the idle bar taller than the menu, so the height has a change to animate through.
+        input.value = "first\nsecond\nthird"
+        showInputBar()
+        val idleWidth = barWidth()
+        val idleHeight = barHeight()
+        composeTestRule.mainClock.autoAdvance = false
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
+        composeTestRule.mainClock.advanceTimeBy(40)
+        composeTestRule.waitForIdle()
+        val midWidth = barWidth()
+        val midHeight = barHeight()
+
+        composeTestRule.mainClock.autoAdvance = true
+        composeTestRule.waitForIdle()
+        val menuWidth = barWidth()
+        val menuHeight = barHeight()
+
+        assertTrue(midWidth > menuWidth && midWidth < idleWidth)
+        assertTrue(midHeight > menuHeight && midHeight < idleHeight)
+    }
+
+    @Test
+    fun openingTheMenuKeepsThePlusButtonInPlaceAndTheBarBottomFixed() {
+        showInputBar()
+        val before = barAndPlusBounds()
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
+        composeTestRule.waitForIdle()
+
+        val after = barAndPlusBounds()
+        // The bar grows and shrinks from its bottom edge, while the plus button keeps its place.
+        assertEquals(before[0].bottom, after[0].bottom, 0.5f)
+        assertEquals(before[1].top, after[1].top, 0.5f)
+        assertEquals(before[1].center.y, after[1].center.y, 0.5f)
+        assertEquals(before[1].bottom, after[1].bottom, 0.5f)
     }
 
     @Test

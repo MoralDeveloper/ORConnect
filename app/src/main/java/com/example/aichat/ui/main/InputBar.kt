@@ -9,11 +9,9 @@ import androidx.activity.result.contract.ActivityResultContracts.PickMultipleVis
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,7 +27,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -76,10 +73,12 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -125,6 +124,9 @@ private val TrailingButtonGap = 6.dp
 private val MenuIconGap = 8.dp
 private val ToolbarContentStartPadding = 18.dp
 private val ToolbarContentEndPadding = 20.dp
+
+// The plus menu may widen the bar up to this far from each screen edge. Its buttons shrink to fit inside that.
+private val InputBarMenuScreenMargin = 8.dp
 
 // The row of picked media sits above the controls. Each thumbnail is 150dp wide and 50dp tall. The row starts
 // MediaRowTop below the top of the bar, and the first thumbnail starts under the plus glyph, which is inset by
@@ -409,22 +411,36 @@ internal fun InputBarContent(
     } else {
         MaterialTheme.colorScheme.onSurface
     }
-    val wrapToolbarWidth = menuExpanded && menuSlideProgress >= 1f
-    val outerWidthModifier = if (wrapToolbarWidth) {
-        Modifier.widthIn(max = inputBarMenuToolbarWidth(modelSelected))
-    } else {
-        Modifier.fillMaxWidth().expandedWidth(expansion)
-    }
+    // The plus menu's buttons take the window width less the screen margins. They shrink when the full row is wider.
+    val containerWidth = LocalWindowInfo.current.containerSize.width
+    val menu = inputBarMenuSize(
+        modelSelected = modelSelected,
+        availableWidth = if (containerWidth > 0) {
+            with(density) { containerWidth.toDp() } - InputBarMenuScreenMargin * 2
+        } else {
+            Dp.Infinity
+        },
+    )
+    val plusSize by animateDpAsState(
+        targetValue = if (menuExpanded) menu.buttonSize else ActionButtonSize,
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "input bar plus size",
+    )
+    // The text controls are measured while the menu is closed. While the menu moves, the controls animate between
+    // that height and the menu's button height, so the bar's height moves with its width.
+    var textControlsHeight by remember { mutableStateOf(ActionButtonSize) }
+    val controlsHeight by animateDpAsState(
+        targetValue = if (menuExpanded) menu.buttonSize else textControlsHeight,
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "input bar controls height",
+    )
+    val menuMoving = menuSlideProgress > 0f && menuSlideProgress < 1f
     Box(
-        modifier = modifier
-            .then(
-                if (menuExpanded || menuSlideProgress > 0f) {
-                    Modifier.animateContentSize(animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec())
-                } else {
-                    Modifier
-                },
-            )
-            .then(outerWidthModifier),
+        modifier = modifier.fillMaxWidth().barWidth(
+            extra = expansion,
+            menuWidth = menu.width,
+            progress = menuSlideProgress,
+        ),
     ) {
         HorizontalFloatingToolbar(
             expanded = true,
@@ -469,7 +485,7 @@ internal fun InputBarContent(
                     IconToggleButton(
                         checked = menuExpanded,
                         onCheckedChange = onMenuExpandedChange,
-                        modifier = Modifier.size(ActionButtonSize),
+                        modifier = Modifier.size(plusSize),
                         colors = IconButtonDefaults.iconToggleButtonColors(
                             containerColor = Color.Transparent,
                             contentColor = toolbarContentColor,
@@ -480,16 +496,23 @@ internal fun InputBarContent(
                         Icon(
                             painter = painterResource(if (menuExpanded) R.drawable.ic_close else R.drawable.ic_add),
                             contentDescription = stringResource(R.string.add),
-                            modifier = Modifier.size(ActionIconSize),
+                            modifier = Modifier.size(plusSize * (ActionIconSize / ActionButtonSize)),
                         )
                     }
                     Box(
-                        modifier = Modifier.weight(1f).clipToBounds(),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clipToBounds()
+                            .then(if (menuMoving) Modifier.height(controlsHeight) else Modifier)
+                            .onSizeChanged {
+                                if (menuSlideProgress == 0f) textControlsHeight = with(density) { it.height.toDp() }
+                            },
                         contentAlignment = Alignment.BottomStart,
                     ) {
                         if (menuExpanded || menuSlideProgress > 0f) {
                             InputBarMenuIcons(
                                 modelSelected = modelSelected,
+                                menu = menu,
                                 contentColor = toolbarContentColor,
                                 // Only the menu's own target state takes input, so a fading layer cannot be tapped.
                                 enabled = menuExpanded,
@@ -627,11 +650,12 @@ internal fun InputBarContent(
 
 /**
  * The plus menu's actions as icons in a row, in place of the text field. Each icon is named only for screen
- * readers, so no text sits beside it. The row scrolls sideways on narrow windows, so every icon can be reached.
+ * readers, so no text sits beside it. The buttons are sized by [menu], so they fit the bar on a narrow window.
  */
 @Composable
 private fun InputBarMenuIcons(
     modelSelected: Boolean,
+    menu: InputBarMenuSize,
     contentColor: Color,
     enabled: Boolean,
     modifier: Modifier = Modifier,
@@ -643,28 +667,28 @@ private fun InputBarMenuIcons(
     onModelSettingsClick: () -> Unit,
 ) {
     Row(
-        modifier = modifier.horizontalScroll(rememberScrollState()),
+        modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(MenuIconGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        InputBarMenuIcon(R.string.camera, R.drawable.ic_photo_camera, contentColor, enabled) {
+        InputBarMenuIcon(R.string.camera, R.drawable.ic_photo_camera, menu, contentColor, enabled) {
             onMenuExpandedChange(false)
             onCameraClick()
         }
-        InputBarMenuIcon(R.string.gallery, R.drawable.ic_image, contentColor, enabled) {
+        InputBarMenuIcon(R.string.gallery, R.drawable.ic_image, menu, contentColor, enabled) {
             onMenuExpandedChange(false)
             onGalleryClick()
         }
-        InputBarMenuIcon(R.string.files, R.drawable.ic_folder, contentColor, enabled) {
+        InputBarMenuIcon(R.string.files, R.drawable.ic_folder, menu, contentColor, enabled) {
             onMenuExpandedChange(false)
             onFilesClick()
         }
-        InputBarMenuIcon(R.string.chat_settings, R.drawable.ic_settings, contentColor, enabled) {
+        InputBarMenuIcon(R.string.chat_settings, R.drawable.ic_settings, menu, contentColor, enabled) {
             onMenuExpandedChange(false)
             onChatSettingsClick()
         }
         if (modelSelected) {
-            InputBarMenuIcon(R.string.model_settings, R.drawable.ic_tune, contentColor, enabled) {
+            InputBarMenuIcon(R.string.model_settings, R.drawable.ic_tune, menu, contentColor, enabled) {
                 onMenuExpandedChange(false)
                 onModelSettingsClick()
             }
@@ -677,6 +701,7 @@ private fun InputBarMenuIcons(
 private fun InputBarMenuIcon(
     @StringRes label: Int,
     @DrawableRes icon: Int,
+    menu: InputBarMenuSize,
     contentColor: Color,
     enabled: Boolean,
     onClick: () -> Unit,
@@ -684,12 +709,13 @@ private fun InputBarMenuIcon(
     IconButton(
         onClick = onClick,
         enabled = enabled,
+        modifier = Modifier.size(menu.buttonSize),
         colors = IconButtonDefaults.iconButtonColors(contentColor = contentColor),
     ) {
         Icon(
             painter = painterResource(icon),
             contentDescription = stringResource(label),
-            modifier = Modifier.size(ActionIconSize),
+            modifier = Modifier.size(menu.iconSize),
         )
     }
 }
@@ -716,10 +742,25 @@ private fun PickedMediaItem(uri: Uri, onRemove: () -> Unit) {
     }
 }
 
-internal fun inputBarMenuToolbarWidth(modelSelected: Boolean): Dp {
+/** The plus menu's size. [width] is the bar's width while the menu is open, and [buttonSize] sizes its buttons. */
+internal class InputBarMenuSize(val width: Dp, val buttonSize: Dp) {
+    /** The icon keeps the same proportion to its button as the default sizes do. */
+    val iconSize: Dp get() = buttonSize * (ActionIconSize / ActionButtonSize)
+}
+
+/**
+ * The plus menu's size inside [availableWidth]. The buttons keep their full size when the row fits. Otherwise the
+ * buttons, and their icons with them, shrink until the row fills [availableWidth]. The plus button counts as a button,
+ * and the paddings and gaps keep their size.
+ */
+internal fun inputBarMenuSize(modelSelected: Boolean, availableWidth: Dp): InputBarMenuSize {
     val iconCount = if (modelSelected) 5 else 4
-    return ToolbarContentStartPadding + ToolbarContentEndPadding + ActionButtonSize +
-        ActionButtonSize * iconCount + MenuIconGap * (iconCount - 1)
+    val buttonCount = iconCount + 1
+    val fixedWidth = ToolbarContentStartPadding + ToolbarContentEndPadding + MenuIconGap * (iconCount - 1)
+    val fullWidth = fixedWidth + ActionButtonSize * buttonCount
+    if (fullWidth <= availableWidth) return InputBarMenuSize(width = fullWidth, buttonSize = ActionButtonSize)
+    val buttonSize = ((availableWidth - fixedWidth) / buttonCount).coerceAtLeast(0.dp)
+    return InputBarMenuSize(width = availableWidth, buttonSize = buttonSize)
 }
 
 private fun Modifier.menuSlide(progress: Float): Modifier = layout { measurable, constraints ->
@@ -733,15 +774,18 @@ private fun Modifier.menuSlide(progress: Float): Modifier = layout { measurable,
 }
 
 /**
- * Widens the content by [extra] in total, half on each side, and keeps the width the parent reserves for it.
- * The content is centered on the parent and may extend past its bounds.
+ * Sizes the content to the idle bar widened by [extra], and to [menuWidth] while the plus menu is open. [progress]
+ * moves between the two, so the width animates with the menu. The content is centered on the parent and may extend
+ * past its bounds, and the parent keeps the width it was given.
  */
-private fun Modifier.expandedWidth(extra: Dp): Modifier = layout { measurable, constraints ->
-    val extraPx = extra.roundToPx()
-    val width = constraints.maxWidth + extraPx
+private fun Modifier.barWidth(extra: Dp, menuWidth: Dp, progress: Float): Modifier = layout { measurable, constraints ->
+    val parentWidth = constraints.maxWidth
+    val idleWidth = parentWidth + extra.roundToPx()
+    val fraction = progress.coerceIn(0f, 1f)
+    val width = (idleWidth + (menuWidth.roundToPx() - idleWidth) * fraction).roundToInt().coerceAtLeast(0)
     val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
-    layout(constraints.maxWidth, placeable.height) {
-        placeable.placeRelative(x = -extraPx / 2, y = 0)
+    layout(parentWidth, placeable.height) {
+        placeable.placeRelative(x = (parentWidth - width) / 2, y = 0)
     }
 }
 
