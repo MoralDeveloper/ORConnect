@@ -171,6 +171,8 @@ fun MainScreen(
             onMediaRemove = viewModel::onMediaRemoved,
             onSend = viewModel::onSend,
             onStop = viewModel::onStopReply,
+            onRetryReply = viewModel::onRetryReply,
+            onDeleteReply = viewModel::onDeleteReply,
             onAddModelOpenChange = viewModel::onAddModelOpenChange,
             onModelMenuOpenChange = viewModel::onModelMenuOpenChange,
             onModelRemove = viewModel::onModelRemove,
@@ -297,6 +299,8 @@ fun MainContent(
     onOpenSettings: () -> Unit,
     onChatSettingsOpenChange: (Boolean) -> Unit = {},
     onModelSettingsOpenChange: (Boolean) -> Unit = {},
+    onRetryReply: () -> Unit = {},
+    onDeleteReply: () -> Unit = {},
 ) {
     val density = LocalDensity.current
     var headerHeight by remember { mutableStateOf(0.dp) }
@@ -331,6 +335,8 @@ fun MainContent(
                             messages = content.messages,
                             replyError = content.replyError,
                             replying = content.replying,
+                            onRetryReply = onRetryReply,
+                            onDeleteReply = onDeleteReply,
                             topInset = headerHeight + MessageSpacing,
                             bottomInset = inputBarHeight + ConversationBottomSpacing,
                             modifier = Modifier.fillMaxSize(),
@@ -402,6 +408,8 @@ private fun Conversation(
     messages: List<ChatMessage>,
     replyError: ReplyError?,
     replying: Boolean,
+    onRetryReply: () -> Unit,
+    onDeleteReply: () -> Unit,
     topInset: Dp,
     bottomInset: Dp,
     modifier: Modifier = Modifier,
@@ -494,8 +502,15 @@ private fun Conversation(
                 count = messages.size,
                 key = { position -> position },
             ) { position ->
+                val message = messages[position]
                 MessageBubble(
-                    message = messages[position],
+                    message = message,
+                    actionsVisible = !replying &&
+                        position == messages.lastIndex &&
+                        message.role == ChatRole.ASSISTANT &&
+                        message.content.isNotEmpty(),
+                    onRetryReply = onRetryReply,
+                    onDeleteReply = onDeleteReply,
                     modifier = if (position == lastIndex) {
                         Modifier.onSizeChanged { lastItemHeight = it.height }
                     } else {
@@ -581,7 +596,13 @@ private val FollowBottomThreshold = 48.dp
  * the left and is drawn as [AssistantReply].
  */
 @Composable
-private fun MessageBubble(message: ChatMessage, modifier: Modifier = Modifier) {
+private fun MessageBubble(
+    message: ChatMessage,
+    actionsVisible: Boolean = false,
+    onRetryReply: () -> Unit = {},
+    onDeleteReply: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
     val style = MaterialTheme.typography.bodyLarge
     val textColor = MaterialTheme.colorScheme.onSurface
     if (message.role == ChatRole.USER) {
@@ -617,12 +638,21 @@ private fun MessageBubble(message: ChatMessage, modifier: Modifier = Modifier) {
             }
         }
     } else {
-        AssistantReply(
-            text = message.content,
-            style = style,
-            color = replyTextColor(),
-            modifier = modifier.fillMaxWidth(),
-        )
+        Column(modifier = modifier.fillMaxWidth()) {
+            AssistantReply(
+                text = message.content,
+                style = style,
+                color = replyTextColor(),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (actionsVisible) {
+                AssistantReplyActions(
+                    text = message.content,
+                    onRetryReply = onRetryReply,
+                    onDeleteReply = onDeleteReply,
+                )
+            }
+        }
     }
 }
 

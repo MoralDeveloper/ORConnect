@@ -191,6 +191,67 @@ class MainContentTest {
     }
 
     @Test
+    fun aCompletedLatestAssistantReplyShowsItsActions() {
+        var retryCount = 0
+        var deleteCount = 0
+        setMain(
+            MainUiState(
+                messages = listOf(
+                    ChatMessage(ChatRole.USER, "What is Kotlin?"),
+                    ChatMessage(ChatRole.ASSISTANT, "A programming language."),
+                ),
+                currentChatId = "completed",
+            ),
+            onRetryReply = { retryCount++ },
+            onDeleteReply = { deleteCount++ },
+        )
+
+        listOf(R.string.copy_reply, R.string.retry_reply, R.string.delete_reply).forEach { label ->
+            composeTestRule.onNodeWithContentDescription(context.getString(label)).assertIsDisplayed()
+        }
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.retry_reply)).performClick()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.delete_reply)).performClick()
+        assertEquals(1, retryCount)
+        assertEquals(1, deleteCount)
+    }
+
+    @Test
+    fun aStreamingAssistantReplyShowsNoActions() {
+        setMain(
+            MainUiState(
+                messages = listOf(
+                    ChatMessage(ChatRole.USER, "What is Kotlin?"),
+                    ChatMessage(ChatRole.ASSISTANT, "A programming"),
+                ),
+                replying = true,
+                currentChatId = "streaming-actions",
+            ),
+        )
+
+        listOf(R.string.copy_reply, R.string.retry_reply, R.string.delete_reply).forEach { label ->
+            composeTestRule.onAllNodesWithContentDescription(context.getString(label)).assertCountEquals(0)
+        }
+    }
+
+    @Test
+    fun anOlderAssistantReplyShowsNoActions() {
+        setMain(
+            MainUiState(
+                messages = listOf(
+                    ChatMessage(ChatRole.USER, "What is Kotlin?"),
+                    ChatMessage(ChatRole.ASSISTANT, "A programming language."),
+                    ChatMessage(ChatRole.USER, "Tell me more"),
+                ),
+                currentChatId = "older-actions",
+            ),
+        )
+
+        listOf(R.string.copy_reply, R.string.retry_reply, R.string.delete_reply).forEach { label ->
+            composeTestRule.onAllNodesWithContentDescription(context.getString(label)).assertCountEquals(0)
+        }
+    }
+
+    @Test
     fun aSentImageShowsAboveItsTextAtTheEndOfTheBubble() {
         val imageDescription = context.getString(R.string.sent_image_description)
         setMain(
@@ -655,6 +716,8 @@ class MainContentTest {
         onModelRemove: () -> Unit = {},
         onChatsOpenChange: (Boolean) -> Unit = {},
         onNewChat: () -> Unit = {},
+        onRetryReply: () -> Unit = {},
+        onDeleteReply: () -> Unit = {},
     ): (MainUiState) -> Unit {
         var state by mutableStateOf(uiState)
         composeTestRule.setContent {
@@ -670,6 +733,8 @@ class MainContentTest {
                         onChatsOpenChange = onChatsOpenChange,
                         onNewChat = onNewChat,
                         onOpenSettings = {},
+                        onRetryReply = onRetryReply,
+                        onDeleteReply = onDeleteReply,
                     )
                 }
             }

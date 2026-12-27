@@ -496,6 +496,49 @@ class MainViewModel(
         replyJob?.cancel()
     }
 
+    fun onRetryReply() {
+        val state = _uiState.value
+        val chatId = state.currentChatId
+        val reply = state.messages.lastOrNull()
+        if (state.replying || chatId == null || reply == null || reply.role != ChatRole.ASSISTANT) return
+        val history = state.messages.dropLast(1)
+        if (history.lastOrNull()?.role != ChatRole.USER) return
+        val model = state.selectedModel
+        val apiKey = settingsRepository.loadOpenRouterKey()
+        if (model == null || apiKey.isBlank()) {
+            val problem = if (model == null) ReplyError.NoModelSelected else ReplyError.MissingApiKey
+            _uiState.update { it.copy(replyError = problem) }
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                replying = true,
+                replyError = null,
+                messages = history + ChatMessage(ChatRole.ASSISTANT, ""),
+            )
+        }
+        replyJob = viewModelScope.launch {
+            try {
+                saveChat(chatId, history, model)
+                streamReply(apiKey, model, state, history, chatId, offerChatTitle = false)
+            } finally {
+                _uiState.update { it.copy(replying = false) }
+            }
+        }
+    }
+
+    fun onDeleteReply() {
+        val state = _uiState.value
+        val chatId = state.currentChatId
+        val reply = state.messages.lastOrNull()
+        if (state.replying || chatId == null || reply == null || reply.role != ChatRole.ASSISTANT) return
+        val messages = state.messages.dropLast(1)
+        val model = state.selectedModel ?: state.chats.firstOrNull { it.id == chatId }?.model
+        _uiState.update { it.copy(messages = messages, replyError = null) }
+        viewModelScope.launch { saveChat(chatId, messages, model) }
+    }
+
     /** Reads the picked items on the storage thread, in the order they were picked. */
     private suspend fun readPickedMedia(media: List<Uri>): List<MediaRead> =
         withContext(storageDispatcher) { media.map(readMedia) }
@@ -604,6 +647,7 @@ class MainViewModel(
         settings: MainUiState,
         history: List<ChatMessage>,
         chatId: String,
+        offerChatTitle: Boolean = true,
     ) {
         val reply = StringBuilder()
         var problem: ReplyError? = null
@@ -625,7 +669,7 @@ class MainViewModel(
                 shell = settings.shellEnabled,
                 datetime = settings.datetimeEnabled,
                 dateTimeZone = settings.dateTimeZone,
-                nameChat = history.count { it.role == ChatRole.USER } == 1,
+                nameChat = offerChatTitle && history.count { it.role == ChatRole.USER } == 1,
                 onChatTitle = { namedTitle = it },
                 zeroDataRetention = settings.zeroDataRetentionEnabled,
                 streaming = settings.streamingEnabled,
@@ -677,7 +721,7 @@ class MainViewModel(
     private suspend fun saveChat(
         chatId: String,
         messages: List<ChatMessage>,
-        model: OpenRouterModel,
+        model: OpenRouterModel?,
         namedTitle: String? = null,
     ) {
         val title = namedTitle ?: _uiState.value.chats.firstOrNull { it.id == chatId }?.title ?: chatTitle(messages)

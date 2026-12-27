@@ -413,6 +413,76 @@ class MainViewModelTest {
     }
 
     @Test
+    fun retryingReplacesTheLastReplyAndSavesTheNewOne() {
+        viewModel.onModelSelect(GPT)
+        chatService.reply = flowOf("First")
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        chatService.reply = flowOf("Second")
+
+        viewModel.onRetryReply()
+
+        val state = viewModel.uiState.value
+        assertEquals(listOf(USER_HI, ChatMessage(ChatRole.ASSISTANT, "Second")), state.messages)
+        assertEquals(2, chatService.requests.size)
+        assertEquals(listOf(USER_HI), chatService.requests.last().messages)
+        assertFalse(chatService.requests.last().nameChat)
+        assertFalse(state.replying)
+        assertEquals(state.messages, savedMessagesOf(state.chats.single().id))
+    }
+
+    @Test
+    fun retryingWhenTheLastMessageIsNotAnAssistantDoesNothing() {
+        viewModel.onModelSelect(GPT)
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        chatService.reply = flowOf()
+        viewModel.onInputChange("More")
+        viewModel.onSend()
+        val messages = viewModel.uiState.value.messages
+
+        viewModel.onRetryReply()
+
+        assertEquals(messages, viewModel.uiState.value.messages)
+        assertEquals(2, chatService.requests.size)
+    }
+
+    @Test
+    fun deletingTheLastReplyRemovesOnlyItAndSavesTheChat() {
+        viewModel.onModelSelect(GPT)
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+
+        viewModel.onDeleteReply()
+
+        val state = viewModel.uiState.value
+        assertEquals(listOf(USER_HI), state.messages)
+        assertNull(state.replyError)
+        assertEquals(state.messages, savedMessagesOf(state.chats.single().id))
+        assertEquals(1, chatService.requests.size)
+    }
+
+    @Test
+    fun replyActionsAreIgnoredWhileAReplyIsStreaming() {
+        viewModel.onModelSelect(GPT)
+        chatService.reply = flow {
+            emit("Partial")
+            awaitCancellation()
+        }
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        val messages = viewModel.uiState.value.messages
+
+        viewModel.onRetryReply()
+        viewModel.onDeleteReply()
+
+        assertEquals(messages, viewModel.uiState.value.messages)
+        assertTrue(viewModel.uiState.value.replying)
+        assertEquals(1, chatService.requests.size)
+        viewModel.onStopReply()
+    }
+
+    @Test
     fun blankInputIsNotSent() {
         viewModel.onModelSelect(GPT)
 

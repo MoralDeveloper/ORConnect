@@ -239,6 +239,10 @@ internal fun groupReply(blocks: List<ReplyBlock>): List<ReplyBlock> {
 private fun ReplyBlock.isText(): Boolean =
     chart == null && search == null && fetch == null && shell == null && !dateTime && image == null && reasoning == null
 
+internal fun replyOutputText(text: String): String =
+    splitReply(text)
+        .filter { it.isText() }
+        .joinToString(separator = "\n\n") { it.text }
 
 /** An opening or closing code fence: three or more backticks or tildes, indented by at most three spaces. */
 private val FenceLine = Regex("""^ {0,3}(`{3,}|~{3,})(.*)$""")

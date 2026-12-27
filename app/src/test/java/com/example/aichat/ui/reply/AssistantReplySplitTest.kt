@@ -254,6 +254,13 @@ class AssistantReplySplitTest {
     }
 
     @Test
+    fun outputTextKeepsOrdinaryCodeBlocks() {
+        val code = "```kotlin\nval answer = 42\n```"
+
+        assertEquals("Before.\n\n$code\n\nAfter.", replyOutputText("Before.\n\n$code\n\nAfter."))
+    }
+
+    @Test
     fun htmlTagsInTextAreEscapedSoTheyAreShown() {
         assertEquals(
             listOf(ReplyBlock("\\<div>Hello\\</div>", hasMath = false)),

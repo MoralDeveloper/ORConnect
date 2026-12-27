@@ -43,6 +43,14 @@ private val SampleConversation = listOf(
     ChatMessage(ChatRole.USER, "Show a short example."),
 )
 
+private val ReplyActionsConversation = listOf(
+    ChatMessage(ChatRole.USER, "What is a sealed interface in Kotlin?"),
+    ChatMessage(
+        ChatRole.ASSISTANT,
+        "A sealed interface limits its implementations to the same module and package.",
+    ),
+)
+
 // Long enough that messages run behind the header and the input bar at both ends of the list.
 private val LongConversation = List(6) { SampleConversation }.flatten()
 
@@ -171,6 +179,52 @@ fun MainScreenConversationLandscape() {
         MainContent(
             uiState = MainUiState(
                 messages = SampleConversation,
+                selectedModel = AddModelSamples.models.first(),
+            ),
+            onInputChange = {},
+            onSend = {},
+            onAddModelOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelRemove = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
+            onOpenSettings = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun MainScreenReplyActionsPortrait() {
+    SampleTheme {
+        MainContent(
+            uiState = MainUiState(
+                messages = ReplyActionsConversation,
+                currentChatId = "reply-actions",
+                selectedModel = AddModelSamples.models.first(),
+            ),
+            onInputChange = {},
+            onSend = {},
+            onAddModelOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelRemove = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
+            onOpenSettings = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun MainScreenReplyActionsLandscape() {
+    SampleTheme {
+        MainContent(
+            uiState = MainUiState(
+                messages = ReplyActionsConversation,
+                currentChatId = "reply-actions",
                 selectedModel = AddModelSamples.models.first(),
             ),
             onInputChange = {},
