@@ -1,6 +1,7 @@
 package com.example.aichat.ui.navigation
 
 import android.app.Activity
+import android.net.Uri
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.slideInHorizontally
@@ -9,11 +10,14 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import android.net.Uri
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -21,8 +25,8 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
-import com.example.aichat.data.chat.ChatHistoryRepository
 import com.example.aichat.data.chat.ChatAttachments
+import com.example.aichat.data.chat.ChatHistoryRepository
 import com.example.aichat.data.chat.ChatService
 import com.example.aichat.data.chat.MediaRead
 import com.example.aichat.data.chat.readMedia
@@ -31,6 +35,7 @@ import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.ui.main.MainScreen
 import com.example.aichat.ui.settings.SettingsScreen
 import com.example.aichat.ui.settings.SettingsViewModel
+import kotlinx.coroutines.flow.drop
 
 @Composable
 fun AppNavigation(
@@ -50,6 +55,14 @@ fun AppNavigation(
             backStack.removeAt(backStack.lastIndex)
         } else {
             (context as? Activity)?.finish()
+        }
+    }
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    LaunchedEffect(backStack, focusManager, keyboardController) {
+        snapshotFlow { backStack.lastOrNull() }.drop(1).collect {
+            keyboardController?.hide()
+            focusManager.clearFocus()
         }
     }
 
