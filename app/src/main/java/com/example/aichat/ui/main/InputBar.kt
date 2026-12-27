@@ -474,11 +474,11 @@ internal fun InputBarContent(
                         }
                     }
                 }
-                // Centered vertically, so the controls sit in the middle of the row. The 44dp send button is padded up
-                // by the difference, so it sits 2dp above the center line of the other controls.
+                // Bottom-aligned, so the controls stay beside the last line as the text grows. The 44dp send button
+                // is padded up by the difference, so it sits 2dp above the center line of the other controls.
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(vertical = InputBarControlsInset),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalAlignment = Alignment.Bottom,
                 ) {
                     // A plain toggle with no container or shadow, so the plus is only an icon. It turns into a close
                     // sign while the menu is open.

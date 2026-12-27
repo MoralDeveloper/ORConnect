@@ -852,17 +852,6 @@ class InputBarTest {
     }
 
     @Test
-    fun theControlsStayInTheMiddleOfAGrownBar() {
-        input.value = "first\nsecond\nthird"
-        showInputBar()
-
-        val bar = composeTestRule.onNodeWithTag(InputBarTestTag).fetchSemanticsNode().boundsInRoot
-        val plus = composeTestRule.onNodeWithContentDescription(context.getString(R.string.add))
-            .fetchSemanticsNode().boundsInRoot
-        assertEquals(bar.center.y, plus.center.y, 0.5f)
-    }
-
-    @Test
     fun theMenuIconsStayInsideAGrownBar() {
         input.value = "first\nsecond\nthird"
         showInputBar()
