@@ -42,6 +42,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
@@ -74,6 +75,34 @@ class MainContentTest {
 
         assertEquals(titleBefore.center.y, boundsOf(context.getString(R.string.app_name)).center.y, 0.5f)
         assertEquals(subtitleBefore.center.y, boundsOf(subtitle).center.y, 0.5f)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h800dp")
+    fun openMenuLeavesEightDpScreenMarginsAndFitsAllIcons() {
+        setMain(MainUiState(selectedModel = gpt))
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
+        composeTestRule.waitForIdle()
+
+        val bar = composeTestRule.onNodeWithTag(InputBarTestTag).fetchSemanticsNode().boundsInRoot
+        val expectedMargin = with(composeTestRule.density) { InputBarScreenEdgeInset.toPx() }
+        val screenWidth = with(composeTestRule.density) { 320.dp.toPx() }
+        assertEquals(expectedMargin, bar.left, 1f)
+        assertEquals(expectedMargin, screenWidth - bar.right, 1f)
+        listOf(
+            R.string.add,
+            R.string.camera,
+            R.string.gallery,
+            R.string.files,
+            R.string.chat_settings,
+            R.string.model_settings,
+        ).forEach { label ->
+            val icon = composeTestRule.onNodeWithContentDescription(context.getString(label))
+                .fetchSemanticsNode().boundsInRoot
+            assertTrue(icon.left >= bar.left)
+            assertTrue(icon.right <= bar.right)
+        }
     }
 
     @Test

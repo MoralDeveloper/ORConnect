@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.CompositionLocalProvider
@@ -37,7 +38,6 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -147,6 +147,21 @@ class InputBarTest {
 
         val expectedGrowth = with(composeTestRule.density) { InputBarFocusedExpansion.toPx() }
         assertEquals(expectedGrowth, barWidth() - collapsedWidth, 0.5f)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h800dp")
+    fun focusedBarExpandsToEightDpScreenMargins() {
+        showInputBar(modifier = Modifier.padding(horizontal = InputBarSideInset))
+
+        composeTestRule.onNodeWithTag(InputBarTestTag).performClick()
+        composeTestRule.waitForIdle()
+
+        val bar = composeTestRule.onNodeWithTag(InputBarTestTag).fetchSemanticsNode().boundsInRoot
+        val expectedMargin = with(composeTestRule.density) { InputBarScreenEdgeInset.toPx() }
+        val screenWidth = with(composeTestRule.density) { 411.dp.toPx() }
+        assertEquals(expectedMargin, bar.left, 0.5f)
+        assertEquals(expectedMargin, screenWidth - bar.right, 0.5f)
     }
 
     @Test
@@ -363,16 +378,15 @@ class InputBarTest {
     }
 
     @Test
-    fun openingTheMenuShrinksTheBarToWrapTheIcons() {
+    fun openingTheMenuExpandsTheBarToFitTheIcons() {
         showInputBar()
         val initialWidth = barWidth()
 
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
         composeTestRule.waitForIdle()
 
-        val expectedWidth = with(composeTestRule.density) { inputBarMenuToolbarWidth(false).toPx() }
-        assertEquals(expectedWidth, barWidth(), 0.5f)
-        assertTrue(barWidth() < initialWidth)
+        val expectedGrowth = with(composeTestRule.density) { InputBarFocusedExpansion.toPx() }
+        assertEquals(initialWidth + expectedGrowth, barWidth(), 0.5f)
         val bar = composeTestRule.onNodeWithTag(InputBarTestTag).fetchSemanticsNode().boundsInRoot
         val lastIcon = composeTestRule.onNodeWithContentDescription(context.getString(R.string.chat_settings))
             .fetchSemanticsNode().boundsInRoot
@@ -386,16 +400,15 @@ class InputBarTest {
 
     @Test
     @Config(qualifiers = "w411dp-h800dp")
-    fun theWideMenuBarWrapsAllFiveIcons() {
+    fun theWideMenuBarFitsAllFiveIconsAfterExpanding() {
         showInputBar(modelSelected = true)
         val initialWidth = barWidth()
 
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
         composeTestRule.waitForIdle()
 
-        val expectedWidth = with(composeTestRule.density) { inputBarMenuToolbarWidth(true).toPx() }
-        assertEquals(expectedWidth, barWidth(), 0.5f)
-        assertTrue(barWidth() < initialWidth)
+        val expectedGrowth = with(composeTestRule.density) { InputBarFocusedExpansion.toPx() }
+        assertEquals(initialWidth + expectedGrowth, barWidth(), 0.5f)
         val bar = composeTestRule.onNodeWithTag(InputBarTestTag).fetchSemanticsNode().boundsInRoot
         val lastIcon = composeTestRule.onNodeWithContentDescription(context.getString(R.string.model_settings))
             .fetchSemanticsNode().boundsInRoot
@@ -707,7 +720,44 @@ class InputBarTest {
     }
 
     @Test
-    fun theMenuIconsScrollSidewaysOnANarrowBar() {
+    @Config(qualifiers = "w320dp-h800dp")
+    fun narrowMenuExpandsToScreenMarginsAndShrinksIconsToFit() {
+        showInputBar(
+            modelSelected = true,
+            modifier = Modifier.padding(horizontal = InputBarSideInset),
+        )
+        val collapsedWidth = barWidth()
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.camera)).assertExists()
+        composeTestRule.waitUntil(timeoutMillis = 5_000) { barWidth() > collapsedWidth }
+        composeTestRule.waitForIdle()
+
+        val bar = composeTestRule.onNodeWithTag(InputBarTestTag).fetchSemanticsNode().boundsInRoot
+        val expectedMargin = with(composeTestRule.density) { InputBarScreenEdgeInset.toPx() }
+        val screenWidth = with(composeTestRule.density) { 320.dp.toPx() }
+        assertEquals(expectedMargin, bar.left, 0.5f)
+        assertEquals(expectedMargin, screenWidth - bar.right, 0.5f)
+        listOf(
+            R.string.add,
+            R.string.camera,
+            R.string.gallery,
+            R.string.files,
+            R.string.chat_settings,
+            R.string.model_settings,
+        ).forEach { label ->
+            val icon = composeTestRule.onNodeWithContentDescription(context.getString(label))
+                .fetchSemanticsNode().boundsInRoot
+            assertTrue(icon.left >= bar.left)
+            assertTrue(icon.right <= bar.right)
+        }
+        val cameraWidth = composeTestRule.onNodeWithContentDescription(context.getString(R.string.camera))
+            .fetchSemanticsNode().boundsInRoot.width
+        assertTrue(cameraWidth < with(composeTestRule.density) { 48.dp.toPx() })
+    }
+
+    @Test
+    fun menuIconsShrinkToFitANarrowBar() {
         composeTestRule.setContent {
             AIChatTheme {
                 Box(modifier = Modifier.width(280.dp).fillMaxHeight(), contentAlignment = Alignment.BottomCenter) {
@@ -724,13 +774,20 @@ class InputBarTest {
         }
 
         assertEquals(with(composeTestRule.density) { 280.dp.toPx() }, barWidth(), 0.5f)
-        // Five icons do not fit in 280dp, so the last one is out of view until the row is dragged sideways.
-        composeTestRule.onNodeWithTag(InputBarTestTag).performTouchInput {
-            swipe(start = Offset(width * 0.7f, height / 2f), end = Offset(width * 0.1f, height / 2f))
+        val bar = composeTestRule.onNodeWithTag(InputBarTestTag).fetchSemanticsNode().boundsInRoot
+        listOf(
+            R.string.add,
+            R.string.camera,
+            R.string.gallery,
+            R.string.files,
+            R.string.chat_settings,
+            R.string.model_settings,
+        ).forEach { label ->
+            val icon = composeTestRule.onNodeWithContentDescription(context.getString(label))
+                .fetchSemanticsNode().boundsInRoot
+            assertTrue(icon.left >= bar.left)
+            assertTrue(icon.right <= bar.right)
         }
-        composeTestRule.waitForIdle()
-
-        composeTestRule.onNodeWithContentDescription(context.getString(R.string.model_settings)).assertIsDisplayed()
     }
 
     @Test
@@ -857,6 +914,7 @@ class InputBarTest {
         onChatSettingsClick: () -> Unit = {},
         modelSelected: Boolean = false,
         onModelSettingsClick: () -> Unit = {},
+        modifier: Modifier = Modifier,
     ) {
         composeTestRule.setContent {
             AIChatTheme {
@@ -865,6 +923,7 @@ class InputBarTest {
                         InputBar(
                             text = input.value,
                             onTextChange = { input.value = it },
+                            modifier = modifier,
                             onSend = onSend,
                             sendEnabled = sendEnabled,
                             streaming = streaming,

@@ -126,10 +126,6 @@ private val BarFadeEasing = CubicBezierEasing(0.4f, 0f, 0.4f, 1f)
 // Space between the header and the input bar's gesture-bar inset.
 private val InputBarBottomSpacing = 12.dp
 
-// Inset of the input bar from the screen edge. Together with the header's inset, this lines the input bar up
-// with the reference layout.
-private val InputBarSideInset = 25.dp
-
 // Widest the input bar may grow, including its side inset. The bar stays at this width on expanded windows while the
 // rest of the screen fills the window. It equals the old 640dp content cap less the main content's 18dp side padding.
 private val InputBarMaxWidth = 604.dp
@@ -309,7 +305,7 @@ fun MainContent(
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         AdaptiveContent(
             modifier = Modifier.safeDrawingPadding(),
-            horizontalPadding = 18.dp,
+            horizontalPadding = MainContentHorizontalInset,
         ) {
             // Starting a new chat, sending the first message, or picking a chat from history crossfades the content. The
             // chat id is part of the key so that switching between two chats fades too. It stays the same while a reply
@@ -390,6 +386,7 @@ fun MainContent(
                     modifier = Modifier
                         .widthIn(max = InputBarMaxWidth)
                         .padding(start = InputBarSideInset, end = InputBarSideInset, bottom = InputBarBottomSpacing),
+                    maxExpansion = MainScreenInputBarExpansion,
                 )
             }
         }

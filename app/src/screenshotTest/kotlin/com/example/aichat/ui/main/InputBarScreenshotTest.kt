@@ -33,8 +33,8 @@ fun InputBarIdleScreenshot() {
 fun InputBarTypedScreenshot() {
     AIChatTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
-            // Text keeps the bar widened, so it gets the same 43dp side margin as the main screen.
-            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 43.dp, vertical = 16.dp)) {
+            // Text keeps the bar widened, with 8dp between the bar and each screen edge.
+            Column(modifier = Modifier.fillMaxSize().padding(horizontal = InputBarSideInset, vertical = 16.dp)) {
                 InputBar(text = "Hello", onTextChange = {})
             }
         }
@@ -48,7 +48,7 @@ fun InputBarTypedScreenshot() {
 fun InputBarMultilineScreenshot() {
     AIChatTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
-            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 43.dp, vertical = 16.dp)) {
+            Column(modifier = Modifier.fillMaxSize().padding(horizontal = InputBarSideInset, vertical = 16.dp)) {
                 InputBarContent(
                     fieldState = rememberTextFieldState(initialText = "First line\nSecond line\nThird line"),
                     showPlaceholder = false,
@@ -62,15 +62,15 @@ fun InputBarMultilineScreenshot() {
     }
 }
 
-// The bar widens while the text field has focus. These pin the mid and fully expanded widths. The 43dp margin
-// matches the main screen's insets, so the expanded bar stays inside the screen.
+// The bar widens while the text field has focus. These pin the mid and fully expanded widths. The 25dp margin
+// matches the main screen's collapsed inset, so the expanded bar leaves 8dp at each screen edge.
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 120)
 @Composable
 fun InputBarFocusHalfScreenshot() {
     AIChatTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
-            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 43.dp, vertical = 16.dp)) {
+            Column(modifier = Modifier.fillMaxSize().padding(horizontal = InputBarSideInset, vertical = 16.dp)) {
                 InputBarContent(
                     fieldState = rememberTextFieldState(),
                     showPlaceholder = true,
@@ -89,7 +89,7 @@ fun InputBarFocusHalfScreenshot() {
 fun InputBarFocusedScreenshot() {
     AIChatTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
-            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 43.dp, vertical = 16.dp)) {
+            Column(modifier = Modifier.fillMaxSize().padding(horizontal = InputBarSideInset, vertical = 16.dp)) {
                 InputBarContent(
                     fieldState = rememberTextFieldState(),
                     showPlaceholder = true,
@@ -123,7 +123,7 @@ fun InputBarNarrowScreenshot() {
 fun InputBarSendDisabledScreenshot() {
     AIChatTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
-            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 43.dp, vertical = 16.dp)) {
+            Column(modifier = Modifier.fillMaxSize().padding(horizontal = InputBarSideInset, vertical = 16.dp)) {
                 InputBarContent(
                     fieldState = rememberTextFieldState(initialText = "Hello"),
                     showPlaceholder = false,
@@ -145,7 +145,7 @@ fun InputBarSendDisabledScreenshot() {
 fun InputBarStreamingScreenshot() {
     AIChatTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
-            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 43.dp, vertical = 16.dp)) {
+            Column(modifier = Modifier.fillMaxSize().padding(horizontal = InputBarSideInset, vertical = 16.dp)) {
                 InputBarContent(
                     fieldState = rememberTextFieldState(),
                     showPlaceholder = true,
@@ -225,18 +225,23 @@ fun InputBarMenuOpenWithoutModelScreenshot() {
     }
 }
 
-// On a narrow phone the menu icons scroll sideways so the remaining icons can be reached.
+// On a narrow phone the bar expands to 8dp screen margins and the menu icons shrink to fit.
 @PreviewTest
 @Preview(showBackground = true, widthDp = 320, heightDp = 120)
 @Composable
 fun InputBarMenuOpenNarrowScreenshot() {
     AIChatTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
-            Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+            Column(
+                modifier = Modifier.fillMaxSize().padding(
+                    horizontal = InputBarSideInset,
+                    vertical = 16.dp,
+                ),
+            ) {
                 InputBarContent(
                     fieldState = rememberTextFieldState(),
                     showPlaceholder = true,
-                    expansion = 0.dp,
+                    expansion = InputBarFocusedExpansion,
                     menuExpanded = true,
                     onMenuExpandedChange = {},
                     modelSelected = true,
