@@ -1,5 +1,6 @@
 package com.example.aichat.ui.reply
 
+import com.example.aichat.data.settings.WebFetchEngine
 import org.intellij.markdown.MarkdownElementTypes
 import org.intellij.markdown.MarkdownTokenTypes
 import org.intellij.markdown.ast.ASTNode
@@ -183,6 +184,14 @@ class AssistantReplySplitTest {
             ),
             groupReply(splitReply("Reading:\n$fence\nDone.")),
         )
+    }
+
+    @Test
+    fun aWebFetchBlockReadsItsEngine() {
+        val status = WebFetchStatus("https://a.example/page", engine = WebFetchEngine.Firecrawl)
+        val fence = "```web-fetch\n{\"url\":\"https://a.example/page\",\"engine\":\"Firecrawl\"}\n```"
+
+        assertEquals(listOf(ReplyBlock(fence, hasMath = false, fetch = status)), splitReply(fence))
     }
 
     @Test

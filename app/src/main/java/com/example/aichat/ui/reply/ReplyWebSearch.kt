@@ -30,6 +30,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.aichat.R
+import com.example.aichat.ui.main.labelRes
 
 /**
  * A web search in a reply. It starts collapsed, and tapping its status line expands it to show the search as JSON.
@@ -114,12 +115,22 @@ internal fun WebSearchCard(
             )
         }
         AnimatedVisibility(visible = expanded) {
-            AssistantReply(
-                text = "```json\n${status.actionJson()}\n```",
-                style = style,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-            )
+            Column(modifier = Modifier.fillMaxWidth()) {
+                status.engine?.let { engine ->
+                    Text(
+                        text = stringResource(R.string.web_search_engine_used, stringResource(engine.labelRes())),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = muted,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                AssistantReply(
+                    text = "```json\n${status.actionJson()}\n```",
+                    style = style,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                )
+            }
         }
     }
 }

@@ -344,6 +344,8 @@ class OpenRouterChatService(
                     reasoning,
                     reasoningEffort,
                     sampling,
+                    webSearchEngine,
+                    webFetchEngine,
                     fileParserEngine,
                     providerTag,
                 ),
@@ -454,12 +456,19 @@ class OpenRouterChatService(
                     is StreamEvent.ToolCalls -> toolCalls += event.calls
                     is StreamEvent.Search -> {
                         val query = event.query.replace(Whitespace, " ").trim()
-                        val status = WebSearchStatus(query, results = event.sources.size, sources = event.sources)
+                        val status = WebSearchStatus(
+                            query,
+                            results = event.sources.size,
+                            sources = event.sources,
+                            engine = options.webSearchEngine,
+                        )
                         emitReplyText(status.toBlock() + serverItemBlock(event.item))
                     }
                     is StreamEvent.Shell -> emitReplyText(ShellCall(event.commands, event.item).toBlock())
-                    is StreamEvent.Fetch ->
-                        emitReplyText(WebFetchStatus(event.url).toBlock() + serverItemBlock(event.item))
+                    is StreamEvent.Fetch -> {
+                        val status = WebFetchStatus(event.url, engine = options.webFetchEngine)
+                        emitReplyText(status.toBlock() + serverItemBlock(event.item))
+                    }
                     is StreamEvent.ServerItem -> emitReplyText(serverItemBlock(event.item))
                     StreamEvent.DateTime -> emit(DateTimeStatusBlock)
                     is StreamEvent.Image -> emit(GeneratedImage(event.dataUrl).asBlock())
@@ -598,6 +607,8 @@ private class RequestOptions(
     val reasoning: Boolean,
     val reasoningEffort: String?,
     val sampling: ModelSamplingSettings,
+    val webSearchEngine: WebSearchEngine,
+    val webFetchEngine: WebFetchEngine,
     val fileParserEngine: FileParserEngine,
     val providerTag: String?,
 )

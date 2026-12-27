@@ -1,5 +1,6 @@
 package com.example.aichat.ui.reply
 
+import com.example.aichat.data.settings.WebSearchEngine
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -19,7 +20,12 @@ internal const val WebSearchInfo = "web-search"
  * they were returned. A block written before [sources] existed has none.
  */
 @Serializable
-internal data class WebSearchStatus(val query: String, val results: Int, val sources: List<String> = emptyList())
+internal data class WebSearchStatus(
+    val query: String,
+    val results: Int,
+    val sources: List<String> = emptyList(),
+    val engine: WebSearchEngine? = null,
+)
 
 /** Reads the JSON of a web search block, or returns null when it is not a valid status, so the block is shown as code. */
 internal fun parseWebSearchStatus(json: String): WebSearchStatus? {

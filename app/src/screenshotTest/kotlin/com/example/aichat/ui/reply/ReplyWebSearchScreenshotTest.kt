@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
+import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.ui.theme.AIChatTheme
 
 private val SampleSources = listOf(
@@ -53,7 +54,12 @@ fun ReplyWebSearchLongQueryIsCut() {
 fun ReplyWebSearchExpanded() {
     AIChatTheme {
         WebSearchPreview(
-            WebSearchStatus("Android news December 2026", results = 5, sources = SampleSources),
+            WebSearchStatus(
+                "Android news December 2026",
+                results = 5,
+                sources = SampleSources,
+                engine = WebSearchEngine.Parallel,
+            ),
             expanded = true,
         )
     }

@@ -111,6 +111,7 @@
     <string name="datetime_retrieved">Retrieved current date &amp; time</string>
     <string name="search_time_zones">Search time zones</string>
     <string name="web_search_engine">Search engine</string>
+    <string name="web_search_engine_used">Engine: %1$s</string>
     <string name="web_search_engine_auto">Auto</string>
     <string name="web_search_engine_native">Native</string>
     <string name="web_search_engine_exa">Exa</string>

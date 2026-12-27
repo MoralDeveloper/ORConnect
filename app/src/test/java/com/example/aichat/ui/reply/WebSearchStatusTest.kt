@@ -1,5 +1,6 @@
 package com.example.aichat.ui.reply
 
+import com.example.aichat.data.settings.WebSearchEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -56,8 +57,13 @@ class WebSearchStatusTest {
     }
 
     @Test
-    fun aStatusReadsBackWithItsSources() {
-        val status = WebSearchStatus("android news", 1, listOf("https://a.example/1"))
+    fun aStatusReadsBackWithItsSourcesAndEngine() {
+        val status = WebSearchStatus(
+            "android news",
+            1,
+            listOf("https://a.example/1"),
+            engine = WebSearchEngine.Parallel,
+        )
 
         assertEquals(status, parseWebSearchStatus(status.toJson()))
     }

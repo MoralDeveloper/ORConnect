@@ -1,5 +1,6 @@
 package com.example.aichat.ui.reply
 
+import com.example.aichat.data.settings.WebFetchEngine
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -11,7 +12,7 @@ internal const val WebFetchInfo = "web-fetch"
  * `{"url": "https://example.com/article"}`. [url] is the page the model asked to read.
  */
 @Serializable
-internal data class WebFetchStatus(val url: String)
+internal data class WebFetchStatus(val url: String, val engine: WebFetchEngine? = null)
 
 /** Reads the JSON of a web fetch block, or returns null when it has no URL, so the block is shown as code. */
 internal fun parseWebFetchStatus(json: String): WebFetchStatus? {

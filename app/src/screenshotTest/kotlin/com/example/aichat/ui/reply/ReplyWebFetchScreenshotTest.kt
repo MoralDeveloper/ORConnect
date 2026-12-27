@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
+import com.example.aichat.data.settings.WebFetchEngine
 import com.example.aichat.ui.theme.AIChatTheme
 
 @PreviewTest
@@ -23,11 +24,23 @@ fun ReplyWebFetchShortUrl() {
 @PreviewTest
 @Preview(showBackground = true, widthDp = 360, heightDp = 96)
 @Composable
+fun ReplyWebFetchWithEngine() {
+    AIChatTheme {
+        WebFetchPreview(
+            WebFetchStatus("https://example.com/article", engine = WebFetchEngine.Parallel),
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 360, heightDp = 96)
+@Composable
 fun ReplyWebFetchLongUrlIsCut() {
     AIChatTheme {
         WebFetchPreview(
             WebFetchStatus(
                 "https://docs.example.com/guides/server-tools/web-fetch/engines/firecrawl/configuration/advanced-options",
+                engine = WebFetchEngine.Firecrawl,
             ),
         )
     }

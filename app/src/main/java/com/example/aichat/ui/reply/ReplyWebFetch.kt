@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.aichat.R
+import com.example.aichat.ui.main.labelRes
 
 /**
  * The status line of a web fetch in a reply: a link, "Fetched" and the URL. The URL is cut to one line when it is long.
@@ -53,5 +54,14 @@ internal fun ReplyWebFetch(status: WebFetchStatus, modifier: Modifier = Modifier
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
         )
+        status.engine?.let { engine ->
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = stringResource(engine.labelRes()),
+                style = MaterialTheme.typography.bodyLarge,
+                color = muted,
+                maxLines = 1,
+            )
+        }
     }
 }
