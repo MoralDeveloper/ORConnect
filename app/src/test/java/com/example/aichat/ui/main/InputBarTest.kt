@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -69,6 +70,55 @@ class InputBarTest {
 
         composeTestRule.onNode(hasSetTextAction()).performTextInput("hello")
         composeTestRule.waitUntil(timeoutMillis = 5_000) { input.value == "hello" }
+    }
+
+    @Test
+    fun anOlderInputEchoDoesNotOverwriteNewerTyping() {
+        val echoes = mutableListOf<String>()
+        composeTestRule.setContent {
+            AIChatTheme {
+                InputBar(
+                    text = input.value,
+                    onTextChange = { echoes += it },
+                    imeInsets = FakeImeInsets(imeBottom),
+                )
+            }
+        }
+        val field = composeTestRule.onNode(hasSetTextAction())
+        field.performTextInput("a")
+        composeTestRule.waitUntil(timeoutMillis = 5_000) { echoes.lastOrNull() == "a" }
+        field.performTextInput("b")
+        composeTestRule.waitUntil(timeoutMillis = 5_000) { echoes.lastOrNull() == "ab" }
+
+        input.value = "a"
+        composeTestRule.waitForIdle()
+
+        field.assertTextEquals("ab")
+        input.value = "reset"
+        composeTestRule.waitForIdle()
+        field.assertTextEquals("reset")
+    }
+
+    @Test
+    fun editingBackToTheLastComposedTextIsStillReported() {
+        var viewModelText = ""
+        composeTestRule.setContent {
+            AIChatTheme {
+                InputBar(
+                    text = input.value,
+                    onTextChange = { viewModelText = it },
+                    imeInsets = FakeImeInsets(imeBottom),
+                )
+            }
+        }
+        val field = composeTestRule.onNode(hasSetTextAction())
+        field.performClick()
+        field.performTextInput("a")
+        composeTestRule.waitUntil(timeoutMillis = 5_000) { viewModelText == "a" }
+
+        field.performKeyInput { pressKey(Key.Backspace) }
+
+        composeTestRule.waitUntil(timeoutMillis = 5_000) { viewModelText.isEmpty() }
     }
 
     @Test

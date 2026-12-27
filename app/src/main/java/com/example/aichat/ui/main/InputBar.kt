@@ -195,16 +195,30 @@ fun InputBar(
     }
 
     val fieldState = rememberTextFieldState(initialText = text)
-    val currentText by rememberUpdatedState(text)
+    val lastFieldText = remember { mutableStateOf(text) }
+    val pendingInputEchoes = remember { mutableListOf<String>() }
     // Copies changes made outside the field, such as a reset from the ViewModel, into the field.
     LaunchedEffect(text) {
-        if (fieldState.text.toString() != text) fieldState.edit { replace(0, length, text) }
+        val echoIndex = pendingInputEchoes.lastIndexOf(text)
+        if (echoIndex >= 0) {
+            repeat(echoIndex + 1) { pendingInputEchoes.removeAt(0) }
+        } else {
+            pendingInputEchoes.clear()
+            lastFieldText.value = text
+            if (fieldState.text.toString() != text) fieldState.edit { replace(0, length, text) }
+        }
     }
     // Reports typing to the caller. The first emission is the initial text, so it is skipped.
     LaunchedEffect(fieldState) {
         snapshotFlow { fieldState.text.toString() }
             .drop(1)
-            .collect { if (it != currentText) onTextChange(it) }
+            .collect {
+                if (it != lastFieldText.value) {
+                    lastFieldText.value = it
+                    pendingInputEchoes += it
+                    onTextChange(it)
+                }
+            }
     }
 
     val focusRequester = remember { FocusRequester() }
