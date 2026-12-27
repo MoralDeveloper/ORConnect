@@ -99,6 +99,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal const val InputBarTestTag = "InputBar"
+internal const val UseSendIconForEmptyInput = true
+private const val EmptyInputButtonAlpha = 0.5f
 
 // The controls band is at least this tall. The bar grows past it when the text takes several lines.
 private val InputBarMinHeight = 84.dp
@@ -147,8 +149,8 @@ private val InputBarImeSettleTolerance = 24.dp
 
 /**
  * The input bar at the bottom of the main screen: a Material 3 Expressive floating toolbar holding a plus
- * button, a text field with a placeholder, a voice input button, and a primary button. The primary button is
- * voice mode while the field is empty, and turns into a send button with an up arrow once text is typed. The
+ * button, a text field with a placeholder, a voice input button, and a primary button. [UseSendIconForEmptyInput]
+ * chooses a translucent send button or voice mode while the field is empty; typed text shows the send button. The
  * plus button turns the bar into a row of icons for attachment and chat options, in the vibrant toolbar colors.
  * The text field takes the width left between the buttons, so the buttons keep their size on every window size.
  * The text field grows with its lines up to [InputBarMaxLines], and the bar grows with it. Enter inserts a line
@@ -357,9 +359,9 @@ fun InputBar(
  * and its row shows the menu icons in place of the text field. [onChatSettingsClick] runs when the chat settings
  * icon is picked, [onGalleryClick] runs when the gallery icon is picked, [onFilesClick] runs when the files icon is
  * picked, and [onCameraClick] runs when the camera icon is picked. [modelSelected] lists the model settings icon,
- * which calls [onModelSettingsClick]. [showSend]
- * swaps the primary button from voice mode to send, which calls [onSend] when [sendEnabled] is true. [streaming]
- * swaps it to a red stop button instead, which calls [onStop].
+ * which calls [onModelSettingsClick]. [showSend] shows the send button, which calls [onSend] when [sendEnabled] is
+ * true, and [useSendIconForEmptyInput] chooses its empty-field icon. [streaming] swaps it to a red stop button
+ * instead, which calls [onStop].
  */
 @Composable
 internal fun InputBarContent(
@@ -382,6 +384,7 @@ internal fun InputBarContent(
     onFilesClick: () -> Unit = {},
     onCameraClick: () -> Unit = {},
     showSend: Boolean = false,
+    useSendIconForEmptyInput: Boolean = UseSendIconForEmptyInput,
     sendEnabled: Boolean = true,
     onSend: () -> Unit = {},
     streaming: Boolean = false,
@@ -602,8 +605,15 @@ internal fun InputBarContent(
                                     )
                                 }
                                 Spacer(Modifier.width(TrailingButtonGap))
+                                val primaryButtonAlpha = if (
+                                    !streaming && !showSend && useSendIconForEmptyInput
+                                ) {
+                                    EmptyInputButtonAlpha
+                                } else {
+                                    1f
+                                }
                                 FilledIconButton(
-                                    // Voice mode does nothing yet. Send is only reachable once there is text to send.
+                                    // The empty-field action does nothing yet. Send is only reachable once there is text.
                                     // Stop is reachable while a reply streams in, whatever the field holds.
                                     onClick = {
                                         if (streaming) onStop() else if (showSend) onSend()
@@ -611,7 +621,8 @@ internal fun InputBarContent(
                                     enabled = !menuExpanded && (streaming || !showSend || sendEnabled),
                                     modifier = Modifier
                                         .padding(bottom = ActionButtonSize - VoiceButtonSize)
-                                        .size(VoiceButtonSize),
+                                        .size(VoiceButtonSize)
+                                        .alpha(primaryButtonAlpha),
                                     colors = if (streaming) {
                                         IconButtonDefaults.filledIconButtonColors(
                                             containerColor = MaterialTheme.colorScheme.error,
@@ -634,8 +645,16 @@ internal fun InputBarContent(
                                             contentDescription = stringResource(R.string.send),
                                         )
                                         else -> Icon(
-                                            painter = painterResource(R.drawable.ic_voice_selection),
-                                            contentDescription = stringResource(R.string.voice_mode),
+                                            painter = painterResource(
+                                                if (useSendIconForEmptyInput) {
+                                                    R.drawable.ic_arrow_upward
+                                                } else {
+                                                    R.drawable.ic_voice_selection
+                                                },
+                                            ),
+                                            contentDescription = stringResource(
+                                                if (useSendIconForEmptyInput) R.string.send else R.string.voice_mode,
+                                            ),
                                         )
                                     }
                                 }

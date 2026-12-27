@@ -778,15 +778,34 @@ class InputBarTest {
     }
 
     @Test
-    fun theVoiceModeButtonShowsWhileTheInputIsEmpty() {
+    fun theTranslucentSendButtonShowsWhileTheInputIsEmpty() {
         showInputBar()
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.send)).assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.voice_mode)).assertDoesNotExist()
+    }
+
+    @Test
+    fun voiceModeCanStillBeUsedForTheEmptyInput() {
+        composeTestRule.setContent {
+            AIChatTheme {
+                InputBarContent(
+                    fieldState = rememberTextFieldState(),
+                    showPlaceholder = true,
+                    expansion = 0.dp,
+                    menuExpanded = false,
+                    onMenuExpandedChange = {},
+                    useSendIconForEmptyInput = false,
+                )
+            }
+        }
 
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.voice_mode)).assertIsDisplayed()
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.send)).assertDoesNotExist()
     }
 
     @Test
-    fun theSendButtonReplacesVoiceModeOnceTextIsTyped() {
+    fun theSendButtonRemainsVisibleOnceTextIsTyped() {
         input.value = "hello"
         showInputBar()
 
@@ -795,11 +814,12 @@ class InputBarTest {
     }
 
     @Test
-    fun blankTextStillShowsVoiceMode() {
+    fun blankTextStillShowsTheEmptyInputIcon() {
         input.value = "   "
         showInputBar()
 
-        composeTestRule.onNodeWithContentDescription(context.getString(R.string.voice_mode)).assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.send)).assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.voice_mode)).assertDoesNotExist()
     }
 
     @Test

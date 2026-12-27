@@ -30,6 +30,26 @@ fun InputBarIdleScreenshot() {
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 120)
 @Composable
+fun InputBarVoiceModeScreenshot() {
+    AIChatTheme {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                InputBarContent(
+                    fieldState = rememberTextFieldState(),
+                    showPlaceholder = true,
+                    expansion = 0.dp,
+                    menuExpanded = false,
+                    onMenuExpandedChange = {},
+                    useSendIconForEmptyInput = false,
+                )
+            }
+        }
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 120)
+@Composable
 fun InputBarTypedScreenshot() {
     AIChatTheme {
         Surface(color = MaterialTheme.colorScheme.background) {
