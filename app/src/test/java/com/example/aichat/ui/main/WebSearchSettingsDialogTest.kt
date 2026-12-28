@@ -18,6 +18,7 @@ import com.example.aichat.data.settings.MinWebSearchTotalResultsLimit
 import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.ui.theme.AIChatTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -88,6 +89,15 @@ class WebSearchSettingsDialogTest {
         assertFieldText(maxSearchesField(), "3")
         assertFieldText(resultsPerSearchField(), "7")
         assertFieldText(totalResultsLimitField(), "80")
+    }
+
+    @Test
+    fun maxSearchesIsTheBottomTextField() {
+        setDialog()
+
+        val maxSearchesTop = maxSearchesField().fetchSemanticsNode().boundsInRoot.top
+        assertTrue(maxSearchesTop > resultsPerSearchField().fetchSemanticsNode().boundsInRoot.top)
+        assertTrue(maxSearchesTop > totalResultsLimitField().fetchSemanticsNode().boundsInRoot.top)
     }
 
     @Test
@@ -250,11 +260,11 @@ class WebSearchSettingsDialogTest {
         assertEquals(emptyList<Int>(), counts)
     }
 
-    private fun maxSearchesField() = composeTestRule.onAllNodes(hasSetTextAction())[0]
+    private fun resultsPerSearchField() = composeTestRule.onAllNodes(hasSetTextAction())[0]
 
-    private fun resultsPerSearchField() = composeTestRule.onAllNodes(hasSetTextAction())[1]
+    private fun totalResultsLimitField() = composeTestRule.onAllNodes(hasSetTextAction())[1]
 
-    private fun totalResultsLimitField() = composeTestRule.onAllNodes(hasSetTextAction())[2]
+    private fun maxSearchesField() = composeTestRule.onAllNodes(hasSetTextAction())[2]
 
     private fun assertFieldText(field: SemanticsNodeInteraction, expected: String) {
         val text = field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text

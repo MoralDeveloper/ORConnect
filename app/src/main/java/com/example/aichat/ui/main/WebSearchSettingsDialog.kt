@@ -146,19 +146,6 @@ internal fun WebSearchSettingsContent(
             )
         }
         SearchCountField(
-            labelRes = R.string.web_search_max_searches,
-            value = maxSearches,
-            minValue = MinWebSearchMaxSearches,
-            maxValue = Int.MAX_VALUE,
-            maxDigits = MaxSearchesDigits,
-            errorText = stringResource(
-                R.string.web_search_max_searches_range,
-                MinWebSearchMaxSearches,
-                Int.MAX_VALUE,
-            ),
-            onValueChange = onMaxSearchesChange,
-        )
-        SearchCountField(
             labelRes = R.string.web_search_results_per_search,
             value = maxResults,
             minValue = MinWebSearchResults,
@@ -183,6 +170,19 @@ internal fun WebSearchSettingsContent(
                 Int.MAX_VALUE,
             ),
             onValueChange = onTotalResultsLimitChange,
+        )
+        SearchCountField(
+            labelRes = R.string.web_search_max_searches,
+            value = maxSearches,
+            minValue = MinWebSearchMaxSearches,
+            maxValue = Int.MAX_VALUE,
+            maxDigits = MaxSearchesDigits,
+            errorText = stringResource(
+                R.string.web_search_max_searches_range,
+                MinWebSearchMaxSearches,
+                Int.MAX_VALUE,
+            ),
+            onValueChange = onMaxSearchesChange,
         )
     }
 }
