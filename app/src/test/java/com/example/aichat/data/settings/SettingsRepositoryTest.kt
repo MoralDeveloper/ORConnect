@@ -471,10 +471,32 @@ class SettingsRepositoryTest {
     }
 
     @Test
-    fun anUnknownSavedModeFallsBackToTheDefault() {
-        preferences.edit { putString("web_search_mode", "Turbocharged") }
+    fun legacySavedModeNamesAreReadAsApiValues() {
+        val legacyModes = mapOf(
+            "Instant" to WebSearchMode.Instant,
+            "Fast" to WebSearchMode.Fast,
+            "Auto" to WebSearchMode.Auto,
+            "DeepLite" to WebSearchMode.DeepLite,
+            "Deep" to WebSearchMode.Deep,
+            "DeepReasoning" to WebSearchMode.DeepReasoning,
+            "Turbo" to WebSearchMode.Turbo,
+            "Basic" to WebSearchMode.Basic,
+            "Advanced" to WebSearchMode.Advanced,
+        )
 
-        assertEquals(DefaultWebSearchMode, repository.loadWebSearchMode())
+        legacyModes.forEach { (name, mode) ->
+            preferences.edit { putString("web_search_mode", name) }
+            assertEquals(mode, repository.loadWebSearchMode())
+        }
+    }
+
+    @Test
+    fun anArbitrarySavedModeIsKeptForTheRuntimeCatalog() {
+        val mode = WebSearchMode("ultra-deep")
+        repository.saveWebSearchMode(mode)
+
+        val next = SettingsRepository(preferences, testSecretCipher())
+        assertEquals(mode, next.loadWebSearchMode())
     }
 
     @Test

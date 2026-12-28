@@ -53,7 +53,7 @@ import com.example.aichat.data.settings.MinWebSearchTotalResultsLimit
 import com.example.aichat.data.settings.WebSearchContextSize
 import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.data.settings.WebSearchMode
-import com.example.aichat.data.settings.supportedModes
+import com.example.aichat.data.settings.WebSearchModeCatalog
 import com.example.aichat.ui.theme.AIChatTheme
 import kotlinx.coroutines.flow.drop
 
@@ -75,6 +75,7 @@ private const val MaxTotalResultsDigits = 10
 fun WebSearchSettingsDialog(
     engine: WebSearchEngine,
     mode: WebSearchMode?,
+    modeOptions: List<WebSearchMode> = WebSearchModeCatalog.Fallback.modesFor(engine),
     contextSize: WebSearchContextSize,
     maxSearches: Int,
     maxResults: Int,
@@ -98,6 +99,7 @@ fun WebSearchSettingsDialog(
             WebSearchSettingsContent(
                 engine = engine,
                 mode = mode,
+                modeOptions = modeOptions,
                 contextSize = contextSize,
                 maxSearches = maxSearches,
                 maxResults = maxResults,
@@ -152,6 +154,7 @@ fun WebSearchSettingsDialog(
 internal fun WebSearchSettingsContent(
     engine: WebSearchEngine,
     mode: WebSearchMode?,
+    modeOptions: List<WebSearchMode> = WebSearchModeCatalog.Fallback.modesFor(engine),
     contextSize: WebSearchContextSize,
     maxSearches: Int?,
     maxResults: Int,
@@ -184,13 +187,13 @@ internal fun WebSearchSettingsContent(
             EngineButton(
                 selected = engine,
                 options = availableEngines(nativeSearchAvailable),
-                labelRes = WebSearchEngine::labelRes,
+                label = { stringResource(it.labelRes()) },
                 menuOpen = engineMenuOpen,
                 onMenuOpenChange = onEngineMenuOpenChange,
                 onEngineSelect = onEngineSelect,
             )
         }
-        if (mode != null && engine.supportedModes.isNotEmpty()) {
+        if (mode != null && modeOptions.isNotEmpty()) {
             Column {
                 Text(
                     text = stringResource(R.string.web_search_mode),
@@ -200,8 +203,8 @@ internal fun WebSearchSettingsContent(
                 Spacer(Modifier.height(WebSearchDialogLabelGap))
                 EngineButton(
                     selected = mode,
-                    options = engine.supportedModes,
-                    labelRes = WebSearchMode::labelRes,
+                    options = modeOptions,
+                    label = { modeLabel(it) },
                     menuOpen = modeMenuOpen,
                     onMenuOpenChange = onModeMenuOpenChange,
                     onEngineSelect = onModeSelect,
@@ -218,7 +221,7 @@ internal fun WebSearchSettingsContent(
             EngineButton(
                 selected = contextSize,
                 options = WebSearchContextSize.entries.toList(),
-                labelRes = WebSearchContextSize::labelRes,
+                label = { stringResource(it.labelRes()) },
                 menuOpen = contextSizeMenuOpen,
                 onMenuOpenChange = onContextSizeMenuOpenChange,
                 onEngineSelect = onContextSizeChange,
@@ -336,16 +339,23 @@ internal fun WebSearchEngine.labelRes(): Int = when (this) {
 }
 
 @StringRes
-internal fun WebSearchMode.labelRes(): Int = when (this) {
-    WebSearchMode.Instant -> R.string.web_search_mode_instant
-    WebSearchMode.Fast -> R.string.web_search_mode_fast
-    WebSearchMode.Auto -> R.string.web_search_mode_auto
-    WebSearchMode.DeepLite -> R.string.web_search_mode_deep_lite
-    WebSearchMode.Deep -> R.string.web_search_mode_deep
-    WebSearchMode.DeepReasoning -> R.string.web_search_mode_deep_reasoning
-    WebSearchMode.Turbo -> R.string.web_search_mode_turbo
-    WebSearchMode.Basic -> R.string.web_search_mode_basic
-    WebSearchMode.Advanced -> R.string.web_search_mode_advanced
+internal fun WebSearchMode.labelRes(): Int? = when (apiValue) {
+    "instant" -> R.string.web_search_mode_instant
+    "fast" -> R.string.web_search_mode_fast
+    "auto" -> R.string.web_search_mode_auto
+    "deep-lite" -> R.string.web_search_mode_deep_lite
+    "deep" -> R.string.web_search_mode_deep
+    "deep-reasoning" -> R.string.web_search_mode_deep_reasoning
+    "turbo" -> R.string.web_search_mode_turbo
+    "basic" -> R.string.web_search_mode_basic
+    "advanced" -> R.string.web_search_mode_advanced
+    else -> null
+}
+
+@Composable
+private fun modeLabel(mode: WebSearchMode): String {
+    val labelRes = mode.labelRes()
+    return if (labelRes != null) stringResource(labelRes) else mode.apiValue
 }
 
 @StringRes

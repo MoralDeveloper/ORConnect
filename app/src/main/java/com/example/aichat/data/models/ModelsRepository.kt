@@ -1,6 +1,10 @@
 package com.example.aichat.data.models
 
 import com.example.aichat.data.settings.SettingsRepository
+import com.example.aichat.data.settings.WebSearchMode
+import com.example.aichat.data.settings.WebSearchModeCatalog
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
@@ -123,6 +127,28 @@ private class Endpoint(
     @SerialName("native_tools") val nativeTools: Map<String, JsonElement>? = null,
 )
 
+@Serializable
+private class WebSearchModesPage(
+    val data: WebSearchModesData,
+)
+
+@Serializable
+private class WebSearchModesData(
+    val engines: List<WebSearchEngineModes>,
+)
+
+@Serializable
+private class WebSearchEngineModes(
+    val id: String?,
+    @SerialName("default_mode") val defaultMode: String?,
+    val pricing: List<WebSearchModePricing>,
+)
+
+@Serializable
+private class WebSearchModePricing(
+    val mode: String?,
+)
+
 /**
  * The output types a catalog request asks for. [All] covers every model type, such as chat, image, and speech models.
  * [Transcription] lists only the models that turn speech into text.
@@ -141,6 +167,31 @@ class ModelsRepository(
     private val transport: ModelsTransport = HttpModelsTransport,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
+    private val webSearchModeCatalogMutex = Mutex()
+    private var cachedWebSearchModeCatalog: WebSearchModeCatalog? = null
+
+    suspend fun loadWebSearchModeCatalog(): WebSearchModeCatalog = webSearchModeCatalogMutex.withLock {
+        cachedWebSearchModeCatalog?.let { return@withLock it }
+        val apiKey = settings.loadOpenRouterKey()
+        if (apiKey.isBlank()) return@withLock WebSearchModeCatalog.Fallback
+        try {
+            val body = transport.get(WebSearchModesUrl, bearerToken = apiKey)
+            val page = json.decodeFromString<WebSearchModesPage>(body)
+            WebSearchModeCatalog(
+                page.data.engines.mapNotNull { engine ->
+                    val id = engine.id ?: return@mapNotNull null
+                    id to WebSearchModeCatalog.EngineModes(
+                        modes = engine.pricing.mapNotNull { it.mode }.distinct().map(::WebSearchMode),
+                        defaultMode = engine.defaultMode?.let(::WebSearchMode),
+                    )
+                }.toMap(),
+            ).also { cachedWebSearchModeCatalog = it }
+        } catch (error: IOException) {
+            WebSearchModeCatalog.Fallback
+        } catch (error: SerializationException) {
+            WebSearchModeCatalog.Fallback
+        }
+    }
 
     /** Returns the catalog of [output] models. Throws [IOException] when neither endpoint can be read. */
     suspend fun loadModels(output: OutputModality = OutputModality.All): List<OpenRouterModel> {
@@ -231,6 +282,7 @@ class ModelsRepository(
         const val BaseUrl = "https://openrouter.ai/api/v1"
         const val UserModelsPath = "/models/user"
         const val PublicModelsPath = "/models"
+        const val WebSearchModesUrl = "https://openrouter.ai/api/v1/tools/openrouter:web_search"
 
         const val PageSize = 1000
         const val MaxPages = 10

@@ -28,6 +28,7 @@ import com.example.aichat.data.settings.WebFetchEngine
 import com.example.aichat.data.settings.WebSearchContextSize
 import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.data.settings.WebSearchMode
+import com.example.aichat.data.settings.WebSearchModeCatalog
 import com.example.aichat.data.settings.testSecretCipher
 import com.example.aichat.ui.components.pngBytes
 import com.example.aichat.ui.components.pngDataUrl
@@ -1503,6 +1504,61 @@ class MainViewModelTest {
     }
 
     @Test
+    fun openingWebSearchSettingsFetchesAndCachesRuntimeModes() {
+        val transport = EndpointsTransport(null, RuntimeWebSearchModes)
+        viewModel = newViewModel(modelsTransport = transport)
+
+        viewModel.onWebSearchSettingsOpenChange(true)
+
+        assertEquals(
+            listOf(WebSearchMode.Auto, WebSearchMode("ultra-deep")),
+            viewModel.uiState.value.webSearchModeOptions,
+        )
+        assertEquals(WebSearchMode.Auto, viewModel.uiState.value.activeWebSearchMode)
+
+        viewModel.onWebSearchSettingsOpenChange(false)
+        viewModel.onWebSearchSettingsOpenChange(true)
+        assertEquals(listOf(WebSearchToolUrl), transport.modeRequests)
+    }
+
+    @Test
+    fun aSavedRuntimeModeSurvivesFallbackAndResolvesAfterRetry() {
+        val runtimeMode = WebSearchMode("ultra-deep")
+        settings.saveWebSearchMode(runtimeMode)
+        val transport = EndpointsTransport(null)
+        viewModel = newViewModel(modelsTransport = transport)
+        assertEquals(runtimeMode, viewModel.uiState.value.webSearchMode)
+        assertEquals(WebSearchMode.Auto, viewModel.uiState.value.activeWebSearchMode)
+
+        viewModel.onWebSearchSettingsOpenChange(true)
+        assertEquals(WebSearchMode.Auto, viewModel.uiState.value.activeWebSearchMode)
+        assertEquals(runtimeMode, viewModel.uiState.value.webSearchMode)
+
+        transport.modesBody = RuntimeWebSearchModes
+        viewModel.onWebSearchSettingsOpenChange(false)
+        viewModel.onWebSearchSettingsOpenChange(true)
+        assertEquals(runtimeMode, viewModel.uiState.value.activeWebSearchMode)
+        assertEquals(2, transport.modeRequests.size)
+    }
+
+    @Test
+    fun aRuntimeModeAndItsCatalogAreSent() {
+        val runtimeMode = WebSearchMode("ultra-deep")
+        viewModel = newViewModel(modelsTransport = EndpointsTransport(null, RuntimeWebSearchModes))
+        viewModel.onWebSearchSettingsOpenChange(true)
+        viewModel.onWebSearchModeChange(runtimeMode)
+        viewModel.onModelSelect(GPT)
+        viewModel.onWebSearchChange(true)
+        viewModel.onInputChange("Hi")
+
+        viewModel.onSend()
+
+        val request = chatService.requests.single()
+        assertEquals(runtimeMode, request.webSearchMode)
+        assertEquals(viewModel.uiState.value.webSearchModeCatalog, request.webSearchModeCatalog)
+    }
+
+    @Test
     fun aNegativeMaxSearchesIsIgnored() {
         viewModel.onWebSearchMaxSearchesChange(3)
 
@@ -1866,13 +1922,14 @@ class MainViewModelTest {
     }
 
     @Test
-    fun openingTheDialogWithNoModelSelectedSendsNoRequest() {
+    fun openingTheDialogWithNoModelSelectedOnlyFetchesTheModeCatalog() {
         val transport = EndpointsTransport(EndpointsWithNativeSearch)
         viewModel = newViewModel(modelsTransport = transport)
 
         viewModel.onWebSearchSettingsOpenChange(true)
 
         assertEquals(emptyList<String>(), transport.endpointRequests)
+        assertEquals(listOf(WebSearchToolUrl), transport.modeRequests)
         assertFalse(viewModel.uiState.value.nativeWebSearchAvailable)
     }
 
@@ -2410,6 +2467,7 @@ class MainViewModelTest {
             webSearch: Boolean,
             webSearchEngine: WebSearchEngine,
             webSearchMode: WebSearchMode?,
+            webSearchModeCatalog: WebSearchModeCatalog,
             webSearchContextSize: WebSearchContextSize,
             webSearchMaxSearches: Int,
             webSearchMaxResults: Int,
@@ -2439,6 +2497,7 @@ class MainViewModelTest {
                 webSearch,
                 webSearchEngine,
                 webSearchMode,
+                webSearchModeCatalog,
                 webSearchContextSize,
                 webSearchMaxSearches,
                 webSearchMaxResults,
@@ -2471,6 +2530,7 @@ class MainViewModelTest {
             val webSearch: Boolean,
             val webSearchEngine: WebSearchEngine,
             val webSearchMode: WebSearchMode?,
+            val webSearchModeCatalog: WebSearchModeCatalog,
             val webSearchContextSize: WebSearchContextSize,
             val webSearchMaxSearches: Int,
             val webSearchMaxResults: Int,
@@ -2499,17 +2559,25 @@ class MainViewModelTest {
 
         override suspend fun get(url: String, bearerToken: String?): String {
             // The providers of the selected model are read from its endpoints, which these tests do not count.
-            if (url.endsWith("/endpoints")) throw IOException("offline")
+            if (url == WebSearchToolUrl || url.endsWith("/endpoints")) throw IOException("offline")
             requests++
             return body ?: throw IOException("offline")
         }
     }
 
-    /** Answers the endpoints URLs with [endpointsBody] and every other URL with an empty catalog. */
-    private class EndpointsTransport(private val endpointsBody: String?) : ModelsTransport {
+    /** Answers endpoint and mode-catalog URLs independently. */
+    private class EndpointsTransport(
+        private val endpointsBody: String?,
+        var modesBody: String? = null,
+    ) : ModelsTransport {
         val endpointRequests = mutableListOf<String>()
+        val modeRequests = mutableListOf<String>()
 
         override suspend fun get(url: String, bearerToken: String?): String {
+            if (url == WebSearchToolUrl) {
+                modeRequests += url
+                return modesBody ?: throw IOException("offline")
+            }
             if (!url.endsWith("/endpoints")) return EmptyCatalog
             endpointRequests += url
             return endpointsBody ?: throw IOException("offline")
@@ -2544,6 +2612,8 @@ class MainViewModelTest {
         val MANDATORY = ModelReasoning(mandatory = true)
         val EFFORTS = ModelReasoning(supportedEfforts = listOf("high", "medium", "low"), defaultEffort = "medium")
         val USER_HI = ChatMessage(ChatRole.USER, "Hi")
+        const val WebSearchToolUrl = "https://openrouter.ai/api/v1/tools/openrouter:web_search"
+        const val RuntimeWebSearchModes = """{"data":{"engines":[{"id":"exa","default_mode":"auto","pricing":[{"mode":"auto"},{"mode":null},{"mode":"ultra-deep"},{"mode":"ultra-deep"}]}]}}"""
         const val EmptyCatalog = """{"data": []}"""
         const val EndpointsWithNativeSearch =
             """{"data": {"endpoints": [{"native_tools": {"openrouter:web_search": {"type": "web_search"}}}]}}"""

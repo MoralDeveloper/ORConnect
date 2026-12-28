@@ -16,7 +16,7 @@ import com.example.aichat.data.settings.DefaultWebSearchMode
 import com.example.aichat.data.settings.WebSearchContextSize
 import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.data.settings.WebSearchMode
-import com.example.aichat.data.settings.resolveMode
+import com.example.aichat.data.settings.WebSearchModeCatalog
 import com.example.aichat.ui.theme.AIChatTheme
 
 @PreviewTest
@@ -64,6 +64,31 @@ fun WebSearchSettingsModeMenuOpenPortrait() {
         WebSearchSettingsOnScreen(
             engine = WebSearchEngine.Exa,
             mode = WebSearchMode.Auto,
+            maxResults = 5,
+            engineMenuOpen = false,
+            modeMenuOpen = true,
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun WebSearchSettingsRuntimeModeMenuOpenPortrait() {
+    val runtimeMode = WebSearchMode("ultra-deep")
+    val modeCatalog = WebSearchModeCatalog(
+        mapOf(
+            WebSearchEngine.Exa.apiValue to WebSearchModeCatalog.EngineModes(
+                modes = listOf(WebSearchMode.Auto, runtimeMode),
+                defaultMode = WebSearchMode.Auto,
+            ),
+        ),
+    )
+    AIChatTheme {
+        WebSearchSettingsOnScreen(
+            engine = WebSearchEngine.Exa,
+            mode = runtimeMode,
+            modeCatalog = modeCatalog,
             maxResults = 5,
             engineMenuOpen = false,
             modeMenuOpen = true,
@@ -195,6 +220,7 @@ fun WebSearchSettingsDefaultLandscape() {
 private fun WebSearchSettingsOnScreen(
     engine: WebSearchEngine,
     mode: WebSearchMode = DefaultWebSearchMode,
+    modeCatalog: WebSearchModeCatalog = WebSearchModeCatalog.Fallback,
     contextSize: WebSearchContextSize = DefaultWebSearchContextSize,
     maxResults: Int,
     engineMenuOpen: Boolean,
@@ -212,7 +238,8 @@ private fun WebSearchSettingsOnScreen(
             Box(modifier = Modifier.padding(24.dp)) {
                 WebSearchSettingsContent(
                     engine = engine,
-                    mode = engine.resolveMode(mode),
+                    mode = modeCatalog.resolveMode(engine, mode),
+                    modeOptions = modeCatalog.modesFor(engine),
                     contextSize = contextSize,
                     maxSearches = maxSearches,
                     maxResults = maxResults,

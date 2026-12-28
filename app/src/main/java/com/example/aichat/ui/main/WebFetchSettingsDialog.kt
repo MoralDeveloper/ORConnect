@@ -122,7 +122,7 @@ internal fun WebFetchSettingsContent(
             EngineButton(
                 selected = engine,
                 options = availableFetchEngines(nativeFetchAvailable),
-                labelRes = WebFetchEngine::labelRes,
+                label = { stringResource(it.labelRes()) },
                 menuOpen = engineMenuOpen,
                 onMenuOpenChange = onEngineMenuOpenChange,
                 onEngineSelect = onEngineSelect,

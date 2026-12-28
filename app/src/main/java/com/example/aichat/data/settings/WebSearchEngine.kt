@@ -15,52 +15,87 @@ enum class WebSearchEngine(val apiValue: String, val maxResults: Int = MaxWebSea
     Perplexity("perplexity", maxResults = 20),
 }
 
-enum class WebSearchMode(val apiValue: String) {
-    Instant("instant"),
-    Fast("fast"),
-    Auto("auto"),
-    DeepLite("deep-lite"),
-    Deep("deep"),
-    DeepReasoning("deep-reasoning"),
-    Turbo("turbo"),
-    Basic("basic"),
-    Advanced("advanced"),
+data class WebSearchMode(val apiValue: String) {
+    companion object {
+        val Instant = WebSearchMode("instant")
+        val Fast = WebSearchMode("fast")
+        val Auto = WebSearchMode("auto")
+        val DeepLite = WebSearchMode("deep-lite")
+        val Deep = WebSearchMode("deep")
+        val DeepReasoning = WebSearchMode("deep-reasoning")
+        val Turbo = WebSearchMode("turbo")
+        val Basic = WebSearchMode("basic")
+        val Advanced = WebSearchMode("advanced")
+
+        private val LegacyValues = mapOf(
+            "Instant" to Instant,
+            "Fast" to Fast,
+            "Auto" to Auto,
+            "DeepLite" to DeepLite,
+            "Deep" to Deep,
+            "DeepReasoning" to DeepReasoning,
+            "Turbo" to Turbo,
+            "Basic" to Basic,
+            "Advanced" to Advanced,
+        )
+
+        fun fromStorage(value: String?): WebSearchMode? {
+            if (value.isNullOrBlank()) return null
+            return LegacyValues[value] ?: WebSearchMode(value)
+        }
+    }
 }
 
-private val ExaWebSearchModes = listOf(
-    WebSearchMode.Instant,
-    WebSearchMode.Fast,
-    WebSearchMode.Auto,
-    WebSearchMode.DeepLite,
-    WebSearchMode.Deep,
-    WebSearchMode.DeepReasoning,
-)
+data class WebSearchModeCatalog(
+    private val engines: Map<String, EngineModes>,
+) {
+    data class EngineModes(
+        val modes: List<WebSearchMode>,
+        val defaultMode: WebSearchMode?,
+    )
 
-private val ParallelWebSearchModes = listOf(
-    WebSearchMode.Turbo,
-    WebSearchMode.Fast,
-    WebSearchMode.Basic,
-    WebSearchMode.Advanced,
-)
+    fun modesFor(engine: WebSearchEngine): List<WebSearchMode> =
+        engines[engine.apiValue]?.modes.orEmpty()
+
+    fun defaultModeFor(engine: WebSearchEngine): WebSearchMode? =
+        engines[engine.apiValue]?.defaultMode
+
+    fun resolveMode(engine: WebSearchEngine, saved: WebSearchMode?): WebSearchMode? {
+        val modes = modesFor(engine)
+        return modes.firstOrNull { it == saved }
+            ?: modes.firstOrNull { it == defaultModeFor(engine) }
+            ?: modes.firstOrNull()
+    }
+
+    companion object {
+        val Fallback = WebSearchModeCatalog(
+            mapOf(
+                WebSearchEngine.Exa.apiValue to EngineModes(
+                    modes = listOf(
+                        WebSearchMode.Instant,
+                        WebSearchMode.Fast,
+                        WebSearchMode.Auto,
+                        WebSearchMode.DeepLite,
+                        WebSearchMode.Deep,
+                        WebSearchMode.DeepReasoning,
+                    ),
+                    defaultMode = WebSearchMode.Auto,
+                ),
+                WebSearchEngine.Parallel.apiValue to EngineModes(
+                    modes = listOf(
+                        WebSearchMode.Turbo,
+                        WebSearchMode.Fast,
+                        WebSearchMode.Basic,
+                        WebSearchMode.Advanced,
+                    ),
+                    defaultMode = WebSearchMode.Basic,
+                ),
+            ),
+        )
+    }
+}
 
 val DefaultWebSearchMode = WebSearchMode.Auto
-
-val WebSearchEngine.supportedModes: List<WebSearchMode>
-    get() = when (this) {
-        WebSearchEngine.Exa -> ExaWebSearchModes
-        WebSearchEngine.Parallel -> ParallelWebSearchModes
-        else -> emptyList()
-    }
-
-val WebSearchEngine.defaultMode: WebSearchMode?
-    get() = when (this) {
-        WebSearchEngine.Exa -> WebSearchMode.Auto
-        WebSearchEngine.Parallel -> WebSearchMode.Basic
-        else -> null
-    }
-
-fun WebSearchEngine.resolveMode(mode: WebSearchMode?): WebSearchMode? =
-    mode?.takeIf { it in supportedModes } ?: defaultMode
 
 enum class WebSearchContextSize(val apiValue: String) {
     Low("low"),

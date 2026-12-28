@@ -15,12 +15,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import com.example.aichat.R
 
 /**
  * Shows the current engine on a button. Tapping it opens a Material 3 Expressive menu of the [options], with a check on
- * the [selected] one. Picking an engine closes the menu and passes the choice to [onEngineSelect]. [labelRes] gives the
+ * the [selected] one. Picking an engine closes the menu and passes the choice to [onEngineSelect]. [label] gives the
  * text of each engine, and [menuOpen] says whether the menu is showing.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -28,7 +27,7 @@ import com.example.aichat.R
 internal fun <E> EngineButton(
     selected: E,
     options: List<E>,
-    labelRes: (E) -> Int,
+    label: @Composable (E) -> String,
     menuOpen: Boolean,
     onMenuOpenChange: (Boolean) -> Unit,
     onEngineSelect: (E) -> Unit,
@@ -39,7 +38,7 @@ internal fun <E> EngineButton(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
-                text = stringResource(labelRes(selected)),
+                text = label(selected),
                 style = MaterialTheme.typography.bodyLarge,
             )
             Spacer(Modifier.weight(1f))
@@ -55,7 +54,7 @@ internal fun <E> EngineButton(
             DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
                 options.forEachIndexed { index, option ->
                     CheckableDropdownMenuItem(
-                        text = { Text(stringResource(labelRes(option))) },
+                        text = { Text(label(option)) },
                         checked = option == selected,
                         onCheckedChange = {
                             onMenuOpenChange(false)

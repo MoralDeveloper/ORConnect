@@ -239,6 +239,7 @@ fun MainScreen(
         WebSearchSettingsDialog(
             engine = uiState.webSearchEngine,
             mode = uiState.activeWebSearchMode,
+            modeOptions = uiState.webSearchModeOptions,
             contextSize = uiState.webSearchContextSize,
             maxSearches = uiState.webSearchMaxSearches,
             maxResults = uiState.webSearchMaxResults,

@@ -140,12 +140,12 @@ class SettingsRepository(
     }
 
     fun loadWebSearchMode(): WebSearchMode {
-        val name = preferences.getString(KeyWebSearchMode, null)
-        return WebSearchMode.entries.firstOrNull { it.name == name } ?: DefaultWebSearchMode
+        val value = preferences.getString(KeyWebSearchMode, null)
+        return WebSearchMode.fromStorage(value) ?: DefaultWebSearchMode
     }
 
     fun saveWebSearchMode(mode: WebSearchMode) {
-        preferences.edit { putString(KeyWebSearchMode, mode.name) }
+        preferences.edit { putString(KeyWebSearchMode, mode.apiValue) }
     }
 
     fun loadWebSearchContextSize(): WebSearchContextSize {

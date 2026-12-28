@@ -19,7 +19,7 @@ import com.example.aichat.data.settings.MinWebSearchTotalResultsLimit
 import com.example.aichat.data.settings.WebSearchContextSize
 import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.data.settings.WebSearchMode
-import com.example.aichat.data.settings.resolveMode
+import com.example.aichat.data.settings.WebSearchModeCatalog
 import com.example.aichat.ui.theme.AIChatTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -146,6 +146,33 @@ class WebSearchSettingsDialogTest {
 
         assertEquals(listOf(WebSearchMode.DeepReasoning), picks)
         composeTestRule.onAllNodesWithText(modeLabel(WebSearchMode.Instant)).assertCountEquals(0)
+    }
+
+    @Test
+    fun aCustomRuntimeModeIsDisplayedAndReturnedUnchangedWhenPicked() {
+        val runtimeMode = WebSearchMode("ultra-deep")
+        val catalog = WebSearchModeCatalog(
+            mapOf(
+                WebSearchEngine.Exa.apiValue to WebSearchModeCatalog.EngineModes(
+                    modes = listOf(WebSearchMode.Auto, runtimeMode),
+                    defaultMode = WebSearchMode.Auto,
+                ),
+            ),
+        )
+        val picks = mutableListOf<WebSearchMode>()
+        setDialog(
+            engine = WebSearchEngine.Exa,
+            mode = WebSearchMode.Auto,
+            catalog = catalog,
+            onModeSelect = { picks += it },
+        )
+        composeTestRule.onNodeWithText(modeLabel(WebSearchMode.Auto)).performClick()
+
+        composeTestRule.onNodeWithText(modeLabel(runtimeMode)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(modeLabel(runtimeMode)).performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(listOf(runtimeMode), picks)
     }
 
     @Test
@@ -400,13 +427,17 @@ class WebSearchSettingsDialogTest {
 
     private fun engineLabel(engine: WebSearchEngine): String = context.getString(engine.labelRes())
 
-    private fun modeLabel(mode: WebSearchMode): String = context.getString(mode.labelRes())
+    private fun modeLabel(mode: WebSearchMode): String {
+        val labelRes = mode.labelRes()
+        return if (labelRes != null) context.getString(labelRes) else mode.apiValue
+    }
 
     private fun contextSizeLabel(contextSize: WebSearchContextSize): String = context.getString(contextSize.labelRes())
 
     private fun setDialog(
         engine: WebSearchEngine = WebSearchEngine.Exa,
         mode: WebSearchMode = DefaultWebSearchMode,
+        catalog: WebSearchModeCatalog = WebSearchModeCatalog.Fallback,
         contextSize: WebSearchContextSize = WebSearchContextSize.Medium,
         maxSearches: Int = 5,
         maxResults: Int = 5,
@@ -423,7 +454,8 @@ class WebSearchSettingsDialogTest {
             AIChatTheme {
                 WebSearchSettingsDialog(
                     engine = engine,
-                    mode = engine.resolveMode(mode),
+                    mode = catalog.resolveMode(engine, mode),
+                    modeOptions = catalog.modesFor(engine),
                     contextSize = contextSize,
                     maxSearches = maxSearches,
                     maxResults = maxResults,

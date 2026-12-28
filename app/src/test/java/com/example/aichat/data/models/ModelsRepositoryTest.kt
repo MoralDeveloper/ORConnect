@@ -2,8 +2,13 @@ package com.example.aichat.data.models
 
 import android.content.Context
 import com.example.aichat.data.settings.SettingsRepository
+import com.example.aichat.data.settings.WebSearchEngine
+import com.example.aichat.data.settings.WebSearchMode
+import com.example.aichat.data.settings.WebSearchModeCatalog
 import com.example.aichat.data.settings.testSecretCipher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -434,13 +439,178 @@ class ModelsRepositoryTest {
         }
     }
 
+    @Test
+    fun webSearchModeCatalogUsesTheSavedKeyAndParsesTheResponse() {
+        settings.saveOpenRouterKey("sk-or-v1-valid")
+        val transport = FakeTransport { _, _ ->
+            """{"data":{"engines":[{"id":"exa","default_mode":"auto","pricing":[
+                {"mode":"instant","price":1,"future_field":true},{"mode":"auto"}],"future_field":true}],
+                "future_field":true},"future_field":true}"""
+        }
+
+        val catalog = runBlocking { ModelsRepository(settings, transport).loadWebSearchModeCatalog() }
+
+        assertEquals(WEB_SEARCH_MODES_URL, transport.requests.single().url)
+        assertEquals("sk-or-v1-valid", transport.requests.single().bearerToken)
+        assertEquals(
+            listOf(WebSearchMode.Instant, WebSearchMode.Auto),
+            catalog.modesFor(WebSearchEngine.Exa),
+        )
+        assertEquals(WebSearchMode.Auto, catalog.defaultModeFor(WebSearchEngine.Exa))
+        assertEquals(emptyList<WebSearchMode>(), catalog.modesFor(WebSearchEngine.Parallel))
+    }
+
+    @Test
+    fun webSearchModeCatalogKeepsDistinctArbitraryModesAndResolvesTheDefault() {
+        settings.saveOpenRouterKey("sk-or-v1-valid")
+        val transport = FakeTransport { _, _ ->
+            """{"data":{"engines":[{"id":"exa","default_mode":"second","pricing":[
+                {"mode":"future"},{"mode":null},{"mode":"future"},{"mode":"second"},{"mode":"future"}
+            ]}]}}"""
+        }
+
+        val catalog = runBlocking { ModelsRepository(settings, transport).loadWebSearchModeCatalog() }
+
+        assertEquals(
+            listOf(WebSearchMode("future"), WebSearchMode("second")),
+            catalog.modesFor(WebSearchEngine.Exa),
+        )
+        assertEquals(WebSearchMode("second"), catalog.defaultModeFor(WebSearchEngine.Exa))
+        assertEquals(
+            WebSearchMode("future"),
+            catalog.resolveMode(WebSearchEngine.Exa, WebSearchMode("future")),
+        )
+        assertEquals(
+            WebSearchMode("second"),
+            catalog.resolveMode(WebSearchEngine.Exa, WebSearchMode("missing")),
+        )
+        assertEquals(WebSearchMode("second"), catalog.resolveMode(WebSearchEngine.Exa, null))
+    }
+
+    @Test
+    fun webSearchModeCatalogUsesTheFirstModeWhenNoDefaultIsAvailable() {
+        val first = WebSearchMode("first")
+        val second = WebSearchMode("second")
+
+        listOf(null, WebSearchMode("missing")).forEach { default ->
+            val catalog = WebSearchModeCatalog(
+                mapOf(
+                    WebSearchEngine.Exa.apiValue to WebSearchModeCatalog.EngineModes(
+                        modes = listOf(first, second),
+                        defaultMode = default,
+                    ),
+                ),
+            )
+            assertEquals(first, catalog.resolveMode(WebSearchEngine.Exa, null))
+            assertEquals(first, catalog.resolveMode(WebSearchEngine.Exa, WebSearchMode("unsaved")))
+        }
+    }
+
+    @Test
+    fun aBlankKeySkipsTheWebSearchModeCatalogRequestUntilAKeyIsSaved() {
+        settings.saveOpenRouterKey(" ")
+        val transport = FakeTransport { _, _ -> WEB_SEARCH_MODES_JSON }
+        val repository = ModelsRepository(settings, transport)
+
+        assertEquals(WebSearchModeCatalog.Fallback, runBlocking { repository.loadWebSearchModeCatalog() })
+        assertEquals(0, transport.requests.size)
+
+        settings.saveOpenRouterKey("sk-or-v1-valid")
+
+        val catalog = runBlocking { repository.loadWebSearchModeCatalog() }
+        assertEquals(listOf(WebSearchMode.Auto), catalog.modesFor(WebSearchEngine.Exa))
+        assertEquals(1, transport.requests.size)
+    }
+
+    @Test
+    fun malformedWebSearchModeCatalogsFallBackWithoutBeingCached() {
+        settings.saveOpenRouterKey("sk-or-v1-valid")
+        val responses = listOf(
+            "not json",
+            """{}""",
+            """{"data":{}}""",
+            """{"data":{"engines":[{"id":"exa","default_mode":"auto"}]}}""",
+            """{"data":{"engines":[{"default_mode":"auto","pricing":[]}]}}""",
+            """{"data":{"engines":[{"id":"exa","pricing":[]}]}}""",
+            """{"data":{"engines":[{"id":"exa","default_mode":"auto","pricing":[{}]}]}}""",
+        )
+        var responseIndex = 0
+        val transport = FakeTransport { _, _ -> responses[responseIndex++] }
+        val repository = ModelsRepository(settings, transport)
+
+        responses.indices.forEach {
+            assertEquals(WebSearchModeCatalog.Fallback, runBlocking { repository.loadWebSearchModeCatalog() })
+        }
+
+        assertEquals(responses.size, transport.requests.size)
+    }
+
+    @Test
+    fun anHttpErrorWebSearchModeCatalogLoadFallsBack() {
+        settings.saveOpenRouterKey("sk-or-v1-valid")
+        val transport = FakeTransport { _, _ -> throw HttpStatusException(503) }
+
+        val catalog = runBlocking { ModelsRepository(settings, transport).loadWebSearchModeCatalog() }
+
+        assertEquals(WebSearchModeCatalog.Fallback, catalog)
+        assertEquals(1, transport.requests.size)
+    }
+
+    @Test
+    fun aSuccessfulWebSearchModeCatalogIsCached() {
+        settings.saveOpenRouterKey("sk-or-v1-valid")
+        val transport = FakeTransport { _, _ -> WEB_SEARCH_MODES_JSON }
+        val repository = ModelsRepository(settings, transport)
+
+        val first = runBlocking { repository.loadWebSearchModeCatalog() }
+        val second = runBlocking { repository.loadWebSearchModeCatalog() }
+
+        assertEquals(first, second)
+        assertEquals(1, transport.requests.size)
+    }
+
+    @Test
+    fun aFailedWebSearchModeCatalogLoadIsRetried() {
+        settings.saveOpenRouterKey("sk-or-v1-valid")
+        var shouldFail = true
+        val transport = FakeTransport { _, _ ->
+            if (shouldFail) throw IOException("offline") else WEB_SEARCH_MODES_JSON
+        }
+        val repository = ModelsRepository(settings, transport)
+
+        assertEquals(WebSearchModeCatalog.Fallback, runBlocking { repository.loadWebSearchModeCatalog() })
+        shouldFail = false
+        val catalog = runBlocking { repository.loadWebSearchModeCatalog() }
+
+        assertEquals(listOf(WebSearchMode.Auto), catalog.modesFor(WebSearchEngine.Exa))
+        assertEquals(2, transport.requests.size)
+    }
+
+    @Test
+    fun concurrentWebSearchModeCatalogLoadsShareOneRequest() {
+        runBlocking {
+            settings.saveOpenRouterKey("sk-or-v1-valid")
+            val transport = FakeTransport { _, _ ->
+                yield()
+                WEB_SEARCH_MODES_JSON
+            }
+            val repository = ModelsRepository(settings, transport)
+
+            val first = async { repository.loadWebSearchModeCatalog() }
+            val second = async { repository.loadWebSearchModeCatalog() }
+
+            assertEquals(first.await(), second.await())
+            assertEquals(1, transport.requests.size)
+        }
+    }
+
     private fun endpointsJson(vararg endpoints: String): String =
         endpoints.joinToString(prefix = "{\"data\":{\"id\":\"a/b\",\"endpoints\":[", postfix = "]}}", separator = ",")
 
     private fun offsetOf(url: String): Int = url.substringAfter("offset=").toInt()
 
     private class FakeTransport(
-        private val respond: (url: String, bearerToken: String?) -> String,
+        private val respond: suspend (url: String, bearerToken: String?) -> String,
     ) : ModelsTransport {
         val requests = mutableListOf<Request>()
 
@@ -456,6 +626,9 @@ class ModelsRepositoryTest {
         const val PUBLIC_URL = "https://openrouter.ai/api/v1/models"
         const val USER_URL = "https://openrouter.ai/api/v1/models/user"
         const val BASE_URL = "https://openrouter.ai/api/v1"
+        const val WEB_SEARCH_MODES_URL = "https://openrouter.ai/api/v1/tools/openrouter:web_search"
+        const val WEB_SEARCH_MODES_JSON =
+            """{"data":{"engines":[{"id":"exa","default_mode":"auto","pricing":[{"mode":"auto"}]}]}}"""
 
         /** Returns [ids] for the first page and an empty page after it, as a server does past the end. */
         fun firstPage(url: String, vararg ids: String): String =

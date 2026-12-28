@@ -41,7 +41,7 @@ import com.example.aichat.data.settings.WebFetchEngine
 import com.example.aichat.data.settings.WebSearchContextSize
 import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.data.settings.WebSearchMode
-import com.example.aichat.data.settings.resolveMode
+import com.example.aichat.data.settings.WebSearchModeCatalog
 import com.example.aichat.ui.components.pictureSize
 import com.example.aichat.ui.reply.asBlock
 import com.example.aichat.ui.reply.generatedImageOfBlock
@@ -157,6 +157,7 @@ data class MainUiState(
     /** The engine web search runs with. It is saved, like whether web search is on. */
     val webSearchEngine: WebSearchEngine = DefaultWebSearchEngine,
     val webSearchMode: WebSearchMode = DefaultWebSearchMode,
+    val webSearchModeCatalog: WebSearchModeCatalog = WebSearchModeCatalog.Fallback,
     val webSearchContextSize: WebSearchContextSize = DefaultWebSearchContextSize,
     val webSearchMaxSearches: Int = DefaultWebSearchMaxSearches,
     /** How many results each web search asks for. It is saved, like the engine. */
@@ -236,8 +237,11 @@ data class MainUiState(
     val activeModelProvider: ModelProvider?
         get() = modelProviders.firstOrNull { it.tag == providerTag }
 
+    val webSearchModeOptions: List<WebSearchMode>
+        get() = webSearchModeCatalog.modesFor(webSearchEngine)
+
     val activeWebSearchMode: WebSearchMode?
-        get() = webSearchEngine.resolveMode(webSearchMode)
+        get() = webSearchModeCatalog.resolveMode(webSearchEngine, webSearchMode)
 
     /** The engines the file parser menu offers. Native is offered only for a model that accepts files. */
     val fileParserEngineOptions: List<FileParserEngine>
@@ -326,6 +330,7 @@ class MainViewModel(
 
     // The coroutine that sends the message and streams the reply. It is cancelled by [onStopReply].
     private var replyJob: Job? = null
+    private var webSearchModeCatalogJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -687,6 +692,7 @@ class MainViewModel(
                 webSearch = settings.webSearchEnabled,
                 webSearchEngine = settings.webSearchEngine,
                 webSearchMode = settings.activeWebSearchMode,
+                webSearchModeCatalog = settings.webSearchModeCatalog,
                 webSearchContextSize = settings.webSearchContextSize,
                 webSearchMaxSearches = settings.webSearchMaxSearches,
                 webSearchMaxResults = settings.webSearchMaxResults,
@@ -857,7 +863,18 @@ class MainViewModel(
 
     fun onWebSearchSettingsOpenChange(open: Boolean) {
         _uiState.update { it.copy(webSearchSettingsOpen = open) }
-        if (open) checkNativeWebSearch()
+        if (open) {
+            checkNativeWebSearch()
+            refreshWebSearchModeCatalog()
+        }
+    }
+
+    private fun refreshWebSearchModeCatalog() {
+        if (webSearchModeCatalogJob?.isActive == true) return
+        webSearchModeCatalogJob = viewModelScope.launch {
+            val catalog = withContext(storageDispatcher) { modelsRepository.loadWebSearchModeCatalog() }
+            _uiState.update { it.copy(webSearchModeCatalog = catalog) }
+        }
     }
 
     /**
