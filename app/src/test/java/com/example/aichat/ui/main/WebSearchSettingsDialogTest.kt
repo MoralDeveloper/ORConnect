@@ -183,6 +183,20 @@ class WebSearchSettingsDialogTest {
     }
 
     @Test
+    fun theContextSizeMenuIsHiddenForNative() {
+        setDialog(engine = WebSearchEngine.Native)
+
+        composeTestRule.onAllNodesWithText(context.getString(R.string.web_search_context_size)).assertCountEquals(0)
+    }
+
+    @Test
+    fun theContextSizeMenuIsHiddenForFirecrawl() {
+        setDialog(engine = WebSearchEngine.Firecrawl)
+
+        composeTestRule.onAllNodesWithText(context.getString(R.string.web_search_context_size)).assertCountEquals(0)
+    }
+
+    @Test
     fun theContextSizeButtonOpensAMenuWithLowMediumAndHigh() {
         setDialog(contextSize = WebSearchContextSize.Medium)
 

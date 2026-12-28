@@ -144,6 +144,33 @@ fun WebSearchSettingsContextSizeMenuOpenLandscape() {
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
+fun WebSearchSettingsNativeWithoutContextSizePortrait() {
+    AIChatTheme {
+        WebSearchSettingsOnScreen(
+            engine = WebSearchEngine.Native,
+            maxResults = 5,
+            engineMenuOpen = false,
+            nativeSearchAvailable = true,
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun WebSearchSettingsFirecrawlWithoutContextSizeLandscape() {
+    AIChatTheme {
+        WebSearchSettingsOnScreen(
+            engine = WebSearchEngine.Firecrawl,
+            maxResults = 5,
+            engineMenuOpen = false,
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
 fun WebSearchSettingsResultsPerSearchOutOfRangePortrait() {
     AIChatTheme {
         WebSearchSettingsOnScreen(engine = WebSearchEngine.Exa, maxResults = 26, engineMenuOpen = false)

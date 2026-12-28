@@ -834,7 +834,9 @@ private fun webSearchTool(
     putJsonObject("parameters") {
         put("engine", engine.apiValue)
         modeCatalog.resolveMode(engine, mode)?.let { put("mode", it.apiValue) }
-        put("search_context_size", contextSize.apiValue)
+        if (engine.supportsContextSize) {
+            put("search_context_size", contextSize.apiValue)
+        }
         put("max_uses", maxSearches.coerceAtLeast(MinWebSearchMaxSearches))
         put("max_results", maxResults.coerceIn(MinWebSearchResults, engine.maxResults))
         put("max_total_results", totalResultsLimit.coerceAtLeast(MinWebSearchTotalResultsLimit))

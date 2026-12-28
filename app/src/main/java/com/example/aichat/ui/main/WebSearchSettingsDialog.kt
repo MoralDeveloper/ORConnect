@@ -211,21 +211,23 @@ internal fun WebSearchSettingsContent(
                 )
             }
         }
-        Column {
-            Text(
-                text = stringResource(R.string.web_search_context_size),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(Modifier.height(WebSearchDialogLabelGap))
-            EngineButton(
-                selected = contextSize,
-                options = WebSearchContextSize.entries.toList(),
-                label = { stringResource(it.labelRes()) },
-                menuOpen = contextSizeMenuOpen,
-                onMenuOpenChange = onContextSizeMenuOpenChange,
-                onEngineSelect = onContextSizeChange,
-            )
+        if (engine.supportsContextSize) {
+            Column {
+                Text(
+                    text = stringResource(R.string.web_search_context_size),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(WebSearchDialogLabelGap))
+                EngineButton(
+                    selected = contextSize,
+                    options = WebSearchContextSize.entries.toList(),
+                    label = { stringResource(it.labelRes()) },
+                    menuOpen = contextSizeMenuOpen,
+                    onMenuOpenChange = onContextSizeMenuOpenChange,
+                    onEngineSelect = onContextSizeChange,
+                )
+            }
         }
         SearchCountField(
             labelRes = R.string.web_search_results_per_search,

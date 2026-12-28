@@ -898,6 +898,23 @@ class OpenRouterChatServiceTest {
     }
 
     @Test
+    fun theWebSearchToolOmitsContextSizeForNativeAndFirecrawl() {
+        listOf(WebSearchEngine.Native, WebSearchEngine.Firecrawl).forEach { engine ->
+            enqueueStream(event(chunk("Found it.")), event("[DONE]"))
+
+            streamAll(
+                webSearch = true,
+                engine = engine,
+                contextSize = WebSearchContextSize.High,
+            )
+
+            val parameters = bodyOf(server.takeRequest())["tools"]!!.jsonArray.single().jsonObject["parameters"]!!.jsonObject
+            assertEquals(engine.apiValue, parameters["engine"]?.jsonPrimitive?.contentOrNull)
+            assertFalse(parameters.containsKey("search_context_size"))
+        }
+    }
+
+    @Test
     fun theWebSearchToolAcceptsZeroResultsPerSearchAndLargeLimits() {
         enqueueStream(event(chunk("Found it.")), event("[DONE]"))
 

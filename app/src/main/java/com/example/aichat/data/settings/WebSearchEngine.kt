@@ -4,11 +4,15 @@ package com.example.aichat.data.settings
  * The engine OpenRouter's web search server tool runs its searches with. [apiValue] is the `engine` sent in the
  * request. The names are stored in preferences, so renaming a constant resets the saved choice to the default.
  */
-enum class WebSearchEngine(val apiValue: String, val maxResults: Int = MaxWebSearchResults) {
+enum class WebSearchEngine(
+    val apiValue: String,
+    val maxResults: Int = MaxWebSearchResults,
+    val supportsContextSize: Boolean = true,
+) {
     Auto("auto"),
-    Native("native"),
+    Native("native", supportsContextSize = false),
     Exa("exa"),
-    Firecrawl("firecrawl"),
+    Firecrawl("firecrawl", supportsContextSize = false),
     Parallel("parallel"),
 
     /** Perplexity returns at most 20 results per search. */
