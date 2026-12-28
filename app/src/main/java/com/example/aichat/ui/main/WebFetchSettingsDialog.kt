@@ -4,22 +4,22 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextFieldLabelPosition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,14 +45,9 @@ import com.example.aichat.data.settings.WebFetchEngine
 import com.example.aichat.ui.theme.AIChatTheme
 import kotlinx.coroutines.flow.drop
 
-// Space between the sections of the dialog, and between a field's label and its control.
+// Space between the sections of the dialog, and between the engine label and its control.
 private val WebFetchDialogSectionGap = 16.dp
 private val WebFetchDialogLabelGap = 8.dp
-
-// The count field is at least 48dp, the minimum touch target, and grows with larger font sizes. The 24dp text line
-// with 4dp above and below it fits in 48dp at the default font size.
-private val CountFieldMinHeight = 48.dp
-private val CountFieldVerticalPadding = 4.dp
 
 // The most digits a count field accepts, so every count it accepts fits in an Int.
 private const val MaxCountDigits = 9
@@ -158,6 +153,7 @@ private fun availableFetchEngines(nativeFetchAvailable: Boolean): List<WebFetchE
  * field passes [default]. A count below 1 is shown as an error and is not passed on. The field starts with [value], and
  * the first value is not saved again.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CountField(
     @StringRes labelRes: Int,
@@ -176,46 +172,33 @@ private fun CountField(
     val valid = state.text.toString().toCount(default) != null
     val label = stringResource(labelRes)
     val errorText = stringResource(R.string.web_fetch_count_minimum)
-    Column {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            // The field is named by the label below, so TalkBack does not read the label twice.
-            modifier = Modifier.clearAndSetSemantics {},
-        )
-        Spacer(Modifier.height(WebFetchDialogLabelGap))
-        OutlinedTextField(
-            state = state,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = CountFieldMinHeight)
-                .semantics {
-                    // Names the field by its label and reads the count it holds. An empty field holds the default.
-                    contentDescription = "$label, ${state.text.toString().ifEmpty { default.toString() }}"
-                    if (!valid) error(errorText)
-                },
-            textStyle = MaterialTheme.typography.bodyLarge,
-            lineLimits = TextFieldLineLimits.SingleLine,
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = CountFieldVerticalPadding),
-            inputTransformation = DigitsOnly,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            placeholder = {
-                Text(
-                    text = default.toString(),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    // The field's description already gives the default, so TalkBack does not read it again.
-                    modifier = Modifier.clearAndSetSemantics {},
-                )
+    OutlinedTextField(
+        state = state,
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics {
+                // Names the field by its label and reads the count it holds. An empty field holds the default.
+                contentDescription = "$label, ${state.text.toString().ifEmpty { default.toString() }}"
+                if (!valid) error(errorText)
             },
-            isError = !valid,
-            // The engine button above draws its border in outlineVariant, so the count fields match it at rest. Focus and
-            // error keep their own colors.
-            colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant),
-            supportingText = if (valid) null else { { Text(errorText) } },
-        )
-    }
+        textStyle = MaterialTheme.typography.bodyLarge,
+        label = { Text(label) },
+        labelPosition = TextFieldLabelPosition.Inside(isAlwaysMinimized = true),
+        lineLimits = TextFieldLineLimits.SingleLine,
+        inputTransformation = DigitsOnly,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        placeholder = {
+            Text(
+                text = default.toString(),
+                style = MaterialTheme.typography.bodyLarge,
+                // The field's description already gives the default, so TalkBack does not read it again.
+                modifier = Modifier.clearAndSetSemantics {},
+            )
+        },
+        isError = !valid,
+        supportingText = if (valid) null else { { Text(errorText) } },
+        shape = OutlinedTextFieldDefaults.roundedShape,
+    )
 }
 
 /** Rejects any change that would leave a character other than 0 to 9, or more digits than [MaxCountDigits]. */

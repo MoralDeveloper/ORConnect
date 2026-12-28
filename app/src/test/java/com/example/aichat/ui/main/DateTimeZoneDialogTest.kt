@@ -1,9 +1,9 @@
 package com.example.aichat.ui.main
 
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
@@ -58,8 +58,17 @@ class DateTimeZoneDialogTest {
         composeTestRule.onNode(hasSetTextAction()).performTextInput("_york")
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNode(hasSetTextAction()).assertTextEquals("new")
+        assertSearchText("new")
         composeTestRule.onNodeWithText("America/New_York").assertIsDisplayed()
+    }
+
+    @Test
+    fun theSearchFieldHasAnInsideLabel() {
+        setDialog(selectedZone = null)
+
+        composeTestRule.onNode(
+            hasSetTextAction() and hasText(context.getString(R.string.search_time_zones)),
+        ).assertIsDisplayed()
     }
 
     @Test
@@ -98,6 +107,12 @@ class DateTimeZoneDialogTest {
 
         assertEquals(listOf<String?>("America/New_York"), picks)
         assertEquals(1, dismissals)
+    }
+
+    private fun assertSearchText(expected: String) {
+        val text = composeTestRule.onNode(hasSetTextAction()).fetchSemanticsNode()
+            .config[SemanticsProperties.EditableText].text
+        assertEquals(expected, text)
     }
 
     private fun setDialog(

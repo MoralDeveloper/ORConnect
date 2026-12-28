@@ -2,11 +2,12 @@ package com.example.aichat.ui.main
 
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -92,6 +93,18 @@ class WebFetchSettingsDialogTest {
     }
 
     @Test
+    fun eachCountFieldHasAnInsideLabel() {
+        setDialog()
+
+        maxFetchesField()
+            .assert(hasText(maxFetchesLabel()))
+            .assertIsDisplayed()
+        maxContentTokensField()
+            .assert(hasText(maxContentTokensLabel()))
+            .assertIsDisplayed()
+    }
+
+    @Test
     fun aCountBelowOneIsAnnouncedAsAnError() {
         setDialog(maxUses = 3)
 
@@ -116,8 +129,8 @@ class WebFetchSettingsDialogTest {
     fun aSavedCountIsShownInItsField() {
         setDialog(maxUses = 3, maxContentTokens = 20000)
 
-        maxFetchesField().assertTextEquals("3")
-        maxContentTokensField().assertTextEquals("20000")
+        assertFieldText(maxFetchesField(), "3")
+        assertFieldText(maxContentTokensField(), "20000")
     }
 
     @Test
@@ -150,7 +163,7 @@ class WebFetchSettingsDialogTest {
         maxFetchesField().performTextReplacement("1a")
         composeTestRule.waitForIdle()
 
-        maxFetchesField().assertTextEquals("3")
+        assertFieldText(maxFetchesField(), "3")
         assertEquals(emptyList<Int>(), counts)
     }
 
@@ -169,6 +182,11 @@ class WebFetchSettingsDialogTest {
     private fun maxFetchesField() = composeTestRule.onAllNodes(hasSetTextAction())[0]
 
     private fun maxContentTokensField() = composeTestRule.onAllNodes(hasSetTextAction())[1]
+
+    private fun assertFieldText(field: SemanticsNodeInteraction, expected: String) {
+        val text = field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text
+        assertEquals(expected, text)
+    }
 
     private fun engineLabel(engine: WebFetchEngine): String = context.getString(engine.labelRes())
 

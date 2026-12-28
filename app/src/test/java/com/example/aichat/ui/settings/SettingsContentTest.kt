@@ -2,7 +2,7 @@ package com.example.aichat.ui.settings
 
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
@@ -49,10 +49,10 @@ class SettingsContentTest {
     }
 
     @Test
-    fun theKeyFieldIsFortyEightDpAtTheDefaultFontSize() {
+    fun theKeyFieldIsAtLeastFortyEightDpAtTheDefaultFontSize() {
         setSettingsContent()
 
-        composeTestRule.onNode(hasSetTextAction()).assertHeightIsEqualTo(48.dp)
+        composeTestRule.onNode(hasSetTextAction()).assertHeightIsAtLeast(48.dp)
     }
 
     @Test

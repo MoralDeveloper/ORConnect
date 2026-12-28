@@ -40,6 +40,19 @@ fun WebFetchSettingsCustomLimitsPortrait() {
 }
 
 @PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun WebFetchSettingsErrorPortrait() {
+    AIChatTheme {
+        WebFetchSettingsOnScreen(
+            engine = WebFetchEngine.Exa,
+            engineMenuOpen = false,
+            maxUses = 0,
+        )
+    }
+}
+
+@PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 891, fontScale = 2f)
 @Composable
 fun WebFetchSettingsLargeFontPortrait() {

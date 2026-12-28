@@ -2,14 +2,12 @@ package com.example.aichat.ui.settings
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
@@ -23,6 +21,7 @@ import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Text
@@ -57,8 +56,6 @@ private val SettingsHorizontalPadding = 16.dp
 private val SettingsRowVerticalPadding = 12.dp
 private val SettingsRowGap = 16.dp
 private val AudioModelValueMaxWidth = 120.dp
-private val KeyFieldMinHeight = 48.dp
-private val KeyFieldVerticalPadding = 4.dp
 
 /**
  * Settings screen under a large top bar. The title collapses into a small bar as the screen scrolls. Each change
@@ -167,16 +164,12 @@ private fun OpenRouterKeyRow(
         Text(
             text = stringResource(R.string.settings_openrouter_key),
             style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.width(SettingsRowGap))
         OutlinedSecureTextField(
             state = keyState,
-            modifier = Modifier
-                .weight(1f)
-                .heightIn(min = KeyFieldMinHeight),
+            modifier = Modifier.weight(1f),
             textStyle = MaterialTheme.typography.bodyLarge,
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = KeyFieldVerticalPadding),
             // Hidden is set explicitly so the key stays masked even when the system shows passwords.
             textObfuscationMode = if (keyVisible) TextObfuscationMode.Visible else TextObfuscationMode.Hidden,
             trailingIcon = {
@@ -191,6 +184,7 @@ private fun OpenRouterKeyRow(
                     )
                 }
             },
+            shape = OutlinedTextFieldDefaults.roundedShape,
         )
     }
 }

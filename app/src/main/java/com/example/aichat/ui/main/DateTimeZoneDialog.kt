@@ -15,12 +15,15 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextFieldLabelPosition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -78,6 +81,7 @@ fun DateTimeZoneDialog(
  * ignoring case, so "newyork" finds America/New_York. Auto is always listed first. Tapping a row passes its zone to
  * [onZoneSelect], or null for Auto.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DateTimeZoneContent(
     selectedZone: String?,
@@ -92,11 +96,13 @@ internal fun DateTimeZoneContent(
         OutlinedTextField(
             state = searchState,
             modifier = Modifier.fillMaxWidth(),
+            textStyle = MaterialTheme.typography.bodyLarge,
+            label = { Text(stringResource(R.string.search_time_zones)) },
+            labelPosition = TextFieldLabelPosition.Inside(),
             lineLimits = TextFieldLineLimits.SingleLine,
             inputTransformation = LettersOnly,
-            textStyle = MaterialTheme.typography.bodyLarge,
-            placeholder = { Text(stringResource(R.string.search_time_zones)) },
             leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
+            shape = OutlinedTextFieldDefaults.roundedShape,
         )
         Spacer(Modifier.height(TimeZoneSectionGap))
         LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = TimeZoneListMaxHeight)) {
