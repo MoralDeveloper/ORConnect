@@ -40,6 +40,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.aichat.R
+import com.example.aichat.data.settings.DefaultWebSearchContextSize
 import com.example.aichat.data.settings.DefaultWebSearchEngine
 import com.example.aichat.data.settings.DefaultWebSearchMaxResults
 import com.example.aichat.data.settings.DefaultWebSearchMaxSearches
@@ -48,6 +49,7 @@ import com.example.aichat.data.settings.MaxWebSearchResults
 import com.example.aichat.data.settings.MinWebSearchMaxSearches
 import com.example.aichat.data.settings.MinWebSearchResults
 import com.example.aichat.data.settings.MinWebSearchTotalResultsLimit
+import com.example.aichat.data.settings.WebSearchContextSize
 import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.ui.theme.AIChatTheme
 import kotlinx.coroutines.flow.drop
@@ -69,30 +71,43 @@ private const val MaxTotalResultsDigits = 10
 @Composable
 fun WebSearchSettingsDialog(
     engine: WebSearchEngine,
+    contextSize: WebSearchContextSize,
     maxSearches: Int,
     maxResults: Int,
     totalResultsLimit: Int,
     nativeSearchAvailable: Boolean,
     onEngineSelect: (WebSearchEngine) -> Unit,
+    onContextSizeChange: (WebSearchContextSize) -> Unit,
     onMaxSearchesChange: (Int) -> Unit,
     onMaxResultsChange: (Int) -> Unit,
     onTotalResultsLimitChange: (Int) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
     var engineMenuOpen by rememberSaveable { mutableStateOf(false) }
+    var contextSizeMenuOpen by rememberSaveable { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismissRequest,
         title = { Text(stringResource(R.string.web_search)) },
         text = {
             WebSearchSettingsContent(
                 engine = engine,
+                contextSize = contextSize,
                 maxSearches = maxSearches,
                 maxResults = maxResults,
                 totalResultsLimit = totalResultsLimit,
                 nativeSearchAvailable = nativeSearchAvailable,
                 engineMenuOpen = engineMenuOpen,
-                onEngineMenuOpenChange = { engineMenuOpen = it },
+                contextSizeMenuOpen = contextSizeMenuOpen,
+                onEngineMenuOpenChange = {
+                    engineMenuOpen = it
+                    if (it) contextSizeMenuOpen = false
+                },
+                onContextSizeMenuOpenChange = {
+                    contextSizeMenuOpen = it
+                    if (it) engineMenuOpen = false
+                },
                 onEngineSelect = onEngineSelect,
+                onContextSizeChange = onContextSizeChange,
                 onMaxSearchesChange = onMaxSearchesChange,
                 onMaxResultsChange = onMaxResultsChange,
                 onTotalResultsLimitChange = onTotalResultsLimitChange,
@@ -114,13 +129,17 @@ fun WebSearchSettingsDialog(
 @Composable
 internal fun WebSearchSettingsContent(
     engine: WebSearchEngine,
+    contextSize: WebSearchContextSize,
     maxSearches: Int?,
     maxResults: Int,
     totalResultsLimit: Int?,
     nativeSearchAvailable: Boolean,
     engineMenuOpen: Boolean,
+    contextSizeMenuOpen: Boolean,
     onEngineMenuOpenChange: (Boolean) -> Unit,
+    onContextSizeMenuOpenChange: (Boolean) -> Unit,
     onEngineSelect: (WebSearchEngine) -> Unit,
+    onContextSizeChange: (WebSearchContextSize) -> Unit,
     onMaxSearchesChange: (Int) -> Unit,
     onMaxResultsChange: (Int) -> Unit,
     onTotalResultsLimitChange: (Int) -> Unit,
@@ -143,6 +162,22 @@ internal fun WebSearchSettingsContent(
                 menuOpen = engineMenuOpen,
                 onMenuOpenChange = onEngineMenuOpenChange,
                 onEngineSelect = onEngineSelect,
+            )
+        }
+        Column {
+            Text(
+                text = stringResource(R.string.web_search_context_size),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(WebSearchDialogLabelGap))
+            EngineButton(
+                selected = contextSize,
+                options = WebSearchContextSize.entries.toList(),
+                labelRes = WebSearchContextSize::labelRes,
+                menuOpen = contextSizeMenuOpen,
+                onMenuOpenChange = onContextSizeMenuOpenChange,
+                onEngineSelect = onContextSizeChange,
             )
         }
         SearchCountField(
@@ -256,6 +291,13 @@ internal fun WebSearchEngine.labelRes(): Int = when (this) {
     WebSearchEngine.Perplexity -> R.string.web_search_engine_perplexity
 }
 
+@StringRes
+internal fun WebSearchContextSize.labelRes(): Int = when (this) {
+    WebSearchContextSize.Low -> R.string.web_search_context_size_low
+    WebSearchContextSize.Medium -> R.string.web_search_context_size_medium
+    WebSearchContextSize.High -> R.string.web_search_context_size_high
+}
+
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
 private fun WebSearchSettingsContentPreview() {
@@ -263,13 +305,17 @@ private fun WebSearchSettingsContentPreview() {
         Box(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
             WebSearchSettingsContent(
                 engine = DefaultWebSearchEngine,
+                contextSize = DefaultWebSearchContextSize,
                 maxSearches = DefaultWebSearchMaxSearches,
                 maxResults = DefaultWebSearchMaxResults,
                 totalResultsLimit = DefaultWebSearchTotalResultsLimit,
                 nativeSearchAvailable = false,
                 engineMenuOpen = false,
+                contextSizeMenuOpen = false,
                 onEngineMenuOpenChange = {},
+                onContextSizeMenuOpenChange = {},
                 onEngineSelect = {},
+                onContextSizeChange = {},
                 onMaxSearchesChange = {},
                 onMaxResultsChange = {},
                 onTotalResultsLimitChange = {},

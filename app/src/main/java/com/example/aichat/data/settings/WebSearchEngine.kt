@@ -15,6 +15,14 @@ enum class WebSearchEngine(val apiValue: String, val maxResults: Int = MaxWebSea
     Perplexity("perplexity", maxResults = 20),
 }
 
+enum class WebSearchContextSize(val apiValue: String) {
+    Low("low"),
+    Medium("medium"),
+    High("high"),
+}
+
+val DefaultWebSearchContextSize = WebSearchContextSize.Medium
+
 /** The engine used when none is saved. It matches the search the app ran before engines could be chosen. */
 val DefaultWebSearchEngine = WebSearchEngine.Exa
 

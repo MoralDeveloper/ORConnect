@@ -30,6 +30,7 @@ import com.example.aichat.data.settings.DefaultFileParserEngine
 import com.example.aichat.data.settings.DefaultWebFetchEngine
 import com.example.aichat.data.settings.DefaultWebFetchMaxContentTokens
 import com.example.aichat.data.settings.DefaultWebFetchMaxUses
+import com.example.aichat.data.settings.DefaultWebSearchContextSize
 import com.example.aichat.data.settings.DefaultWebSearchEngine
 import com.example.aichat.data.settings.DefaultWebSearchMaxResults
 import com.example.aichat.data.settings.DefaultWebSearchMaxSearches
@@ -37,6 +38,7 @@ import com.example.aichat.data.settings.DefaultWebSearchTotalResultsLimit
 import com.example.aichat.data.settings.FileParserEngine
 import com.example.aichat.data.settings.WebFetchEngine
 import com.example.aichat.data.settings.ModelSamplingSettings
+import com.example.aichat.data.settings.WebSearchContextSize
 import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.ui.reply.parseChartSpec
 import java.io.File
@@ -808,7 +810,7 @@ class OpenRouterChatServiceTest {
     }
 
     @Test
-    fun withWebSearchTheOpenRouterSearchToolIsOfferedWithExaAndTheDefaultLimits() {
+    fun withWebSearchTheOpenRouterSearchToolIsOfferedWithExaMediumContextAndTheDefaultLimits() {
         enqueueStream(event(chunk("Found it.")), event("[DONE]"))
 
         val output = streamAll(webSearch = true).joinToString("")
@@ -818,7 +820,7 @@ class OpenRouterChatServiceTest {
         assertEquals(
             listOf(
                 Json.parseToJsonElement(
-                    """{"type":"openrouter:web_search","parameters":{"engine":"exa","max_uses":5,"max_results":5,"max_total_results":50}}""",
+                    """{"type":"openrouter:web_search","parameters":{"engine":"exa","search_context_size":"medium","max_uses":5,"max_results":5,"max_total_results":50}}""",
                 ),
             ),
             tools.toList(),
@@ -826,12 +828,13 @@ class OpenRouterChatServiceTest {
     }
 
     @Test
-    fun theWebSearchToolUsesTheChosenEngineAndLimits() {
+    fun theWebSearchToolUsesTheChosenEngineContextSizeAndLimits() {
         enqueueStream(event(chunk("Found it.")), event("[DONE]"))
 
         streamAll(
             webSearch = true,
             engine = WebSearchEngine.Parallel,
+            contextSize = WebSearchContextSize.High,
             maxSearches = 3,
             maxResults = 12,
             totalResultsLimit = 75,
@@ -841,7 +844,7 @@ class OpenRouterChatServiceTest {
         assertEquals(
             listOf(
                 Json.parseToJsonElement(
-                    """{"type":"openrouter:web_search","parameters":{"engine":"parallel","max_uses":3,"max_results":12,"max_total_results":75}}""",
+                    """{"type":"openrouter:web_search","parameters":{"engine":"parallel","search_context_size":"high","max_uses":3,"max_results":12,"max_total_results":75}}""",
                 ),
             ),
             tools.toList(),
@@ -1753,6 +1756,7 @@ class OpenRouterChatServiceTest {
         supportsTools: Boolean = false,
         webSearch: Boolean = false,
         engine: WebSearchEngine = DefaultWebSearchEngine,
+        contextSize: WebSearchContextSize = DefaultWebSearchContextSize,
         maxSearches: Int = DefaultWebSearchMaxSearches,
         maxResults: Int = DefaultWebSearchMaxResults,
         totalResultsLimit: Int = DefaultWebSearchTotalResultsLimit,
@@ -1772,6 +1776,7 @@ class OpenRouterChatServiceTest {
             supportsTools,
             webSearch,
             engine,
+            contextSize,
             maxSearches,
             maxResults,
             totalResultsLimit,
@@ -1793,6 +1798,7 @@ class OpenRouterChatServiceTest {
         supportsTools: Boolean = false,
         webSearch: Boolean = false,
         engine: WebSearchEngine = DefaultWebSearchEngine,
+        contextSize: WebSearchContextSize = DefaultWebSearchContextSize,
         maxSearches: Int = DefaultWebSearchMaxSearches,
         maxResults: Int = DefaultWebSearchMaxResults,
         totalResultsLimit: Int = DefaultWebSearchTotalResultsLimit,
@@ -1814,6 +1820,7 @@ class OpenRouterChatServiceTest {
                 supportsTools = supportsTools,
                 webSearch = webSearch,
                 webSearchEngine = engine,
+                webSearchContextSize = contextSize,
                 webSearchMaxSearches = maxSearches,
                 webSearchMaxResults = maxResults,
                 webSearchTotalResultsLimit = totalResultsLimit,

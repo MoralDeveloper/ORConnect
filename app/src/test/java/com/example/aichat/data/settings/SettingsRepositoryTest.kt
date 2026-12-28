@@ -436,22 +436,25 @@ class SettingsRepositoryTest {
     }
 
     @Test
-    fun webSearchUsesExaAndTheDefaultLimitsUntilSaved() {
+    fun webSearchUsesExaMediumContextAndTheDefaultLimitsUntilSaved() {
         assertEquals(WebSearchEngine.Exa, repository.loadWebSearchEngine())
+        assertEquals(WebSearchContextSize.Medium, repository.loadWebSearchContextSize())
         assertEquals(5, repository.loadWebSearchMaxSearches())
         assertEquals(5, repository.loadWebSearchMaxResults())
         assertEquals(50, repository.loadWebSearchTotalResultsLimit())
     }
 
     @Test
-    fun theWebSearchEngineAndLimitsAreKeptAcrossRepositories() {
+    fun theWebSearchEngineContextSizeAndLimitsAreKeptAcrossRepositories() {
         repository.saveWebSearchEngine(WebSearchEngine.Perplexity)
+        repository.saveWebSearchContextSize(WebSearchContextSize.High)
         repository.saveWebSearchMaxSearches(3)
         repository.saveWebSearchMaxResults(12)
         repository.saveWebSearchTotalResultsLimit(75)
 
         val next = SettingsRepository(preferences, testSecretCipher())
         assertEquals(WebSearchEngine.Perplexity, next.loadWebSearchEngine())
+        assertEquals(WebSearchContextSize.High, next.loadWebSearchContextSize())
         assertEquals(3, next.loadWebSearchMaxSearches())
         assertEquals(12, next.loadWebSearchMaxResults())
         assertEquals(75, next.loadWebSearchTotalResultsLimit())
@@ -462,6 +465,13 @@ class SettingsRepositoryTest {
         preferences.edit { putString("web_search_engine", "Google") }
 
         assertEquals(DefaultWebSearchEngine, repository.loadWebSearchEngine())
+    }
+
+    @Test
+    fun anUnknownSavedContextSizeFallsBackToTheDefault() {
+        preferences.edit { putString("web_search_context_size", "Huge") }
+
+        assertEquals(DefaultWebSearchContextSize, repository.loadWebSearchContextSize())
     }
 
     @Test

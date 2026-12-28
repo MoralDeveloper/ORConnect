@@ -5,6 +5,7 @@ import com.example.aichat.data.settings.DefaultFileParserEngine
 import com.example.aichat.data.settings.DefaultWebFetchEngine
 import com.example.aichat.data.settings.DefaultWebFetchMaxContentTokens
 import com.example.aichat.data.settings.DefaultWebFetchMaxUses
+import com.example.aichat.data.settings.DefaultWebSearchContextSize
 import com.example.aichat.data.settings.DefaultWebSearchEngine
 import com.example.aichat.data.settings.DefaultWebSearchMaxResults
 import com.example.aichat.data.settings.DefaultWebSearchMaxSearches
@@ -15,6 +16,7 @@ import com.example.aichat.data.settings.MinWebSearchResults
 import com.example.aichat.data.settings.MinWebSearchTotalResultsLimit
 import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.data.settings.WebFetchEngine
+import com.example.aichat.data.settings.WebSearchContextSize
 import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.ui.reply.ChartSpec
 import com.example.aichat.ui.reply.DateTimeStatusInfo
@@ -184,6 +186,7 @@ interface ChatService {
         supportsTools: Boolean = false,
         webSearch: Boolean = false,
         webSearchEngine: WebSearchEngine = DefaultWebSearchEngine,
+        webSearchContextSize: WebSearchContextSize = DefaultWebSearchContextSize,
         webSearchMaxSearches: Int = DefaultWebSearchMaxSearches,
         webSearchMaxResults: Int = DefaultWebSearchMaxResults,
         webSearchTotalResultsLimit: Int = DefaultWebSearchTotalResultsLimit,
@@ -299,6 +302,7 @@ class OpenRouterChatService(
         supportsTools: Boolean,
         webSearch: Boolean,
         webSearchEngine: WebSearchEngine,
+        webSearchContextSize: WebSearchContextSize,
         webSearchMaxSearches: Int,
         webSearchMaxResults: Int,
         webSearchTotalResultsLimit: Int,
@@ -325,6 +329,7 @@ class OpenRouterChatService(
         val searchTool = if (webSearch) {
             webSearchTool(
                 webSearchEngine,
+                webSearchContextSize,
                 webSearchMaxSearches,
                 webSearchMaxResults,
                 webSearchTotalResultsLimit,
@@ -810,6 +815,7 @@ private fun replayItemsOf(block: MatchResult): List<JsonElement>? = when (block.
  */
 private fun webSearchTool(
     engine: WebSearchEngine,
+    contextSize: WebSearchContextSize,
     maxSearches: Int,
     maxResults: Int,
     totalResultsLimit: Int,
@@ -817,6 +823,7 @@ private fun webSearchTool(
     put("type", "openrouter:web_search")
     putJsonObject("parameters") {
         put("engine", engine.apiValue)
+        put("search_context_size", contextSize.apiValue)
         put("max_uses", maxSearches.coerceAtLeast(MinWebSearchMaxSearches))
         put("max_results", maxResults.coerceIn(MinWebSearchResults, engine.maxResults))
         put("max_total_results", totalResultsLimit.coerceAtLeast(MinWebSearchTotalResultsLimit))

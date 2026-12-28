@@ -139,6 +139,15 @@ class SettingsRepository(
         preferences.edit { putString(KeyWebSearchEngine, engine.name) }
     }
 
+    fun loadWebSearchContextSize(): WebSearchContextSize {
+        val name = preferences.getString(KeyWebSearchContextSize, null)
+        return WebSearchContextSize.entries.firstOrNull { it.name == name } ?: DefaultWebSearchContextSize
+    }
+
+    fun saveWebSearchContextSize(contextSize: WebSearchContextSize) {
+        preferences.edit { putString(KeyWebSearchContextSize, contextSize.name) }
+    }
+
     /** Returns whether web fetch is on. It is off until the user turns it on. */
     fun loadWebFetchEnabled(): Boolean = preferences.getBoolean(KeyWebFetchEnabled, false)
 
@@ -408,6 +417,7 @@ class SettingsRepository(
         private const val KeyAudioModel = "audio_model"
         private const val KeyWebSearchEnabled = "web_search_enabled"
         private const val KeyWebSearchEngine = "web_search_engine"
+        private const val KeyWebSearchContextSize = "web_search_context_size"
         private const val KeyWebSearchMaxSearches = "web_search_max_searches"
         private const val KeyWebSearchMaxResults = "web_search_max_results"
         private const val KeyWebSearchTotalResultsLimit = "web_search_total_results_limit"

@@ -15,6 +15,7 @@ import com.example.aichat.data.settings.MaxWebSearchResults
 import com.example.aichat.data.settings.MinWebSearchMaxSearches
 import com.example.aichat.data.settings.MinWebSearchResults
 import com.example.aichat.data.settings.MinWebSearchTotalResultsLimit
+import com.example.aichat.data.settings.WebSearchContextSize
 import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.ui.theme.AIChatTheme
 import org.junit.Assert.assertEquals
@@ -71,6 +72,47 @@ class WebSearchSettingsDialogTest {
 
         assertEquals(listOf(WebSearchEngine.Parallel), picks)
         composeTestRule.onAllNodesWithText(engineLabel(WebSearchEngine.Perplexity)).assertCountEquals(0)
+    }
+
+    @Test
+    fun theContextSizeButtonOpensAMenuWithLowMediumAndHigh() {
+        setDialog(contextSize = WebSearchContextSize.Medium)
+
+        composeTestRule.onNodeWithText(contextSizeLabel(WebSearchContextSize.Medium)).performClick()
+
+        composeTestRule.onNodeWithText(contextSizeLabel(WebSearchContextSize.Low)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(contextSizeLabel(WebSearchContextSize.High)).assertIsDisplayed()
+        composeTestRule.onAllNodesWithText(contextSizeLabel(WebSearchContextSize.Medium)).assertCountEquals(2)
+    }
+
+    @Test
+    fun pickingAContextSizeSavesItAndClosesTheMenu() {
+        val picks = mutableListOf<WebSearchContextSize>()
+        setDialog(
+            contextSize = WebSearchContextSize.Medium,
+            onContextSizeChange = { picks += it },
+        )
+        composeTestRule.onNodeWithText(contextSizeLabel(WebSearchContextSize.Medium)).performClick()
+
+        composeTestRule.onNodeWithText(contextSizeLabel(WebSearchContextSize.High)).performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(listOf(WebSearchContextSize.High), picks)
+        composeTestRule.onAllNodesWithText(contextSizeLabel(WebSearchContextSize.Low)).assertCountEquals(0)
+    }
+
+    @Test
+    fun contextSizeIsBetweenTheEngineAndResultFields() {
+        setDialog()
+
+        val engineBottom = composeTestRule.onNodeWithText(engineLabel(WebSearchEngine.Exa))
+            .fetchSemanticsNode().boundsInRoot.bottom
+        val contextSizeButton = composeTestRule.onNodeWithText(contextSizeLabel(WebSearchContextSize.Medium))
+        val contextSizeTop = contextSizeButton.fetchSemanticsNode().boundsInRoot.top
+        val contextSizeBottom = contextSizeButton.fetchSemanticsNode().boundsInRoot.bottom
+        val resultsTop = resultsPerSearchField().fetchSemanticsNode().boundsInRoot.top
+        assertTrue(contextSizeTop > engineBottom)
+        assertTrue(contextSizeBottom < resultsTop)
     }
 
     @Test
@@ -273,13 +315,17 @@ class WebSearchSettingsDialogTest {
 
     private fun engineLabel(engine: WebSearchEngine): String = context.getString(engine.labelRes())
 
+    private fun contextSizeLabel(contextSize: WebSearchContextSize): String = context.getString(contextSize.labelRes())
+
     private fun setDialog(
         engine: WebSearchEngine = WebSearchEngine.Exa,
+        contextSize: WebSearchContextSize = WebSearchContextSize.Medium,
         maxSearches: Int = 5,
         maxResults: Int = 5,
         totalResultsLimit: Int = 50,
         nativeSearchAvailable: Boolean = true,
         onEngineSelect: (WebSearchEngine) -> Unit = {},
+        onContextSizeChange: (WebSearchContextSize) -> Unit = {},
         onMaxSearchesChange: (Int) -> Unit = {},
         onMaxResultsChange: (Int) -> Unit = {},
         onTotalResultsLimitChange: (Int) -> Unit = {},
@@ -288,11 +334,13 @@ class WebSearchSettingsDialogTest {
             AIChatTheme {
                 WebSearchSettingsDialog(
                     engine = engine,
+                    contextSize = contextSize,
                     maxSearches = maxSearches,
                     maxResults = maxResults,
                     totalResultsLimit = totalResultsLimit,
                     nativeSearchAvailable = nativeSearchAvailable,
                     onEngineSelect = onEngineSelect,
+                    onContextSizeChange = onContextSizeChange,
                     onMaxSearchesChange = onMaxSearchesChange,
                     onMaxResultsChange = onMaxResultsChange,
                     onTotalResultsLimitChange = onTotalResultsLimitChange,

@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
+import com.example.aichat.data.settings.DefaultWebSearchContextSize
+import com.example.aichat.data.settings.WebSearchContextSize
 import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.ui.theme.AIChatTheme
 
@@ -47,6 +49,36 @@ fun WebSearchSettingsEngineMenuWithoutNativePortrait() {
             maxResults = 5,
             engineMenuOpen = true,
             nativeSearchAvailable = false,
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun WebSearchSettingsContextSizeMenuOpenPortrait() {
+    AIChatTheme {
+        WebSearchSettingsOnScreen(
+            engine = WebSearchEngine.Exa,
+            contextSize = WebSearchContextSize.Medium,
+            maxResults = 5,
+            engineMenuOpen = false,
+            contextSizeMenuOpen = true,
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun WebSearchSettingsContextSizeMenuOpenLandscape() {
+    AIChatTheme {
+        WebSearchSettingsOnScreen(
+            engine = WebSearchEngine.Exa,
+            contextSize = WebSearchContextSize.Medium,
+            maxResults = 5,
+            engineMenuOpen = false,
+            contextSizeMenuOpen = true,
         )
     }
 }
@@ -129,8 +161,10 @@ fun WebSearchSettingsDefaultLandscape() {
 @Composable
 private fun WebSearchSettingsOnScreen(
     engine: WebSearchEngine,
+    contextSize: WebSearchContextSize = DefaultWebSearchContextSize,
     maxResults: Int,
     engineMenuOpen: Boolean,
+    contextSizeMenuOpen: Boolean = false,
     nativeSearchAvailable: Boolean = false,
     maxSearches: Int? = 5,
     totalResultsLimit: Int? = 50,
@@ -143,13 +177,17 @@ private fun WebSearchSettingsOnScreen(
             Box(modifier = Modifier.padding(24.dp)) {
                 WebSearchSettingsContent(
                     engine = engine,
+                    contextSize = contextSize,
                     maxSearches = maxSearches,
                     maxResults = maxResults,
                     totalResultsLimit = totalResultsLimit,
                     nativeSearchAvailable = nativeSearchAvailable,
                     engineMenuOpen = engineMenuOpen,
+                    contextSizeMenuOpen = contextSizeMenuOpen,
                     onEngineMenuOpenChange = {},
+                    onContextSizeMenuOpenChange = {},
                     onEngineSelect = {},
+                    onContextSizeChange = {},
                     onMaxSearchesChange = {},
                     onMaxResultsChange = {},
                     onTotalResultsLimitChange = {},

@@ -23,6 +23,7 @@ import com.example.aichat.data.settings.DefaultFileParserEngine
 import com.example.aichat.data.settings.DefaultWebFetchEngine
 import com.example.aichat.data.settings.DefaultWebFetchMaxContentTokens
 import com.example.aichat.data.settings.DefaultWebFetchMaxUses
+import com.example.aichat.data.settings.DefaultWebSearchContextSize
 import com.example.aichat.data.settings.DefaultWebSearchEngine
 import com.example.aichat.data.settings.DefaultWebSearchMaxResults
 import com.example.aichat.data.settings.DefaultWebSearchMaxSearches
@@ -36,6 +37,7 @@ import com.example.aichat.data.settings.ModelReasoningSettings
 import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.data.settings.WebFetchEngine
+import com.example.aichat.data.settings.WebSearchContextSize
 import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.ui.components.pictureSize
 import com.example.aichat.ui.reply.asBlock
@@ -151,6 +153,7 @@ data class MainUiState(
     val webSearchEnabled: Boolean = false,
     /** The engine web search runs with. It is saved, like whether web search is on. */
     val webSearchEngine: WebSearchEngine = DefaultWebSearchEngine,
+    val webSearchContextSize: WebSearchContextSize = DefaultWebSearchContextSize,
     val webSearchMaxSearches: Int = DefaultWebSearchMaxSearches,
     /** How many results each web search asks for. It is saved, like the engine. */
     val webSearchMaxResults: Int = DefaultWebSearchMaxResults,
@@ -289,6 +292,7 @@ class MainViewModel(
             selectedModel = savedModel,
             webSearchEnabled = settingsRepository.loadWebSearchEnabled(),
             webSearchEngine = settingsRepository.loadWebSearchEngine(),
+            webSearchContextSize = settingsRepository.loadWebSearchContextSize(),
             webSearchMaxSearches = settingsRepository.loadWebSearchMaxSearches(),
             webSearchMaxResults = settingsRepository.loadWebSearchMaxResults(),
             webSearchTotalResultsLimit = settingsRepository.loadWebSearchTotalResultsLimit(),
@@ -674,6 +678,7 @@ class MainViewModel(
                 supportsTools = model.supportsTools,
                 webSearch = settings.webSearchEnabled,
                 webSearchEngine = settings.webSearchEngine,
+                webSearchContextSize = settings.webSearchContextSize,
                 webSearchMaxSearches = settings.webSearchMaxSearches,
                 webSearchMaxResults = settings.webSearchMaxResults,
                 webSearchTotalResultsLimit = settings.webSearchTotalResultsLimit,
@@ -863,6 +868,11 @@ class MainViewModel(
     fun onWebSearchEngineChange(engine: WebSearchEngine) {
         settingsRepository.saveWebSearchEngine(engine)
         _uiState.update { it.copy(webSearchEngine = engine) }
+    }
+
+    fun onWebSearchContextSizeChange(contextSize: WebSearchContextSize) {
+        settingsRepository.saveWebSearchContextSize(contextSize)
+        _uiState.update { it.copy(webSearchContextSize = contextSize) }
     }
 
     fun onWebFetchChange(enabled: Boolean) {
