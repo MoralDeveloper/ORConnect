@@ -2,10 +2,8 @@ package com.example.aichat.ui.main
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
@@ -13,8 +11,10 @@ import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSliderState
@@ -210,16 +210,13 @@ private fun SeedRow(seed: Int?, onSeedChange: (Int?) -> Unit) {
             state = state,
             keyboardType = KeyboardType.Number,
             inputTransformation = SignedWholeInput,
-            placeholder = stringResource(R.string.model_settings_seed_placeholder),
             errorText = if (valid) null else stringResource(R.string.model_settings_seed_error),
         )
     }
 }
 
-/**
- * The name of a sampling value on the left and its text field on the right. [placeholder] is shown in the field while
- * it is empty, or null for no placeholder.
- */
+/** The name of a sampling value on the left and its numeric text field on the right. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SamplingFieldRow(
     @StringRes label: Int,
@@ -227,7 +224,6 @@ private fun SamplingFieldRow(
     keyboardType: KeyboardType,
     inputTransformation: InputTransformation,
     errorText: String?,
-    placeholder: String? = null,
 ) {
     val name = stringResource(label)
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -240,28 +236,16 @@ private fun SamplingFieldRow(
             state = state,
             modifier = Modifier
                 .width(SamplingFieldWidth)
-                .height(SamplingFieldHeight)
                 .testTag(samplingFieldTestTag(label))
-                // The field has no visible label, so its name is what a screen reader announces.
+                // The field has no inside label, so its name is what a screen reader announces.
                 .semantics { contentDescription = name },
             textStyle = MaterialTheme.typography.bodyLarge.copy(textAlign = TextAlign.End),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
             lineLimits = TextFieldLineLimits.SingleLine,
             inputTransformation = inputTransformation,
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
             isError = errorText != null,
-            placeholder = if (placeholder == null) {
-                null
-            } else {
-                {
-                    Text(
-                        text = placeholder,
-                        modifier = Modifier.fillMaxWidth(),
-                        style = MaterialTheme.typography.bodyLarge.copy(textAlign = TextAlign.End),
-                    )
-                }
-            },
             supportingText = if (errorText == null) null else { { Text(errorText) } },
+            shape = OutlinedTextFieldDefaults.roundedShape,
         )
     }
 }
@@ -274,9 +258,6 @@ private val SamplingFieldWidth = 120.dp
  * centred in it, so the handle starts 2dp inside that area. 6dp of padding puts each handle 8dp from the fields.
  */
 private val SliderPadding = 6.dp
-
-/** The height of the text field that holds a sampling value, shorter than the Material default. */
-private val SamplingFieldHeight = 40.dp
 
 /** Accepts digits, one decimal separator (a dot or a comma), and a minus sign at the start. */
 private val DecimalInput = numberInput(decimal = true, signed = true)

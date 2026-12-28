@@ -1,7 +1,10 @@
 package com.example.aichat.ui.main
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,6 +92,23 @@ fun ModelSettingsSamplingPortrait() {
 }
 
 @PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun ModelSamplingRowsLandscape() {
+    AIChatTheme {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                ModelSamplingRows(
+                    supportedParameters = listOf("temperature", "seed"),
+                    sampling = ModelSamplingSettings(temperature = 0.7f, seed = 42),
+                    onSamplingChange = {},
+                )
+            }
+        }
+    }
+}
+
+@PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
 fun ModelSettingsSamplingEmptySeedPortrait() {
@@ -96,6 +116,18 @@ fun ModelSettingsSamplingEmptySeedPortrait() {
         ModelSettingsOnScreen(
             samplingParameters = listOf("temperature", "seed"),
             sampling = ModelSamplingSettings(temperature = 0.7f),
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun ModelSettingsSamplingErrorPortrait() {
+    AIChatTheme {
+        ModelSettingsOnScreen(
+            samplingParameters = listOf("temperature", "seed"),
+            sampling = ModelSamplingSettings(temperature = 3f, seed = 42),
         )
     }
 }

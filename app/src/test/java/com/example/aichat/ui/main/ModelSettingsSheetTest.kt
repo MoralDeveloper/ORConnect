@@ -9,22 +9,25 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import com.example.aichat.R
 import com.example.aichat.data.models.ModelProvider
 import com.example.aichat.data.settings.FileParserEngine
@@ -312,6 +315,25 @@ class ModelSettingsSheetTest {
     }
 
     @Test
+    fun samplingFieldsUseDefaultSizingWithoutInsideLabels() {
+        setSheet(
+            samplingParameters = listOf("temperature", "seed"),
+            sampling = ModelSamplingSettings(temperature = 0.7f, seed = 42),
+        )
+
+        samplingField(R.string.model_settings_temperature).assertHeightIsAtLeast(48.dp)
+        samplingField(R.string.model_settings_seed).assertHeightIsAtLeast(48.dp)
+        assertFieldText(R.string.model_settings_temperature, "0.70")
+        assertFieldText(R.string.model_settings_seed, "42")
+        composeTestRule.onNode(
+            hasSetTextAction() and hasText(context.getString(R.string.model_settings_temperature)),
+        ).assertDoesNotExist()
+        composeTestRule.onNode(
+            hasSetTextAction() and hasText(context.getString(R.string.model_settings_seed)),
+        ).assertDoesNotExist()
+    }
+
+    @Test
     fun theSliderHandleKeepsEightDpFromTheFieldsAboveAndBelow() {
         setSheet(samplingParameters = listOf("temperature", "top_p"))
         val density = context.resources.displayMetrics.density
@@ -495,19 +517,19 @@ class ModelSettingsSheetTest {
     }
 
     @Test
-    fun anEmptySeedFieldShowsNullAsItsPlaceholder() {
+    fun anEmptySeedFieldHasNoPlaceholderText() {
         setSheet(samplingParameters = listOf("seed"))
 
-        composeTestRule.onNodeWithText(context.getString(R.string.model_settings_seed_placeholder))
-            .assertIsDisplayed()
+        assertFieldText(R.string.model_settings_seed, "")
+        composeTestRule.onNodeWithText("null").assertDoesNotExist()
     }
 
     @Test
-    fun aSavedSeedHidesThePlaceholder() {
+    fun aSavedSeedShowsOnlyItsNumber() {
         setSheet(samplingParameters = listOf("seed"), sampling = ModelSamplingSettings(seed = 42))
 
-        composeTestRule.onNodeWithText(context.getString(R.string.model_settings_seed_placeholder))
-            .assertDoesNotExist()
+        assertFieldText(R.string.model_settings_seed, "42")
+        composeTestRule.onNodeWithText("null").assertDoesNotExist()
     }
 
     private val GOOGLE = ModelProvider("Google", "google-vertex/global")

@@ -94,7 +94,6 @@
     <string name="model_settings_repetition_penalty">Repetition penalty</string>
     <string name="model_settings_seed">Seed</string>
     <string name="model_settings_seed_error">Enter a whole number</string>
-    <string name="model_settings_seed_placeholder">null</string>
     <string name="model_settings_top_k_error">Enter a whole number, 0 or more</string>
     <string name="model_settings_number_error">Enter a number from %1$s to %2$s</string>
     <string name="reasoning_effort_max">Max</string>
