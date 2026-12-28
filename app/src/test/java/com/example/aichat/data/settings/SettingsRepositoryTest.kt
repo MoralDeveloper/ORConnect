@@ -240,6 +240,39 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun chatMemoryIsInfiniteUntilSaved() {
+        assertNull(repository.loadChatMemory())
+    }
+
+    @Test
+    fun theChatMemoryChoiceIsKeptAcrossRepositories() {
+        repository.saveChatMemory(10)
+        val next = SettingsRepository(preferences, testSecretCipher())
+        assertEquals(10, next.loadChatMemory())
+
+        repository.saveChatMemory(null)
+        assertNull(next.loadChatMemory())
+    }
+
+    @Test
+    fun anInvalidSavedChatMemoryLoadsAsInfinite() {
+        preferences.edit { putInt("chat_memory", 0) }
+        assertNull(repository.loadChatMemory())
+
+        preferences.edit { putInt("chat_memory", MaxChatMemory + 1) }
+        assertNull(repository.loadChatMemory())
+    }
+
+    @Test
+    fun aChatMemoryOutsideTheAllowedRangeIsNotSaved() {
+        repository.saveChatMemory(10)
+
+        assertThrows(IllegalArgumentException::class.java) { repository.saveChatMemory(0) }
+        assertThrows(IllegalArgumentException::class.java) { repository.saveChatMemory(MaxChatMemory + 1) }
+        assertEquals(10, repository.loadChatMemory())
+    }
+
+    @Test
     fun dateTimeIsOffUntilSaved() {
         assertFalse(repository.loadDateTimeEnabled())
     }

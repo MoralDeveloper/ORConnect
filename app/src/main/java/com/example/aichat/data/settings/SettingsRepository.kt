@@ -16,6 +16,9 @@ import java.security.GeneralSecurityException
 import java.security.ProviderException
 import java.time.ZoneId
 
+const val MinChatMemory = 1
+const val MaxChatMemory = 100
+
 /**
  * Saved app settings, in a private preferences file. The OpenRouter key is encrypted with [cipher] before it is
  * stored. Favorite and recent model ids are stored in order, newest first. The selected model is stored with its
@@ -212,6 +215,22 @@ class SettingsRepository(
         preferences.edit { putBoolean(KeyShellEnabled, enabled) }
     }
 
+    fun loadChatMemory(): Int? {
+        val saved = preferences.getInt(KeyChatMemory, 0)
+        return saved.takeIf { it in MinChatMemory..MaxChatMemory }
+    }
+
+    fun saveChatMemory(count: Int?) {
+        if (count == null) {
+            preferences.edit { remove(KeyChatMemory) }
+        } else {
+            require(count in MinChatMemory..MaxChatMemory) {
+                "Chat memory must be $MinChatMemory to $MaxChatMemory or null"
+            }
+            preferences.edit { putInt(KeyChatMemory, count) }
+        }
+    }
+
     /** Returns whether the date and time server tool is on. It is off until the user turns it on. */
     fun loadDateTimeEnabled(): Boolean = preferences.getBoolean(KeyDateTimeEnabled, false)
 
@@ -370,6 +389,7 @@ class SettingsRepository(
         private const val KeyWebFetchMaxContentTokens = "web_fetch_max_content_tokens"
         private const val KeyFileParserEngine = "file_parser_engine"
         private const val KeyShellEnabled = "shell_enabled"
+        private const val KeyChatMemory = "chat_memory"
         private const val KeyDateTimeEnabled = "datetime_enabled"
         private const val KeyDateTimeZone = "datetime_timezone"
         private const val KeyZeroDataRetentionEnabled = "zero_data_retention_enabled"

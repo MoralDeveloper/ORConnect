@@ -206,6 +206,8 @@ fun MainScreen(
             onDateTimeSettingsClick = { viewModel.onDateTimeSettingsOpenChange(true) },
             shellEnabled = uiState.shellEnabled,
             onShellChange = viewModel::onShellChange,
+            chatMemory = uiState.chatMemory,
+            onChatMemoryChange = viewModel::onChatMemoryChange,
             onDismissRequest = { viewModel.onChatSettingsOpenChange(false) },
         )
     }

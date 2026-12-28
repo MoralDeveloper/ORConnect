@@ -30,10 +30,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.aichat.R
+import com.example.aichat.data.settings.MaxChatMemory
+import com.example.aichat.data.settings.MinChatMemory
 import com.example.aichat.data.settings.ModelSamplingSettings
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.drop
@@ -99,6 +102,73 @@ internal fun ModelSamplingRows(
     if ("seed" in supportedParameters) {
         SeedRow(seed = sampling.seed) { onSamplingChange(sampling.copy(seed = it)) }
     }
+}
+
+@Composable
+internal fun ChatMemoryRow(value: Int?, onValueChange: (Int?) -> Unit) {
+    val name = stringResource(R.string.chat_memory)
+    val infinite = stringResource(R.string.chat_memory_infinite)
+    val infiniteSliderValue = MaxChatMemory + 1
+    val shown = value ?: infiniteSliderValue
+    val state = rememberTextFieldState(initialText = value?.toString() ?: infinite)
+    val sliderState = rememberSliderState(
+        value = shown.coerceIn(MinChatMemory, infiniteSliderValue).toFloat(),
+        trackRange = MinChatMemory.toFloat()..infiniteSliderValue.toFloat(),
+    )
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
+    SideEffect {
+        sliderState.value = shown.coerceIn(MinChatMemory, infiniteSliderValue).toFloat()
+    }
+    LaunchedEffect(value, infinite) {
+        val expected = value ?: infiniteSliderValue
+        if (parseChatMemory(state.text.toString(), infinite, infiniteSliderValue) != expected) {
+            val text = value?.toString() ?: infinite
+            state.edit { replace(0, length, text) }
+        }
+    }
+    LaunchedEffect(state, infinite) {
+        snapshotFlow { state.text.toString() }
+            .drop(1)
+            .collect { text ->
+                parseChatMemory(text, infinite, infiniteSliderValue)?.let { parsed ->
+                    currentOnValueChange(parsed.takeIf { it in MinChatMemory..MaxChatMemory })
+                }
+            }
+    }
+    val errorText = if (parseChatMemory(state.text.toString(), infinite, infiniteSliderValue) == null) {
+        stringResource(R.string.chat_memory_error, MinChatMemory, MaxChatMemory, infinite)
+    } else {
+        null
+    }
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = ServerToolsRowStartPadding)) {
+        SamplingFieldRow(
+            label = R.string.chat_memory,
+            state = state,
+            keyboardType = KeyboardType.Text,
+            inputTransformation = InputTransformation { },
+            errorText = errorText,
+        )
+        Slider(
+            state = sliderState,
+            onValueChange = { newValue ->
+                val parsed = newValue.roundToInt()
+                onValueChange(parsed.takeIf { it in MinChatMemory..MaxChatMemory })
+            },
+            modifier = Modifier
+                .padding(vertical = SliderPadding)
+                .testTag(samplingSliderTestTag(R.string.chat_memory))
+                .semantics {
+                    contentDescription = name
+                    stateDescription = value?.toString() ?: infinite
+                },
+        )
+    }
+}
+
+private fun parseChatMemory(text: String, infiniteLabel: String, infiniteValue: Int): Int? {
+    val normalized = text.trim()
+    if (normalized.equals(infiniteLabel, ignoreCase = true) || normalized == "∞") return infiniteValue
+    return normalized.toIntOrNull()?.takeIf { it in MinChatMemory..MaxChatMemory }
 }
 
 /** The test tag of the sampling field for [label]. */

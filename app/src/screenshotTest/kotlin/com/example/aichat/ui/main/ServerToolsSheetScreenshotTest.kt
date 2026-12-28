@@ -58,6 +58,24 @@ fun ServerToolsShellOnPortrait() {
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
+fun ServerToolsChatMemoryPortrait() {
+    AIChatTheme {
+        ServerToolsOnScreen(webSearchEnabled = false, chatMemory = 10)
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun ServerToolsChatMemoryInfiniteLandscape() {
+    AIChatTheme {
+        ServerToolsOnScreen(webSearchEnabled = false, chatMemory = null)
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
 fun ServerToolsDateTimeOnPortrait() {
     AIChatTheme {
         ServerToolsOnScreen(webSearchEnabled = false, datetimeEnabled = true)
@@ -70,6 +88,7 @@ private fun ServerToolsOnScreen(
     webSearchEnabled: Boolean,
     webFetchEnabled: Boolean = false,
     shellEnabled: Boolean = false,
+    chatMemory: Int? = null,
     datetimeEnabled: Boolean = false,
 ) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
@@ -83,6 +102,8 @@ private fun ServerToolsOnScreen(
                 onWebFetchSettingsClick = {},
                 shellEnabled = shellEnabled,
                 onShellChange = {},
+                chatMemory = chatMemory,
+                onChatMemoryChange = {},
                 datetimeEnabled = datetimeEnabled,
                 onDateTimeChange = {},
                 onDateTimeSettingsClick = {},

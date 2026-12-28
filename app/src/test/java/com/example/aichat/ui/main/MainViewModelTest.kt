@@ -413,6 +413,79 @@ class MainViewModelTest {
     }
 
     @Test
+    fun aFollowUpSendsExactlyTheLastTenMessagesWhenChatMemoryIsTen() {
+        viewModel.onModelSelect(GPT)
+        chatService.reply = flowOf("Hello")
+        repeat(6) { index ->
+            viewModel.onInputChange("Message $index")
+            viewModel.onSend()
+        }
+        viewModel.onChatMemoryChange(10)
+
+        viewModel.onInputChange("Latest")
+        viewModel.onSend()
+
+        val request = chatService.requests.last()
+        assertEquals(10, request.messages.size)
+        assertEquals(
+            listOf(
+                "Hello",
+                "Message 2",
+                "Hello",
+                "Message 3",
+                "Hello",
+                "Message 4",
+                "Hello",
+                "Message 5",
+                "Hello",
+                "Latest",
+            ),
+            request.messages.map { it.content },
+        )
+        val state = viewModel.uiState.value
+        assertEquals(14, state.messages.size)
+        assertEquals("Message 0", state.messages.first().content)
+        assertEquals(state.messages, savedMessagesOf(state.chats.single().id))
+    }
+
+    @Test
+    fun infiniteChatMemoryRestoresTheWholeConversation() {
+        viewModel.onModelSelect(GPT)
+        viewModel.onChatMemoryChange(1)
+        viewModel.onInputChange("First")
+        viewModel.onSend()
+        viewModel.onInputChange("Second")
+        viewModel.onSend()
+        assertEquals(listOf("Second"), chatService.requests.last().messages.map { it.content })
+
+        viewModel.onChatMemoryChange(null)
+        viewModel.onInputChange("Third")
+        viewModel.onSend()
+
+        assertEquals(
+            listOf("First", "Hello", "Second", "Hello", "Third"),
+            chatService.requests.last().messages.map { it.content },
+        )
+    }
+
+    @Test
+    fun retryingUsesTheSameLimitedChatMemory() {
+        viewModel.onModelSelect(GPT)
+        viewModel.onChatMemoryChange(2)
+        viewModel.onInputChange("First")
+        viewModel.onSend()
+        viewModel.onInputChange("Second")
+        viewModel.onSend()
+        val limitedRequest = chatService.requests.last().messages
+        chatService.reply = flowOf("Again")
+
+        viewModel.onRetryReply()
+
+        assertEquals(listOf("Hello", "Second"), limitedRequest.map { it.content })
+        assertEquals(limitedRequest, chatService.requests.last().messages)
+    }
+
+    @Test
     fun retryingReplacesTheLastReplyAndSavesTheNewOne() {
         viewModel.onModelSelect(GPT)
         chatService.reply = flowOf("First")
@@ -567,6 +640,49 @@ class MainViewModelTest {
         assertEquals(1, chatService.uploads.size)
         val second = chatService.requests[1].messages
         assertEquals(listOf("or_file_1"), second.first { it.images.isNotEmpty() }.imageFileIds)
+    }
+
+    @Test
+    fun picturesOutsideChatMemoryAreNotUploaded() {
+        viewModel.onModelSelect(VISION)
+        chatService.uploadFails = true
+        viewModel.onMediaSelected(listOf(Uri.parse("content://media/picker/0/item/old")))
+        viewModel.onInputChange("First")
+        viewModel.onSend()
+        chatService.uploadFails = false
+        viewModel.onChatMemoryChange(1)
+
+        viewModel.onInputChange("Second")
+        viewModel.onSend()
+
+        assertTrue(chatService.uploads.isEmpty())
+        assertEquals(listOf("Second"), chatService.requests.last().messages.map { it.content })
+        val state = viewModel.uiState.value
+        assertEquals(4, state.messages.size)
+        assertEquals(listOf(null), state.messages.first().imageFileIds)
+        assertEquals(state.messages, savedMessagesOf(state.chats.single().id))
+    }
+
+    @Test
+    fun uploadedPictureIdsAreMergedIntoTheFullHistoryWithLimitedChatMemory() {
+        viewModel.onModelSelect(VISION)
+        viewModel.onInputChange("First")
+        viewModel.onSend()
+        viewModel.onChatMemoryChange(1)
+        viewModel.onMediaSelected(listOf(Uri.parse("content://media/picker/0/item/new")))
+
+        viewModel.onInputChange("Second")
+        viewModel.onSend()
+
+        assertEquals(1, chatService.uploads.size)
+        val state = viewModel.uiState.value
+        assertEquals(4, state.messages.size)
+        assertEquals("First", state.messages.first().content)
+        val currentUser = state.messages[2]
+        assertEquals("Second", currentUser.content)
+        assertEquals(listOf("or_file_1"), currentUser.imageFileIds)
+        assertEquals(listOf(currentUser), chatService.requests.last().messages)
+        assertEquals(state.messages, savedMessagesOf(state.chats.single().id))
     }
 
     @Test
@@ -995,6 +1111,26 @@ class MainViewModelTest {
         val nextLaunch = newViewModel(SettingsRepository(preferences, testSecretCipher()))
 
         assertTrue(nextLaunch.uiState.value.shellEnabled)
+    }
+
+    @Test
+    fun chatMemoryIsInfiniteInitiallyAndCanBeChanged() {
+        assertNull(viewModel.uiState.value.chatMemory)
+
+        viewModel.onChatMemoryChange(10)
+        assertEquals(10, viewModel.uiState.value.chatMemory)
+
+        viewModel.onChatMemoryChange(null)
+        assertNull(viewModel.uiState.value.chatMemory)
+    }
+
+    @Test
+    fun chatMemoryChoiceIsSavedForTheNextLaunch() {
+        viewModel.onChatMemoryChange(10)
+
+        val nextLaunch = newViewModel(SettingsRepository(preferences, testSecretCipher()))
+
+        assertEquals(10, nextLaunch.uiState.value.chatMemory)
     }
 
     @Test

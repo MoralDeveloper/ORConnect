@@ -108,6 +108,9 @@
     <string name="web_search">Web Search</string>
     <string name="web_search_settings">Web search settings</string>
     <string name="shell">Shell</string>
+    <string name="chat_memory">Chat memory</string>
+    <string name="chat_memory_infinite">Infinite</string>
+    <string name="chat_memory_error">Enter %1$d to %2$d, or %3$s</string>
     <string name="date_time">Date and time</string>
     <string name="date_time_settings">Date and time settings</string>
     <string name="auto_time_zone">Auto</string>

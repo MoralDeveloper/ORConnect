@@ -153,6 +153,7 @@ data class MainUiState(
     val webSearchSettingsOpen: Boolean = false,
     /** Whether the shell server tool is on. It is saved, so it stays on or off after the app restarts. */
     val shellEnabled: Boolean = false,
+    val chatMemory: Int? = null,
     /** Whether the date and time server tool is on. It is saved, so it stays on or off after the app restarts. */
     val datetimeEnabled: Boolean = false,
     /** The time zone the date and time tool uses, or null for the device's zone. It is saved, like whether the tool is on. */
@@ -288,6 +289,7 @@ class MainViewModel(
             webFetchMaxUses = settingsRepository.loadWebFetchMaxUses(),
             webFetchMaxContentTokens = settingsRepository.loadWebFetchMaxContentTokens(),
             shellEnabled = settingsRepository.loadShellEnabled(),
+            chatMemory = settingsRepository.loadChatMemory(),
             datetimeEnabled = settingsRepository.loadDateTimeEnabled(),
             dateTimeZone = settingsRepository.loadDateTimeZone(),
             zeroDataRetentionEnabled = settingsRepository.loadZeroDataRetentionEnabled(),
@@ -473,14 +475,16 @@ class MainViewModel(
                 }
                 settingsRepository.saveOpenChatId(chatId)
                 saveChat(chatId, history, model)
-                // The pictures that were not uploaded yet are uploaded now, and the chat is saved with their ids. The
-                // reply then names them by their ids, so each picture is uploaded once, not with every request.
-                val sent = withUploadedPictures(apiKey, history, state.zeroDataRetentionEnabled)
-                if (sent != history) {
-                    _uiState.update { it.copy(messages = sent + ChatMessage(ChatRole.ASSISTANT, "")) }
-                    saveChat(chatId, sent, model)
+                // Pictures in the request that were not uploaded yet are uploaded now, and their ids are merged into
+                // the full chat. The reply then names them by their ids, so each picture is uploaded once.
+                val requestHistory = state.chatMemory?.let { history.takeLast(it) } ?: history
+                val sent = withUploadedPictures(apiKey, requestHistory, state.zeroDataRetentionEnabled)
+                val sentHistory = history.dropLast(requestHistory.size) + sent
+                if (sentHistory != history) {
+                    _uiState.update { it.copy(messages = sentHistory + ChatMessage(ChatRole.ASSISTANT, "")) }
+                    saveChat(chatId, sentHistory, model)
                 }
-                streamReply(apiKey, model, state, sent, chatId)
+                streamReply(apiKey, model, state, sentHistory, chatId)
             } finally {
                 // Also runs when the reply is stopped while the picked files are read or the reply streams in.
                 _uiState.update { it.copy(replying = false) }
@@ -653,11 +657,12 @@ class MainViewModel(
         var problem: ReplyError? = null
         var namedTitle: String? = null
         val reasoning = settings.reasoningEnabled || settings.reasoningMandatory
+        val requestHistory = settings.chatMemory?.let { history.takeLast(it) } ?: history
         try {
             chatService.streamReply(
                 apiKey = apiKey,
                 model = model.id,
-                messages = history,
+                messages = requestHistory,
                 supportsTools = model.supportsTools,
                 webSearch = settings.webSearchEnabled,
                 webSearchEngine = settings.webSearchEngine,
@@ -804,6 +809,11 @@ class MainViewModel(
     fun onShellChange(enabled: Boolean) {
         settingsRepository.saveShellEnabled(enabled)
         _uiState.update { it.copy(shellEnabled = enabled) }
+    }
+
+    fun onChatMemoryChange(count: Int?) {
+        settingsRepository.saveChatMemory(count)
+        _uiState.update { it.copy(chatMemory = count) }
     }
 
     fun onDateTimeChange(enabled: Boolean) {

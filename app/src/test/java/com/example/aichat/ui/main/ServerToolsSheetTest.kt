@@ -1,19 +1,29 @@
 package com.example.aichat.ui.main
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
 import com.example.aichat.R
 import com.example.aichat.ui.theme.AIChatTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -213,6 +223,107 @@ class ServerToolsSheetTest {
     }
 
     @Test
+    fun theChatMemoryRowIsBelowTheShellRowAndShowsTheSavedValue() {
+        setSheet(chatMemory = 10)
+
+        composeTestRule.onNodeWithText(context.getString(R.string.chat_memory)).assertIsDisplayed()
+        val shellTop = composeTestRule.onNodeWithText(context.getString(R.string.shell))
+            .fetchSemanticsNode().positionInRoot.y
+        val chatMemoryTop = chatMemoryField().fetchSemanticsNode().positionInRoot.y
+        assertTrue(shellTop < chatMemoryTop)
+        assertChatMemoryFieldText("10")
+    }
+
+    @Test
+    fun chatMemoryIsInfiniteByDefault() {
+        setSheet()
+
+        assertChatMemoryFieldText(context.getString(R.string.chat_memory_infinite))
+        chatMemorySlider().assertIsDisplayed()
+    }
+
+    @Test
+    fun typingChatMemoryRequestsTheWholeNumber() {
+        val requests = mutableListOf<Int?>()
+        setSheet(onChatMemoryChange = { requests += it })
+
+        chatMemoryField().performTextReplacement("10")
+        composeTestRule.waitForIdle()
+
+        assertEquals(listOf(10), requests)
+        assertChatMemoryFieldText("10")
+    }
+
+    @Test
+    fun typingInfiniteChatMemoryRequestsNoLimit() {
+        val requests = mutableListOf<Int?>()
+        setSheet(chatMemory = 10, onChatMemoryChange = { requests += it })
+
+        chatMemoryField().performTextReplacement(context.getString(R.string.chat_memory_infinite))
+        composeTestRule.waitForIdle()
+
+        assertEquals(listOf<Int?>(null), requests)
+        assertChatMemoryFieldText(context.getString(R.string.chat_memory_infinite))
+    }
+
+    @Test
+    fun movingTheChatMemorySliderRequestsItsValue() {
+        val requests = mutableListOf<Int?>()
+        setSheet(onChatMemoryChange = { requests += it })
+
+        chatMemorySlider().performSemanticsAction(SemanticsActions.SetProgress) { it(10f) }
+        composeTestRule.waitForIdle()
+
+        assertEquals(10, requests.last())
+        assertChatMemoryFieldText("10")
+    }
+
+    @Test
+    fun movingTheChatMemorySliderToItsEndRequestsInfinite() {
+        val requests = mutableListOf<Int?>()
+        setSheet(chatMemory = 10, onChatMemoryChange = { requests += it })
+
+        chatMemorySlider().performSemanticsAction(SemanticsActions.SetProgress) { it(101f) }
+        composeTestRule.waitForIdle()
+
+        assertNull(requests.last())
+        assertChatMemoryFieldText(context.getString(R.string.chat_memory_infinite))
+    }
+
+    @Test
+    fun theChatMemorySliderAnnouncesFiniteAndInfiniteValues() {
+        setSheet()
+        assertChatMemorySliderState(context.getString(R.string.chat_memory_infinite))
+
+        chatMemorySlider().performSemanticsAction(SemanticsActions.SetProgress) { it(10f) }
+        composeTestRule.waitForIdle()
+        assertChatMemorySliderState("10")
+
+        chatMemorySlider().performSemanticsAction(SemanticsActions.SetProgress) { it(101f) }
+        composeTestRule.waitForIdle()
+        assertChatMemorySliderState(context.getString(R.string.chat_memory_infinite))
+    }
+
+    @Test
+    fun anInvalidChatMemoryValueShowsAnErrorWithoutRequestingAChange() {
+        val requests = mutableListOf<Int?>()
+        setSheet(chatMemory = 10, onChatMemoryChange = { requests += it })
+
+        chatMemoryField().performTextReplacement("0")
+        composeTestRule.waitForIdle()
+
+        assertTrue(requests.isEmpty())
+        composeTestRule.onNodeWithText(
+            context.getString(
+                R.string.chat_memory_error,
+                1,
+                100,
+                context.getString(R.string.chat_memory_infinite),
+            ),
+        ).assertIsDisplayed()
+    }
+
+    @Test
     fun theDateTimeRowShowsItsSwitchAndTheRowIsAboveTheShellRow() {
         setSheet()
 
@@ -291,6 +402,24 @@ class ServerToolsSheetTest {
     private fun dateTimeSwitch() =
         composeTestRule.onNode(isToggleable() and hasContentDescription(context.getString(R.string.date_time)))
 
+    private fun chatMemoryField() = composeTestRule.onNode(
+        hasTestTag(samplingFieldTestTag(R.string.chat_memory)),
+    )
+
+    private fun chatMemorySlider() = composeTestRule.onNode(
+        hasTestTag(samplingSliderTestTag(R.string.chat_memory)),
+    )
+
+    private fun assertChatMemoryFieldText(expected: String) {
+        val text = chatMemoryField().fetchSemanticsNode().config[SemanticsProperties.EditableText].text
+        assertEquals(expected, text)
+    }
+
+    private fun assertChatMemorySliderState(expected: String) {
+        val state = chatMemorySlider().fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        assertEquals(expected, state)
+    }
+
     private fun setSheet(
         webSearchEnabled: Boolean = false,
         onWebSearchChange: (Boolean) -> Unit = {},
@@ -300,12 +429,15 @@ class ServerToolsSheetTest {
         onWebFetchSettingsClick: () -> Unit = {},
         shellEnabled: Boolean = false,
         onShellChange: (Boolean) -> Unit = {},
+        chatMemory: Int? = null,
+        onChatMemoryChange: (Int?) -> Unit = {},
         datetimeEnabled: Boolean = false,
         onDateTimeChange: (Boolean) -> Unit = {},
         onDateTimeSettingsClick: () -> Unit = {},
         onDismissRequest: () -> Unit = {},
     ) {
         composeTestRule.setContent {
+            var currentChatMemory by remember { mutableStateOf(chatMemory) }
             AIChatTheme {
                 ServerToolsSheet(
                     webSearchEnabled = webSearchEnabled,
@@ -316,6 +448,11 @@ class ServerToolsSheetTest {
                     onWebFetchSettingsClick = onWebFetchSettingsClick,
                     shellEnabled = shellEnabled,
                     onShellChange = onShellChange,
+                    chatMemory = currentChatMemory,
+                    onChatMemoryChange = {
+                        currentChatMemory = it
+                        onChatMemoryChange(it)
+                    },
                     datetimeEnabled = datetimeEnabled,
                     onDateTimeChange = onDateTimeChange,
                     onDateTimeSettingsClick = onDateTimeSettingsClick,
