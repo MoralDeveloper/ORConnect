@@ -1,6 +1,7 @@
 package com.example.aichat.ui.main
 
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
@@ -11,6 +12,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import com.example.aichat.R
 import com.example.aichat.data.settings.MaxWebSearchResults
+import com.example.aichat.data.settings.MinWebSearchResults
+import com.example.aichat.data.settings.MinWebSearchTotalResultsLimit
 import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.ui.theme.AIChatTheme
 import org.junit.Assert.assertEquals
@@ -69,61 +72,138 @@ class WebSearchSettingsDialogTest {
     }
 
     @Test
-    fun theMaxResultsFieldShowsTheSavedCount() {
-        setDialog(maxResults = 7)
+    fun theResultFieldsShowTheirDefaults() {
+        setDialog()
 
-        assertMaxResultsText("7")
+        assertFieldText(resultsPerSearchField(), "5")
+        assertFieldText(totalResultsLimitField(), "50")
     }
 
     @Test
-    fun lettersAndSymbolsAreRefusedInTheMaxResultsField() {
+    fun theResultFieldsShowTheirSavedCounts() {
+        setDialog(maxResults = 7, totalResultsLimit = 80)
+
+        assertFieldText(resultsPerSearchField(), "7")
+        assertFieldText(totalResultsLimitField(), "80")
+    }
+
+    @Test
+    fun lettersAndSymbolsAreRefusedInTheResultsPerSearchField() {
         val counts = mutableListOf<Int>()
         setDialog(maxResults = 5, onMaxResultsChange = { counts += it })
 
-        composeTestRule.onNode(hasSetTextAction()).performTextReplacement("1a")
+        resultsPerSearchField().performTextReplacement("1a")
         composeTestRule.waitForIdle()
 
-        assertMaxResultsText("5")
+        assertFieldText(resultsPerSearchField(), "5")
         assertEquals(emptyList<Int>(), counts)
     }
 
     @Test
-    fun aCountWithMoreThanTwoDigitsIsRefused() {
+    fun aResultsPerSearchCountWithMoreThanTwoDigitsIsRefused() {
         setDialog(maxResults = 5)
 
-        composeTestRule.onNode(hasSetTextAction()).performTextReplacement("123")
+        resultsPerSearchField().performTextReplacement("123")
         composeTestRule.waitForIdle()
 
-        assertMaxResultsText("5")
+        assertFieldText(resultsPerSearchField(), "5")
     }
 
     @Test
-    fun aCountInRangeIsPassedOnAsItIsTyped() {
+    fun aResultsPerSearchCountInRangeIsPassedOnAsItIsTyped() {
         val counts = mutableListOf<Int>()
         setDialog(maxResults = 5, onMaxResultsChange = { counts += it })
 
-        composeTestRule.onNode(hasSetTextAction()).performTextReplacement("12")
+        resultsPerSearchField().performTextReplacement(MaxWebSearchResults.toString())
         composeTestRule.waitForIdle()
 
-        assertEquals(listOf(12), counts)
+        assertEquals(listOf(MaxWebSearchResults), counts)
     }
 
     @Test
-    fun aCountOutsideTheRangeShowsAnErrorAndIsNotPassedOn() {
+    fun zeroResultsPerSearchIsPassedOn() {
         val counts = mutableListOf<Int>()
         setDialog(maxResults = 5, onMaxResultsChange = { counts += it })
 
-        composeTestRule.onNode(hasSetTextAction()).performTextReplacement("0")
+        resultsPerSearchField().performTextReplacement("0")
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithText(context.getString(R.string.web_search_max_results_range, MaxWebSearchResults))
-            .assertIsDisplayed()
+        assertEquals(listOf(0), counts)
+    }
+
+    @Test
+    fun aResultsPerSearchCountOutsideTheRangeShowsAnErrorAndIsNotPassedOn() {
+        val counts = mutableListOf<Int>()
+        setDialog(maxResults = 5, onMaxResultsChange = { counts += it })
+
+        resultsPerSearchField().performTextReplacement((MaxWebSearchResults + 1).toString())
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText(
+            context.getString(
+                R.string.web_search_results_per_search_range,
+                MinWebSearchResults,
+                MaxWebSearchResults,
+            ),
+        ).assertIsDisplayed()
         assertEquals(emptyList<Int>(), counts)
     }
 
-    private fun assertMaxResultsText(expected: String) {
-        val text = composeTestRule.onNode(hasSetTextAction()).fetchSemanticsNode()
-            .config[SemanticsProperties.EditableText].text
+    @Test
+    fun theTotalResultsLimitAcceptsLargeCountsAndZero() {
+        val counts = mutableListOf<Int>()
+        setDialog(totalResultsLimit = 50, onTotalResultsLimitChange = { counts += it })
+
+        totalResultsLimitField().performTextReplacement(Int.MAX_VALUE.toString())
+        composeTestRule.waitForIdle()
+        totalResultsLimitField().performTextReplacement("0")
+        composeTestRule.waitForIdle()
+
+        assertEquals(listOf(Int.MAX_VALUE, 0), counts)
+    }
+
+    @Test
+    fun anEmptyTotalResultsLimitShowsAnErrorAndIsNotPassedOn() {
+        val counts = mutableListOf<Int>()
+        setDialog(totalResultsLimit = 50, onTotalResultsLimitChange = { counts += it })
+
+        totalResultsLimitField().performTextReplacement("")
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText(
+            context.getString(
+                R.string.web_search_total_results_limit_range,
+                MinWebSearchTotalResultsLimit,
+                Int.MAX_VALUE,
+            ),
+        ).assertIsDisplayed()
+        assertEquals(emptyList<Int>(), counts)
+    }
+
+    @Test
+    fun aTotalResultsLimitAboveIntMaxShowsAnErrorAndIsNotPassedOn() {
+        val counts = mutableListOf<Int>()
+        setDialog(totalResultsLimit = 50, onTotalResultsLimitChange = { counts += it })
+
+        totalResultsLimitField().performTextReplacement((Int.MAX_VALUE.toLong() + 1).toString())
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText(
+            context.getString(
+                R.string.web_search_total_results_limit_range,
+                MinWebSearchTotalResultsLimit,
+                Int.MAX_VALUE,
+            ),
+        ).assertIsDisplayed()
+        assertEquals(emptyList<Int>(), counts)
+    }
+
+    private fun resultsPerSearchField() = composeTestRule.onAllNodes(hasSetTextAction())[0]
+
+    private fun totalResultsLimitField() = composeTestRule.onAllNodes(hasSetTextAction())[1]
+
+    private fun assertFieldText(field: SemanticsNodeInteraction, expected: String) {
+        val text = field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text
         assertEquals(expected, text)
     }
 
@@ -132,18 +212,22 @@ class WebSearchSettingsDialogTest {
     private fun setDialog(
         engine: WebSearchEngine = WebSearchEngine.Exa,
         maxResults: Int = 5,
+        totalResultsLimit: Int = 50,
         nativeSearchAvailable: Boolean = true,
         onEngineSelect: (WebSearchEngine) -> Unit = {},
         onMaxResultsChange: (Int) -> Unit = {},
+        onTotalResultsLimitChange: (Int) -> Unit = {},
     ) {
         composeTestRule.setContent {
             AIChatTheme {
                 WebSearchSettingsDialog(
                     engine = engine,
                     maxResults = maxResults,
+                    totalResultsLimit = totalResultsLimit,
                     nativeSearchAvailable = nativeSearchAvailable,
                     onEngineSelect = onEngineSelect,
                     onMaxResultsChange = onMaxResultsChange,
+                    onTotalResultsLimitChange = onTotalResultsLimitChange,
                     onDismissRequest = {},
                 )
             }

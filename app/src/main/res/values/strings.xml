@@ -124,8 +124,10 @@
     <string name="web_search_engine_firecrawl">Firecrawl</string>
     <string name="web_search_engine_parallel">Parallel</string>
     <string name="web_search_engine_perplexity">Perplexity</string>
-    <string name="web_search_max_results">Max results</string>
-    <string name="web_search_max_results_range">Enter a number from 1 to %1$d</string>
+    <string name="web_search_results_per_search">Results per search</string>
+    <string name="web_search_results_per_search_range">Enter a number from %1$d to %2$d</string>
+    <string name="web_search_total_results_limit">Total results limit</string>
+    <string name="web_search_total_results_limit_range">Enter a number from %1$d to %2$d</string>
     <string name="web_search_searched_for">Searched for</string>
     <string name="web_search_expand">Show search details</string>
     <string name="web_search_collapse">Hide search details</string>

@@ -8,10 +8,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -24,43 +26,52 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.aichat.R
 import com.example.aichat.data.settings.DefaultWebSearchEngine
 import com.example.aichat.data.settings.DefaultWebSearchMaxResults
+import com.example.aichat.data.settings.DefaultWebSearchTotalResultsLimit
 import com.example.aichat.data.settings.MaxWebSearchResults
 import com.example.aichat.data.settings.MinWebSearchResults
+import com.example.aichat.data.settings.MinWebSearchTotalResultsLimit
 import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.ui.theme.AIChatTheme
 import kotlinx.coroutines.flow.drop
 
-// Space between the two fields in the dialog, and between a field's label and its control.
+// Space between the fields in the dialog, and between a field's label and its control.
 private val WebSearchDialogSectionGap = 16.dp
 private val WebSearchDialogLabelGap = 8.dp
 
-// The most results a search can ask for has two digits, so the field stops accepting a third.
 private const val MaxResultsDigits = 2
+private const val MaxTotalResultsDigits = 10
 
 /**
- * The dialog opened by the arrow on the Web Search row. It holds the engine web search runs with and how many results
- * each search asks for. Each change is saved as it is made, so closing the dialog keeps it. [nativeSearchAvailable]
- * says whether the model runs web search natively, which decides if the Native engine is offered.
+ * The dialog opened by the arrow on the Web Search row. It holds the engine web search runs with, how many results
+ * each search asks for, and the total results limit. Each change is saved as it is made, so closing the dialog keeps
+ * it. [nativeSearchAvailable] says whether the model runs web search natively, which decides if the Native engine is
+ * offered.
  */
 @Composable
 fun WebSearchSettingsDialog(
     engine: WebSearchEngine,
     maxResults: Int,
+    totalResultsLimit: Int,
     nativeSearchAvailable: Boolean,
     onEngineSelect: (WebSearchEngine) -> Unit,
     onMaxResultsChange: (Int) -> Unit,
+    onTotalResultsLimitChange: (Int) -> Unit,
     onDismissRequest: () -> Unit,
 ) {
     var engineMenuOpen by rememberSaveable { mutableStateOf(false) }
@@ -71,11 +82,13 @@ fun WebSearchSettingsDialog(
             WebSearchSettingsContent(
                 engine = engine,
                 maxResults = maxResults,
+                totalResultsLimit = totalResultsLimit,
                 nativeSearchAvailable = nativeSearchAvailable,
                 engineMenuOpen = engineMenuOpen,
                 onEngineMenuOpenChange = { engineMenuOpen = it },
                 onEngineSelect = onEngineSelect,
                 onMaxResultsChange = onMaxResultsChange,
+                onTotalResultsLimitChange = onTotalResultsLimitChange,
             )
         },
         confirmButton = {
@@ -87,21 +100,26 @@ fun WebSearchSettingsDialog(
 }
 
 /**
- * The body of the web search settings dialog: the engine button and the max results field. [engineMenuOpen] says
- * whether the engine menu is showing, and the field keeps only its own typed text, so screenshot tests can show each
- * state. A count outside the allowed range is shown as an error and is not passed to [onMaxResultsChange].
+ * The body of the web search settings dialog: the engine button and the result count fields. [engineMenuOpen] says
+ * whether the engine menu is showing, and the fields keep only their own typed text, so screenshot tests can show each
+ * state. A count outside the allowed range is shown as an error and is not passed to its callback.
  */
 @Composable
 internal fun WebSearchSettingsContent(
     engine: WebSearchEngine,
     maxResults: Int,
+    totalResultsLimit: Int?,
     nativeSearchAvailable: Boolean,
     engineMenuOpen: Boolean,
     onEngineMenuOpenChange: (Boolean) -> Unit,
     onEngineSelect: (WebSearchEngine) -> Unit,
     onMaxResultsChange: (Int) -> Unit,
+    onTotalResultsLimitChange: (Int) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(WebSearchDialogSectionGap)) {
+    Column(
+        modifier = Modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(WebSearchDialogSectionGap),
+    ) {
         Column {
             Text(
                 text = stringResource(R.string.web_search_engine),
@@ -118,9 +136,31 @@ internal fun WebSearchSettingsContent(
                 onEngineSelect = onEngineSelect,
             )
         }
-        MaxResultsField(
-            maxResults = maxResults,
-            onMaxResultsChange = onMaxResultsChange,
+        SearchCountField(
+            labelRes = R.string.web_search_results_per_search,
+            value = maxResults,
+            minValue = MinWebSearchResults,
+            maxValue = MaxWebSearchResults,
+            maxDigits = MaxResultsDigits,
+            errorText = stringResource(
+                R.string.web_search_results_per_search_range,
+                MinWebSearchResults,
+                MaxWebSearchResults,
+            ),
+            onValueChange = onMaxResultsChange,
+        )
+        SearchCountField(
+            labelRes = R.string.web_search_total_results_limit,
+            value = totalResultsLimit,
+            minValue = MinWebSearchTotalResultsLimit,
+            maxValue = Int.MAX_VALUE,
+            maxDigits = MaxTotalResultsDigits,
+            errorText = stringResource(
+                R.string.web_search_total_results_limit_range,
+                MinWebSearchTotalResultsLimit,
+                Int.MAX_VALUE,
+            ),
+            onValueChange = onTotalResultsLimitChange,
         )
     }
 }
@@ -130,53 +170,59 @@ private fun availableEngines(nativeSearchAvailable: Boolean): List<WebSearchEngi
     WebSearchEngine.entries.filter { it != WebSearchEngine.Native || nativeSearchAvailable }
 
 /**
- * A text field that accepts only digits, up to [MaxResultsDigits] of them. Each count that is in range is passed to
- * [onMaxResultsChange] as it is typed. The field starts with [maxResults], and the first value is not saved again.
+ * A text field that accepts only digits, up to [maxDigits] of them. Each count that is in range is passed to
+ * [onValueChange] as it is typed. The field starts with [value], and the first value is not saved again.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MaxResultsField(
-    maxResults: Int,
-    onMaxResultsChange: (Int) -> Unit,
+private fun SearchCountField(
+    @StringRes labelRes: Int,
+    value: Int?,
+    minValue: Int,
+    maxValue: Int,
+    maxDigits: Int,
+    errorText: String,
+    onValueChange: (Int) -> Unit,
 ) {
-    val state = rememberTextFieldState(initialText = maxResults.toString())
-    val currentOnMaxResultsChange by rememberUpdatedState(onMaxResultsChange)
+    val state = rememberTextFieldState(initialText = value?.toString().orEmpty())
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
     LaunchedEffect(state) {
         // Skip the initial text so opening the dialog does not save the value again.
-        snapshotFlow { state.text.toString().toResultCount() }
+        snapshotFlow { state.text.toString().toCount(minValue, maxValue) }
             .drop(1)
-            .collect { count -> if (count != null) currentOnMaxResultsChange(count) }
+            .collect { count -> if (count != null) currentOnValueChange(count) }
     }
-    val valid = state.text.toString().toResultCount() != null
+    val valid = state.text.toString().toCount(minValue, maxValue) != null
+    val label = stringResource(labelRes)
     OutlinedTextField(
         state = state,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics {
+                contentDescription = "$label, ${state.text}"
+                if (!valid) error(errorText)
+            },
         textStyle = MaterialTheme.typography.bodyLarge,
-        label = { Text(stringResource(R.string.web_search_max_results)) },
+        label = { Text(label) },
         labelPosition = TextFieldLabelPosition.Inside(),
         lineLimits = TextFieldLineLimits.SingleLine,
-        inputTransformation = DigitsOnly,
+        inputTransformation = remember(maxDigits) { digitsOnly(maxDigits) },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         isError = !valid,
-        supportingText = if (valid) null else { { MaxResultsRangeHint() } },
+        supportingText = if (valid) null else { { Text(errorText) } },
         shape = OutlinedTextFieldDefaults.roundedShape,
     )
 }
 
-@Composable
-private fun MaxResultsRangeHint() {
-    Text(stringResource(R.string.web_search_max_results_range, MaxWebSearchResults))
-}
-
-/** Rejects any change that would leave a character other than 0 to 9, or more digits than [MaxResultsDigits]. */
-private val DigitsOnly = InputTransformation {
+/** Rejects any change that would leave a character other than 0 to 9, or more digits than [maxDigits]. */
+private fun digitsOnly(maxDigits: Int) = InputTransformation {
     val typed = asCharSequence()
-    if (typed.length > MaxResultsDigits || typed.any { it !in '0'..'9' }) revertAllChanges()
+    if (typed.length > maxDigits || typed.any { it !in '0'..'9' }) revertAllChanges()
 }
 
 /** The count typed in the field, or null when it is empty or outside the allowed range. */
-private fun String.toResultCount(): Int? =
-    toIntOrNull()?.takeIf { it in MinWebSearchResults..MaxWebSearchResults }
+private fun String.toCount(minValue: Int, maxValue: Int): Int? =
+    toIntOrNull()?.takeIf { it in minValue..maxValue }
 
 @StringRes
 internal fun WebSearchEngine.labelRes(): Int = when (this) {
@@ -196,11 +242,13 @@ private fun WebSearchSettingsContentPreview() {
             WebSearchSettingsContent(
                 engine = DefaultWebSearchEngine,
                 maxResults = DefaultWebSearchMaxResults,
+                totalResultsLimit = DefaultWebSearchTotalResultsLimit,
                 nativeSearchAvailable = false,
                 engineMenuOpen = false,
                 onEngineMenuOpenChange = {},
                 onEngineSelect = {},
                 onMaxResultsChange = {},
+                onTotalResultsLimitChange = {},
             )
         }
     }

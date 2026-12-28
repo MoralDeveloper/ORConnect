@@ -239,9 +239,11 @@ fun MainScreen(
         WebSearchSettingsDialog(
             engine = uiState.webSearchEngine,
             maxResults = uiState.webSearchMaxResults,
+            totalResultsLimit = uiState.webSearchTotalResultsLimit,
             nativeSearchAvailable = uiState.nativeWebSearchAvailable,
             onEngineSelect = viewModel::onWebSearchEngineChange,
             onMaxResultsChange = viewModel::onWebSearchMaxResultsChange,
+            onTotalResultsLimitChange = viewModel::onWebSearchTotalResultsLimitChange,
             onDismissRequest = { viewModel.onWebSearchSettingsOpenChange(false) },
         )
     }

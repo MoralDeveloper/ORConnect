@@ -22,7 +22,10 @@ val DefaultWebSearchEngine = WebSearchEngine.Exa
 const val DefaultWebSearchMaxResults = 5
 
 /** Fewest results a search can ask for. */
-const val MinWebSearchResults = 1
+const val MinWebSearchResults = 0
 
 /** Most results a search can ask for on the engines that allow 25. Perplexity is limited by [WebSearchEngine.maxResults]. */
 const val MaxWebSearchResults = 25
+
+const val DefaultWebSearchTotalResultsLimit = 50
+const val MinWebSearchTotalResultsLimit = 0

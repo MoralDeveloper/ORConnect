@@ -54,9 +54,37 @@ fun WebSearchSettingsEngineMenuWithoutNativePortrait() {
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
-fun WebSearchSettingsMaxResultsOutOfRangePortrait() {
+fun WebSearchSettingsResultsPerSearchOutOfRangePortrait() {
     AIChatTheme {
-        WebSearchSettingsOnScreen(engine = WebSearchEngine.Exa, maxResults = 0, engineMenuOpen = false)
+        WebSearchSettingsOnScreen(engine = WebSearchEngine.Exa, maxResults = 26, engineMenuOpen = false)
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun WebSearchSettingsTotalResultsLimitEmptyPortrait() {
+    AIChatTheme {
+        WebSearchSettingsOnScreen(
+            engine = WebSearchEngine.Exa,
+            maxResults = 5,
+            engineMenuOpen = false,
+            totalResultsLimit = null,
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun WebSearchSettingsTotalResultsLimitEmptyLandscape() {
+    AIChatTheme {
+        WebSearchSettingsOnScreen(
+            engine = WebSearchEngine.Exa,
+            maxResults = 5,
+            engineMenuOpen = false,
+            totalResultsLimit = null,
+        )
     }
 }
 
@@ -76,6 +104,7 @@ private fun WebSearchSettingsOnScreen(
     maxResults: Int,
     engineMenuOpen: Boolean,
     nativeSearchAvailable: Boolean = false,
+    totalResultsLimit: Int? = 50,
 ) {
     Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
         Surface(
@@ -86,11 +115,13 @@ private fun WebSearchSettingsOnScreen(
                 WebSearchSettingsContent(
                     engine = engine,
                     maxResults = maxResults,
+                    totalResultsLimit = totalResultsLimit,
                     nativeSearchAvailable = nativeSearchAvailable,
                     engineMenuOpen = engineMenuOpen,
                     onEngineMenuOpenChange = {},
                     onEngineSelect = {},
                     onMaxResultsChange = {},
+                    onTotalResultsLimitChange = {},
                 )
             }
         }

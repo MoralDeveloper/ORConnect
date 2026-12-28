@@ -204,8 +204,22 @@ class SettingsRepository(
 
     /** Saves [count] results per search. Throws [IllegalArgumentException] when it is outside the allowed range. */
     fun saveWebSearchMaxResults(count: Int) {
-        require(count in MinWebSearchResults..MaxWebSearchResults) { "Web search results must be $MinWebSearchResults to $MaxWebSearchResults" }
+        require(count in MinWebSearchResults..MaxWebSearchResults) {
+            "Web search results must be $MinWebSearchResults to $MaxWebSearchResults"
+        }
         preferences.edit { putInt(KeyWebSearchMaxResults, count) }
+    }
+
+    fun loadWebSearchTotalResultsLimit(): Int {
+        val saved = preferences.getInt(KeyWebSearchTotalResultsLimit, DefaultWebSearchTotalResultsLimit)
+        return if (saved >= MinWebSearchTotalResultsLimit) saved else DefaultWebSearchTotalResultsLimit
+    }
+
+    fun saveWebSearchTotalResultsLimit(count: Int) {
+        require(count >= MinWebSearchTotalResultsLimit) {
+            "Web search total results must be at least $MinWebSearchTotalResultsLimit"
+        }
+        preferences.edit { putInt(KeyWebSearchTotalResultsLimit, count) }
     }
 
     /** Returns whether the shell server tool is on. It is off until the user turns it on. */
@@ -383,6 +397,7 @@ class SettingsRepository(
         private const val KeyWebSearchEnabled = "web_search_enabled"
         private const val KeyWebSearchEngine = "web_search_engine"
         private const val KeyWebSearchMaxResults = "web_search_max_results"
+        private const val KeyWebSearchTotalResultsLimit = "web_search_total_results_limit"
         private const val KeyWebFetchEnabled = "web_fetch_enabled"
         private const val KeyWebFetchEngine = "web_fetch_engine"
         private const val KeyWebFetchMaxUses = "web_fetch_max_uses"
