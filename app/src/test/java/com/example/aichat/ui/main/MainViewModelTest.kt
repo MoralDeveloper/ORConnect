@@ -27,6 +27,7 @@ import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.data.settings.WebFetchEngine
 import com.example.aichat.data.settings.WebSearchContextSize
 import com.example.aichat.data.settings.WebSearchEngine
+import com.example.aichat.data.settings.WebSearchMode
 import com.example.aichat.data.settings.testSecretCipher
 import com.example.aichat.ui.components.pngBytes
 import com.example.aichat.ui.components.pngDataUrl
@@ -1455,25 +1456,50 @@ class MainViewModelTest {
     }
 
     @Test
-    fun theWebSearchEngineContextSizeAndLimitsStartAtDefaultsAndAreSavedForTheNextLaunch() {
+    fun theWebSearchEngineModeContextSizeAndLimitsStartAtDefaultsAndAreSavedForTheNextLaunch() {
         assertEquals(WebSearchEngine.Exa, viewModel.uiState.value.webSearchEngine)
+        assertEquals(WebSearchMode.Auto, viewModel.uiState.value.webSearchMode)
+        assertEquals(WebSearchMode.Auto, viewModel.uiState.value.activeWebSearchMode)
         assertEquals(WebSearchContextSize.Medium, viewModel.uiState.value.webSearchContextSize)
         assertEquals(5, viewModel.uiState.value.webSearchMaxSearches)
         assertEquals(5, viewModel.uiState.value.webSearchMaxResults)
         assertEquals(50, viewModel.uiState.value.webSearchTotalResultsLimit)
 
-        viewModel.onWebSearchEngineChange(WebSearchEngine.Firecrawl)
+        viewModel.onWebSearchEngineChange(WebSearchEngine.Parallel)
+        viewModel.onWebSearchModeChange(WebSearchMode.Advanced)
         viewModel.onWebSearchContextSizeChange(WebSearchContextSize.High)
         viewModel.onWebSearchMaxSearchesChange(3)
         viewModel.onWebSearchMaxResultsChange(9)
         viewModel.onWebSearchTotalResultsLimitChange(75)
 
         val nextLaunch = newViewModel(SettingsRepository(preferences, testSecretCipher()))
-        assertEquals(WebSearchEngine.Firecrawl, nextLaunch.uiState.value.webSearchEngine)
+        assertEquals(WebSearchEngine.Parallel, nextLaunch.uiState.value.webSearchEngine)
+        assertEquals(WebSearchMode.Advanced, nextLaunch.uiState.value.webSearchMode)
+        assertEquals(WebSearchMode.Advanced, nextLaunch.uiState.value.activeWebSearchMode)
         assertEquals(WebSearchContextSize.High, nextLaunch.uiState.value.webSearchContextSize)
         assertEquals(3, nextLaunch.uiState.value.webSearchMaxSearches)
         assertEquals(9, nextLaunch.uiState.value.webSearchMaxResults)
         assertEquals(75, nextLaunch.uiState.value.webSearchTotalResultsLimit)
+    }
+
+    @Test
+    fun webSearchModeUsesTheSelectedEnginesDefaultWhenTheSavedModeIsUnsupported() {
+        assertEquals(WebSearchMode.Auto, viewModel.uiState.value.activeWebSearchMode)
+
+        viewModel.onWebSearchEngineChange(WebSearchEngine.Parallel)
+        assertEquals(WebSearchMode.Basic, viewModel.uiState.value.activeWebSearchMode)
+
+        viewModel.onWebSearchModeChange(WebSearchMode.Turbo)
+        assertEquals(WebSearchMode.Turbo, viewModel.uiState.value.activeWebSearchMode)
+
+        viewModel.onWebSearchEngineChange(WebSearchEngine.Exa)
+        assertEquals(WebSearchMode.Auto, viewModel.uiState.value.activeWebSearchMode)
+
+        WebSearchEngine.entries.filter { it != WebSearchEngine.Exa && it != WebSearchEngine.Parallel }
+            .forEach { engine ->
+                viewModel.onWebSearchEngineChange(engine)
+                assertNull(viewModel.uiState.value.activeWebSearchMode)
+            }
     }
 
     @Test
@@ -1524,10 +1550,11 @@ class MainViewModelTest {
     }
 
     @Test
-    fun theSendUsesTheChosenEngineContextSizeAndLimits() {
+    fun theSendUsesTheChosenEngineModeContextSizeAndLimits() {
         viewModel.onModelSelect(GPT)
         viewModel.onWebSearchChange(true)
         viewModel.onWebSearchEngineChange(WebSearchEngine.Parallel)
+        viewModel.onWebSearchModeChange(WebSearchMode.Turbo)
         viewModel.onWebSearchContextSizeChange(WebSearchContextSize.High)
         viewModel.onWebSearchMaxSearchesChange(3)
         viewModel.onWebSearchMaxResultsChange(12)
@@ -1538,6 +1565,7 @@ class MainViewModelTest {
 
         val request = chatService.requests.single()
         assertEquals(WebSearchEngine.Parallel, request.webSearchEngine)
+        assertEquals(WebSearchMode.Turbo, request.webSearchMode)
         assertEquals(WebSearchContextSize.High, request.webSearchContextSize)
         assertEquals(3, request.webSearchMaxSearches)
         assertEquals(12, request.webSearchMaxResults)
@@ -2381,6 +2409,7 @@ class MainViewModelTest {
             supportsTools: Boolean,
             webSearch: Boolean,
             webSearchEngine: WebSearchEngine,
+            webSearchMode: WebSearchMode?,
             webSearchContextSize: WebSearchContextSize,
             webSearchMaxSearches: Int,
             webSearchMaxResults: Int,
@@ -2409,6 +2438,7 @@ class MainViewModelTest {
                 supportsTools,
                 webSearch,
                 webSearchEngine,
+                webSearchMode,
                 webSearchContextSize,
                 webSearchMaxSearches,
                 webSearchMaxResults,
@@ -2440,6 +2470,7 @@ class MainViewModelTest {
             val supportsTools: Boolean,
             val webSearch: Boolean,
             val webSearchEngine: WebSearchEngine,
+            val webSearchMode: WebSearchMode?,
             val webSearchContextSize: WebSearchContextSize,
             val webSearchMaxSearches: Int,
             val webSearchMaxResults: Int,

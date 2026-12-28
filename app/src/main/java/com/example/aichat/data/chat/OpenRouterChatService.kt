@@ -18,6 +18,8 @@ import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.data.settings.WebFetchEngine
 import com.example.aichat.data.settings.WebSearchContextSize
 import com.example.aichat.data.settings.WebSearchEngine
+import com.example.aichat.data.settings.WebSearchMode
+import com.example.aichat.data.settings.resolveMode
 import com.example.aichat.ui.reply.ChartSpec
 import com.example.aichat.ui.reply.DateTimeStatusInfo
 import com.example.aichat.ui.reply.GeneratedImage
@@ -186,6 +188,7 @@ interface ChatService {
         supportsTools: Boolean = false,
         webSearch: Boolean = false,
         webSearchEngine: WebSearchEngine = DefaultWebSearchEngine,
+        webSearchMode: WebSearchMode? = null,
         webSearchContextSize: WebSearchContextSize = DefaultWebSearchContextSize,
         webSearchMaxSearches: Int = DefaultWebSearchMaxSearches,
         webSearchMaxResults: Int = DefaultWebSearchMaxResults,
@@ -302,6 +305,7 @@ class OpenRouterChatService(
         supportsTools: Boolean,
         webSearch: Boolean,
         webSearchEngine: WebSearchEngine,
+        webSearchMode: WebSearchMode?,
         webSearchContextSize: WebSearchContextSize,
         webSearchMaxSearches: Int,
         webSearchMaxResults: Int,
@@ -329,6 +333,7 @@ class OpenRouterChatService(
         val searchTool = if (webSearch) {
             webSearchTool(
                 webSearchEngine,
+                webSearchMode,
                 webSearchContextSize,
                 webSearchMaxSearches,
                 webSearchMaxResults,
@@ -815,6 +820,7 @@ private fun replayItemsOf(block: MatchResult): List<JsonElement>? = when (block.
  */
 private fun webSearchTool(
     engine: WebSearchEngine,
+    mode: WebSearchMode?,
     contextSize: WebSearchContextSize,
     maxSearches: Int,
     maxResults: Int,
@@ -823,6 +829,7 @@ private fun webSearchTool(
     put("type", "openrouter:web_search")
     putJsonObject("parameters") {
         put("engine", engine.apiValue)
+        engine.resolveMode(mode)?.let { put("mode", it.apiValue) }
         put("search_context_size", contextSize.apiValue)
         put("max_uses", maxSearches.coerceAtLeast(MinWebSearchMaxSearches))
         put("max_results", maxResults.coerceIn(MinWebSearchResults, engine.maxResults))

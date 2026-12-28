@@ -27,6 +27,7 @@ import com.example.aichat.data.settings.DefaultWebSearchContextSize
 import com.example.aichat.data.settings.DefaultWebSearchEngine
 import com.example.aichat.data.settings.DefaultWebSearchMaxResults
 import com.example.aichat.data.settings.DefaultWebSearchMaxSearches
+import com.example.aichat.data.settings.DefaultWebSearchMode
 import com.example.aichat.data.settings.DefaultWebSearchTotalResultsLimit
 import com.example.aichat.data.settings.FileParserEngine
 import com.example.aichat.data.settings.MaxWebSearchResults
@@ -39,6 +40,8 @@ import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.data.settings.WebFetchEngine
 import com.example.aichat.data.settings.WebSearchContextSize
 import com.example.aichat.data.settings.WebSearchEngine
+import com.example.aichat.data.settings.WebSearchMode
+import com.example.aichat.data.settings.resolveMode
 import com.example.aichat.ui.components.pictureSize
 import com.example.aichat.ui.reply.asBlock
 import com.example.aichat.ui.reply.generatedImageOfBlock
@@ -153,6 +156,7 @@ data class MainUiState(
     val webSearchEnabled: Boolean = false,
     /** The engine web search runs with. It is saved, like whether web search is on. */
     val webSearchEngine: WebSearchEngine = DefaultWebSearchEngine,
+    val webSearchMode: WebSearchMode = DefaultWebSearchMode,
     val webSearchContextSize: WebSearchContextSize = DefaultWebSearchContextSize,
     val webSearchMaxSearches: Int = DefaultWebSearchMaxSearches,
     /** How many results each web search asks for. It is saved, like the engine. */
@@ -232,6 +236,9 @@ data class MainUiState(
     val activeModelProvider: ModelProvider?
         get() = modelProviders.firstOrNull { it.tag == providerTag }
 
+    val activeWebSearchMode: WebSearchMode?
+        get() = webSearchEngine.resolveMode(webSearchMode)
+
     /** The engines the file parser menu offers. Native is offered only for a model that accepts files. */
     val fileParserEngineOptions: List<FileParserEngine>
         get() = FileParserEngine.entries.filter {
@@ -292,6 +299,7 @@ class MainViewModel(
             selectedModel = savedModel,
             webSearchEnabled = settingsRepository.loadWebSearchEnabled(),
             webSearchEngine = settingsRepository.loadWebSearchEngine(),
+            webSearchMode = settingsRepository.loadWebSearchMode(),
             webSearchContextSize = settingsRepository.loadWebSearchContextSize(),
             webSearchMaxSearches = settingsRepository.loadWebSearchMaxSearches(),
             webSearchMaxResults = settingsRepository.loadWebSearchMaxResults(),
@@ -678,6 +686,7 @@ class MainViewModel(
                 supportsTools = model.supportsTools,
                 webSearch = settings.webSearchEnabled,
                 webSearchEngine = settings.webSearchEngine,
+                webSearchMode = settings.activeWebSearchMode,
                 webSearchContextSize = settings.webSearchContextSize,
                 webSearchMaxSearches = settings.webSearchMaxSearches,
                 webSearchMaxResults = settings.webSearchMaxResults,
@@ -868,6 +877,11 @@ class MainViewModel(
     fun onWebSearchEngineChange(engine: WebSearchEngine) {
         settingsRepository.saveWebSearchEngine(engine)
         _uiState.update { it.copy(webSearchEngine = engine) }
+    }
+
+    fun onWebSearchModeChange(mode: WebSearchMode) {
+        settingsRepository.saveWebSearchMode(mode)
+        _uiState.update { it.copy(webSearchMode = mode) }
     }
 
     fun onWebSearchContextSizeChange(contextSize: WebSearchContextSize) {

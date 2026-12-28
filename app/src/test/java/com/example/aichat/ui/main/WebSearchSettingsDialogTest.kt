@@ -11,12 +11,15 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import com.example.aichat.R
+import com.example.aichat.data.settings.DefaultWebSearchMode
 import com.example.aichat.data.settings.MaxWebSearchResults
 import com.example.aichat.data.settings.MinWebSearchMaxSearches
 import com.example.aichat.data.settings.MinWebSearchResults
 import com.example.aichat.data.settings.MinWebSearchTotalResultsLimit
 import com.example.aichat.data.settings.WebSearchContextSize
 import com.example.aichat.data.settings.WebSearchEngine
+import com.example.aichat.data.settings.WebSearchMode
+import com.example.aichat.data.settings.resolveMode
 import com.example.aichat.ui.theme.AIChatTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -43,10 +46,11 @@ class WebSearchSettingsDialogTest {
         composeTestRule.onNodeWithText(engineLabel(WebSearchEngine.Exa)).performClick()
 
         // Exa is also on the button, so it is counted with the menu item rather than found once.
-        WebSearchEngine.entries.filter { it != WebSearchEngine.Exa }.forEach { engine ->
+        WebSearchEngine.entries.filter { it != WebSearchEngine.Exa && it != WebSearchEngine.Auto }.forEach { engine ->
             composeTestRule.onNodeWithText(engineLabel(engine)).assertIsDisplayed()
         }
         composeTestRule.onAllNodesWithText(engineLabel(WebSearchEngine.Exa)).assertCountEquals(2)
+        composeTestRule.onAllNodesWithText(engineLabel(WebSearchEngine.Auto)).assertCountEquals(2)
     }
 
     @Test
@@ -56,9 +60,12 @@ class WebSearchSettingsDialogTest {
         composeTestRule.onNodeWithText(engineLabel(WebSearchEngine.Exa)).performClick()
 
         composeTestRule.onAllNodesWithText(engineLabel(WebSearchEngine.Native)).assertCountEquals(0)
-        WebSearchEngine.entries.filter { it != WebSearchEngine.Native && it != WebSearchEngine.Exa }.forEach { engine ->
+        WebSearchEngine.entries.filter {
+            it != WebSearchEngine.Native && it != WebSearchEngine.Exa && it != WebSearchEngine.Auto
+        }.forEach { engine ->
             composeTestRule.onNodeWithText(engineLabel(engine)).assertIsDisplayed()
         }
+        composeTestRule.onAllNodesWithText(engineLabel(WebSearchEngine.Auto)).assertCountEquals(2)
     }
 
     @Test
@@ -72,6 +79,80 @@ class WebSearchSettingsDialogTest {
 
         assertEquals(listOf(WebSearchEngine.Parallel), picks)
         composeTestRule.onAllNodesWithText(engineLabel(WebSearchEngine.Perplexity)).assertCountEquals(0)
+    }
+
+    @Test
+    fun theExaModeButtonOpensAMenuWithEveryExaMode() {
+        setDialog(engine = WebSearchEngine.Exa, mode = WebSearchMode.Auto)
+
+        composeTestRule.onNodeWithText(modeLabel(WebSearchMode.Auto)).performClick()
+
+        val exaModes = listOf(
+            WebSearchMode.Instant,
+            WebSearchMode.Fast,
+            WebSearchMode.Auto,
+            WebSearchMode.DeepLite,
+            WebSearchMode.Deep,
+            WebSearchMode.DeepReasoning,
+        )
+        exaModes.filter { it != WebSearchMode.Auto }.forEach { mode ->
+            composeTestRule.onNodeWithText(modeLabel(mode)).assertIsDisplayed()
+        }
+        composeTestRule.onAllNodesWithText(modeLabel(WebSearchMode.Auto)).assertCountEquals(2)
+        listOf(WebSearchMode.Turbo, WebSearchMode.Basic, WebSearchMode.Advanced).forEach { mode ->
+            composeTestRule.onAllNodesWithText(modeLabel(mode)).assertCountEquals(0)
+        }
+    }
+
+    @Test
+    fun theParallelModeButtonOpensOnlyParallelModes() {
+        setDialog(engine = WebSearchEngine.Parallel, mode = WebSearchMode.Basic)
+
+        composeTestRule.onNodeWithText(modeLabel(WebSearchMode.Basic)).performClick()
+
+        val parallelModes = listOf(
+            WebSearchMode.Turbo,
+            WebSearchMode.Fast,
+            WebSearchMode.Basic,
+            WebSearchMode.Advanced,
+        )
+        parallelModes.filter { it != WebSearchMode.Basic }.forEach { mode ->
+            composeTestRule.onNodeWithText(modeLabel(mode)).assertIsDisplayed()
+        }
+        composeTestRule.onAllNodesWithText(modeLabel(WebSearchMode.Basic)).assertCountEquals(2)
+        listOf(
+            WebSearchMode.Instant,
+            WebSearchMode.Auto,
+            WebSearchMode.DeepLite,
+            WebSearchMode.Deep,
+            WebSearchMode.DeepReasoning,
+        ).forEach { mode ->
+            composeTestRule.onAllNodesWithText(modeLabel(mode)).assertCountEquals(0)
+        }
+    }
+
+    @Test
+    fun pickingAModeSavesItAndClosesTheMenu() {
+        val picks = mutableListOf<WebSearchMode>()
+        setDialog(
+            engine = WebSearchEngine.Exa,
+            mode = WebSearchMode.Auto,
+            onModeSelect = { picks += it },
+        )
+        composeTestRule.onNodeWithText(modeLabel(WebSearchMode.Auto)).performClick()
+
+        composeTestRule.onNodeWithText(modeLabel(WebSearchMode.DeepReasoning)).performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(listOf(WebSearchMode.DeepReasoning), picks)
+        composeTestRule.onAllNodesWithText(modeLabel(WebSearchMode.Instant)).assertCountEquals(0)
+    }
+
+    @Test
+    fun theModeMenuIsHiddenForAnEngineWithoutModes() {
+        setDialog(engine = WebSearchEngine.Firecrawl, mode = WebSearchMode.Auto)
+
+        composeTestRule.onAllNodesWithText(context.getString(R.string.web_search_mode)).assertCountEquals(0)
     }
 
     @Test
@@ -102,16 +183,20 @@ class WebSearchSettingsDialogTest {
     }
 
     @Test
-    fun contextSizeIsBetweenTheEngineAndResultFields() {
+    fun searchModeAndContextSizeAreBetweenTheEngineAndResultFields() {
         setDialog()
 
         val engineBottom = composeTestRule.onNodeWithText(engineLabel(WebSearchEngine.Exa))
             .fetchSemanticsNode().boundsInRoot.bottom
+        val modeButton = composeTestRule.onNodeWithText(modeLabel(WebSearchMode.Auto))
+        val modeTop = modeButton.fetchSemanticsNode().boundsInRoot.top
+        val modeBottom = modeButton.fetchSemanticsNode().boundsInRoot.bottom
         val contextSizeButton = composeTestRule.onNodeWithText(contextSizeLabel(WebSearchContextSize.Medium))
         val contextSizeTop = contextSizeButton.fetchSemanticsNode().boundsInRoot.top
         val contextSizeBottom = contextSizeButton.fetchSemanticsNode().boundsInRoot.bottom
         val resultsTop = resultsPerSearchField().fetchSemanticsNode().boundsInRoot.top
-        assertTrue(contextSizeTop > engineBottom)
+        assertTrue(modeTop > engineBottom)
+        assertTrue(contextSizeTop > modeBottom)
         assertTrue(contextSizeBottom < resultsTop)
     }
 
@@ -315,16 +400,20 @@ class WebSearchSettingsDialogTest {
 
     private fun engineLabel(engine: WebSearchEngine): String = context.getString(engine.labelRes())
 
+    private fun modeLabel(mode: WebSearchMode): String = context.getString(mode.labelRes())
+
     private fun contextSizeLabel(contextSize: WebSearchContextSize): String = context.getString(contextSize.labelRes())
 
     private fun setDialog(
         engine: WebSearchEngine = WebSearchEngine.Exa,
+        mode: WebSearchMode = DefaultWebSearchMode,
         contextSize: WebSearchContextSize = WebSearchContextSize.Medium,
         maxSearches: Int = 5,
         maxResults: Int = 5,
         totalResultsLimit: Int = 50,
         nativeSearchAvailable: Boolean = true,
         onEngineSelect: (WebSearchEngine) -> Unit = {},
+        onModeSelect: (WebSearchMode) -> Unit = {},
         onContextSizeChange: (WebSearchContextSize) -> Unit = {},
         onMaxSearchesChange: (Int) -> Unit = {},
         onMaxResultsChange: (Int) -> Unit = {},
@@ -334,12 +423,14 @@ class WebSearchSettingsDialogTest {
             AIChatTheme {
                 WebSearchSettingsDialog(
                     engine = engine,
+                    mode = engine.resolveMode(mode),
                     contextSize = contextSize,
                     maxSearches = maxSearches,
                     maxResults = maxResults,
                     totalResultsLimit = totalResultsLimit,
                     nativeSearchAvailable = nativeSearchAvailable,
                     onEngineSelect = onEngineSelect,
+                    onModeSelect = onModeSelect,
                     onContextSizeChange = onContextSizeChange,
                     onMaxSearchesChange = onMaxSearchesChange,
                     onMaxResultsChange = onMaxResultsChange,

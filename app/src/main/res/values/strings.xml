@@ -124,6 +124,16 @@
     <string name="web_search_engine_firecrawl">Firecrawl</string>
     <string name="web_search_engine_parallel">Parallel</string>
     <string name="web_search_engine_perplexity">Perplexity</string>
+    <string name="web_search_mode">Search mode</string>
+    <string name="web_search_mode_instant">Instant</string>
+    <string name="web_search_mode_fast">Fast</string>
+    <string name="web_search_mode_auto">Auto</string>
+    <string name="web_search_mode_deep_lite">Deep Lite</string>
+    <string name="web_search_mode_deep">Deep</string>
+    <string name="web_search_mode_deep_reasoning">Deep Reasoning</string>
+    <string name="web_search_mode_turbo">Turbo</string>
+    <string name="web_search_mode_basic">Basic</string>
+    <string name="web_search_mode_advanced">Advanced</string>
     <string name="web_search_context_size">Context size</string>
     <string name="web_search_context_size_low">Low</string>
     <string name="web_search_context_size_medium">Medium</string>

@@ -12,8 +12,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import com.example.aichat.data.settings.DefaultWebSearchContextSize
+import com.example.aichat.data.settings.DefaultWebSearchMode
 import com.example.aichat.data.settings.WebSearchContextSize
 import com.example.aichat.data.settings.WebSearchEngine
+import com.example.aichat.data.settings.WebSearchMode
+import com.example.aichat.data.settings.resolveMode
 import com.example.aichat.ui.theme.AIChatTheme
 
 @PreviewTest
@@ -49,6 +52,36 @@ fun WebSearchSettingsEngineMenuWithoutNativePortrait() {
             maxResults = 5,
             engineMenuOpen = true,
             nativeSearchAvailable = false,
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun WebSearchSettingsModeMenuOpenPortrait() {
+    AIChatTheme {
+        WebSearchSettingsOnScreen(
+            engine = WebSearchEngine.Exa,
+            mode = WebSearchMode.Auto,
+            maxResults = 5,
+            engineMenuOpen = false,
+            modeMenuOpen = true,
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun WebSearchSettingsModeMenuOpenLandscape() {
+    AIChatTheme {
+        WebSearchSettingsOnScreen(
+            engine = WebSearchEngine.Exa,
+            mode = WebSearchMode.Auto,
+            maxResults = 5,
+            engineMenuOpen = false,
+            modeMenuOpen = true,
         )
     }
 }
@@ -161,9 +194,11 @@ fun WebSearchSettingsDefaultLandscape() {
 @Composable
 private fun WebSearchSettingsOnScreen(
     engine: WebSearchEngine,
+    mode: WebSearchMode = DefaultWebSearchMode,
     contextSize: WebSearchContextSize = DefaultWebSearchContextSize,
     maxResults: Int,
     engineMenuOpen: Boolean,
+    modeMenuOpen: Boolean = false,
     contextSizeMenuOpen: Boolean = false,
     nativeSearchAvailable: Boolean = false,
     maxSearches: Int? = 5,
@@ -177,16 +212,20 @@ private fun WebSearchSettingsOnScreen(
             Box(modifier = Modifier.padding(24.dp)) {
                 WebSearchSettingsContent(
                     engine = engine,
+                    mode = engine.resolveMode(mode),
                     contextSize = contextSize,
                     maxSearches = maxSearches,
                     maxResults = maxResults,
                     totalResultsLimit = totalResultsLimit,
                     nativeSearchAvailable = nativeSearchAvailable,
                     engineMenuOpen = engineMenuOpen,
+                    modeMenuOpen = modeMenuOpen,
                     contextSizeMenuOpen = contextSizeMenuOpen,
                     onEngineMenuOpenChange = {},
+                    onModeMenuOpenChange = {},
                     onContextSizeMenuOpenChange = {},
                     onEngineSelect = {},
+                    onModeSelect = {},
                     onContextSizeChange = {},
                     onMaxSearchesChange = {},
                     onMaxResultsChange = {},

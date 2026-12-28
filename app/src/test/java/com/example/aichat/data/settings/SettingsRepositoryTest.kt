@@ -436,8 +436,9 @@ class SettingsRepositoryTest {
     }
 
     @Test
-    fun webSearchUsesExaMediumContextAndTheDefaultLimitsUntilSaved() {
+    fun webSearchUsesExaAutoModeMediumContextAndTheDefaultLimitsUntilSaved() {
         assertEquals(WebSearchEngine.Exa, repository.loadWebSearchEngine())
+        assertEquals(WebSearchMode.Auto, repository.loadWebSearchMode())
         assertEquals(WebSearchContextSize.Medium, repository.loadWebSearchContextSize())
         assertEquals(5, repository.loadWebSearchMaxSearches())
         assertEquals(5, repository.loadWebSearchMaxResults())
@@ -445,15 +446,17 @@ class SettingsRepositoryTest {
     }
 
     @Test
-    fun theWebSearchEngineContextSizeAndLimitsAreKeptAcrossRepositories() {
-        repository.saveWebSearchEngine(WebSearchEngine.Perplexity)
+    fun theWebSearchEngineModeContextSizeAndLimitsAreKeptAcrossRepositories() {
+        repository.saveWebSearchEngine(WebSearchEngine.Parallel)
+        repository.saveWebSearchMode(WebSearchMode.Advanced)
         repository.saveWebSearchContextSize(WebSearchContextSize.High)
         repository.saveWebSearchMaxSearches(3)
         repository.saveWebSearchMaxResults(12)
         repository.saveWebSearchTotalResultsLimit(75)
 
         val next = SettingsRepository(preferences, testSecretCipher())
-        assertEquals(WebSearchEngine.Perplexity, next.loadWebSearchEngine())
+        assertEquals(WebSearchEngine.Parallel, next.loadWebSearchEngine())
+        assertEquals(WebSearchMode.Advanced, next.loadWebSearchMode())
         assertEquals(WebSearchContextSize.High, next.loadWebSearchContextSize())
         assertEquals(3, next.loadWebSearchMaxSearches())
         assertEquals(12, next.loadWebSearchMaxResults())
@@ -465,6 +468,13 @@ class SettingsRepositoryTest {
         preferences.edit { putString("web_search_engine", "Google") }
 
         assertEquals(DefaultWebSearchEngine, repository.loadWebSearchEngine())
+    }
+
+    @Test
+    fun anUnknownSavedModeFallsBackToTheDefault() {
+        preferences.edit { putString("web_search_mode", "Turbocharged") }
+
+        assertEquals(DefaultWebSearchMode, repository.loadWebSearchMode())
     }
 
     @Test

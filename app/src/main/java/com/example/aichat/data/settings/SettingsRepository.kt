@@ -139,6 +139,15 @@ class SettingsRepository(
         preferences.edit { putString(KeyWebSearchEngine, engine.name) }
     }
 
+    fun loadWebSearchMode(): WebSearchMode {
+        val name = preferences.getString(KeyWebSearchMode, null)
+        return WebSearchMode.entries.firstOrNull { it.name == name } ?: DefaultWebSearchMode
+    }
+
+    fun saveWebSearchMode(mode: WebSearchMode) {
+        preferences.edit { putString(KeyWebSearchMode, mode.name) }
+    }
+
     fun loadWebSearchContextSize(): WebSearchContextSize {
         val name = preferences.getString(KeyWebSearchContextSize, null)
         return WebSearchContextSize.entries.firstOrNull { it.name == name } ?: DefaultWebSearchContextSize
@@ -417,6 +426,7 @@ class SettingsRepository(
         private const val KeyAudioModel = "audio_model"
         private const val KeyWebSearchEnabled = "web_search_enabled"
         private const val KeyWebSearchEngine = "web_search_engine"
+        private const val KeyWebSearchMode = "web_search_mode"
         private const val KeyWebSearchContextSize = "web_search_context_size"
         private const val KeyWebSearchMaxSearches = "web_search_max_searches"
         private const val KeyWebSearchMaxResults = "web_search_max_results"

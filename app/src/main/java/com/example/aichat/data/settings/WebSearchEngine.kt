@@ -15,6 +15,53 @@ enum class WebSearchEngine(val apiValue: String, val maxResults: Int = MaxWebSea
     Perplexity("perplexity", maxResults = 20),
 }
 
+enum class WebSearchMode(val apiValue: String) {
+    Instant("instant"),
+    Fast("fast"),
+    Auto("auto"),
+    DeepLite("deep-lite"),
+    Deep("deep"),
+    DeepReasoning("deep-reasoning"),
+    Turbo("turbo"),
+    Basic("basic"),
+    Advanced("advanced"),
+}
+
+private val ExaWebSearchModes = listOf(
+    WebSearchMode.Instant,
+    WebSearchMode.Fast,
+    WebSearchMode.Auto,
+    WebSearchMode.DeepLite,
+    WebSearchMode.Deep,
+    WebSearchMode.DeepReasoning,
+)
+
+private val ParallelWebSearchModes = listOf(
+    WebSearchMode.Turbo,
+    WebSearchMode.Fast,
+    WebSearchMode.Basic,
+    WebSearchMode.Advanced,
+)
+
+val DefaultWebSearchMode = WebSearchMode.Auto
+
+val WebSearchEngine.supportedModes: List<WebSearchMode>
+    get() = when (this) {
+        WebSearchEngine.Exa -> ExaWebSearchModes
+        WebSearchEngine.Parallel -> ParallelWebSearchModes
+        else -> emptyList()
+    }
+
+val WebSearchEngine.defaultMode: WebSearchMode?
+    get() = when (this) {
+        WebSearchEngine.Exa -> WebSearchMode.Auto
+        WebSearchEngine.Parallel -> WebSearchMode.Basic
+        else -> null
+    }
+
+fun WebSearchEngine.resolveMode(mode: WebSearchMode?): WebSearchMode? =
+    mode?.takeIf { it in supportedModes } ?: defaultMode
+
 enum class WebSearchContextSize(val apiValue: String) {
     Low("low"),
     Medium("medium"),
