@@ -63,6 +63,34 @@ fun WebSearchSettingsResultsPerSearchOutOfRangePortrait() {
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
+fun WebSearchSettingsMaxSearchesEmptyPortrait() {
+    AIChatTheme {
+        WebSearchSettingsOnScreen(
+            engine = WebSearchEngine.Exa,
+            maxResults = 5,
+            engineMenuOpen = false,
+            maxSearches = null,
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun WebSearchSettingsMaxSearchesEmptyLandscape() {
+    AIChatTheme {
+        WebSearchSettingsOnScreen(
+            engine = WebSearchEngine.Exa,
+            maxResults = 5,
+            engineMenuOpen = false,
+            maxSearches = null,
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
 fun WebSearchSettingsTotalResultsLimitEmptyPortrait() {
     AIChatTheme {
         WebSearchSettingsOnScreen(
@@ -104,6 +132,7 @@ private fun WebSearchSettingsOnScreen(
     maxResults: Int,
     engineMenuOpen: Boolean,
     nativeSearchAvailable: Boolean = false,
+    maxSearches: Int? = 5,
     totalResultsLimit: Int? = 50,
 ) {
     Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
@@ -114,12 +143,14 @@ private fun WebSearchSettingsOnScreen(
             Box(modifier = Modifier.padding(24.dp)) {
                 WebSearchSettingsContent(
                     engine = engine,
+                    maxSearches = maxSearches,
                     maxResults = maxResults,
                     totalResultsLimit = totalResultsLimit,
                     nativeSearchAvailable = nativeSearchAvailable,
                     engineMenuOpen = engineMenuOpen,
                     onEngineMenuOpenChange = {},
                     onEngineSelect = {},
+                    onMaxSearchesChange = {},
                     onMaxResultsChange = {},
                     onTotalResultsLimitChange = {},
                 )

@@ -210,6 +210,18 @@ class SettingsRepository(
         preferences.edit { putInt(KeyWebSearchMaxResults, count) }
     }
 
+    fun loadWebSearchMaxSearches(): Int {
+        val saved = preferences.getInt(KeyWebSearchMaxSearches, DefaultWebSearchMaxSearches)
+        return if (saved >= MinWebSearchMaxSearches) saved else DefaultWebSearchMaxSearches
+    }
+
+    fun saveWebSearchMaxSearches(count: Int) {
+        require(count >= MinWebSearchMaxSearches) {
+            "Web search max searches must be at least $MinWebSearchMaxSearches"
+        }
+        preferences.edit { putInt(KeyWebSearchMaxSearches, count) }
+    }
+
     fun loadWebSearchTotalResultsLimit(): Int {
         val saved = preferences.getInt(KeyWebSearchTotalResultsLimit, DefaultWebSearchTotalResultsLimit)
         return if (saved >= MinWebSearchTotalResultsLimit) saved else DefaultWebSearchTotalResultsLimit
@@ -396,6 +408,7 @@ class SettingsRepository(
         private const val KeyAudioModel = "audio_model"
         private const val KeyWebSearchEnabled = "web_search_enabled"
         private const val KeyWebSearchEngine = "web_search_engine"
+        private const val KeyWebSearchMaxSearches = "web_search_max_searches"
         private const val KeyWebSearchMaxResults = "web_search_max_results"
         private const val KeyWebSearchTotalResultsLimit = "web_search_total_results_limit"
         private const val KeyWebFetchEnabled = "web_fetch_enabled"

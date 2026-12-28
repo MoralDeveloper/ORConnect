@@ -7,8 +7,10 @@ import com.example.aichat.data.settings.DefaultWebFetchMaxContentTokens
 import com.example.aichat.data.settings.DefaultWebFetchMaxUses
 import com.example.aichat.data.settings.DefaultWebSearchEngine
 import com.example.aichat.data.settings.DefaultWebSearchMaxResults
+import com.example.aichat.data.settings.DefaultWebSearchMaxSearches
 import com.example.aichat.data.settings.DefaultWebSearchTotalResultsLimit
 import com.example.aichat.data.settings.FileParserEngine
+import com.example.aichat.data.settings.MinWebSearchMaxSearches
 import com.example.aichat.data.settings.MinWebSearchResults
 import com.example.aichat.data.settings.MinWebSearchTotalResultsLimit
 import com.example.aichat.data.settings.ModelSamplingSettings
@@ -158,8 +160,9 @@ interface ChatService {
      * Streams the reply to [messages] from [model] as text fragments. Fragments already emitted are kept when the
      * stream later fails. When [supportsTools] is true, the model may call the app's tools, and each graph it draws is
      * emitted as a fenced `chart` block in the text. When [webSearch] is true, OpenRouter's web search is offered to
-     * the model, running with [webSearchEngine], at most [webSearchMaxResults] results per search, and at most
-     * [webSearchTotalResultsLimit] results across all searches. When [webFetch] is true, OpenRouter's web fetch is
+     * the model, running with [webSearchEngine], at most [webSearchMaxSearches] searches, at most
+     * [webSearchMaxResults] results per search, and at most [webSearchTotalResultsLimit] results across all searches.
+     * When [webFetch] is true, OpenRouter's web fetch is
      * offered to the model, running with [webFetchEngine], at most [webFetchMaxUses] fetches per request, and at most
      * [webFetchMaxContentTokens] tokens of content per fetch. When [shell] is true,
      * OpenRouter's shell server tool is offered to the model. When [datetime] is true,
@@ -181,6 +184,7 @@ interface ChatService {
         supportsTools: Boolean = false,
         webSearch: Boolean = false,
         webSearchEngine: WebSearchEngine = DefaultWebSearchEngine,
+        webSearchMaxSearches: Int = DefaultWebSearchMaxSearches,
         webSearchMaxResults: Int = DefaultWebSearchMaxResults,
         webSearchTotalResultsLimit: Int = DefaultWebSearchTotalResultsLimit,
         webFetch: Boolean = false,
@@ -295,6 +299,7 @@ class OpenRouterChatService(
         supportsTools: Boolean,
         webSearch: Boolean,
         webSearchEngine: WebSearchEngine,
+        webSearchMaxSearches: Int,
         webSearchMaxResults: Int,
         webSearchTotalResultsLimit: Int,
         webFetch: Boolean,
@@ -318,7 +323,12 @@ class OpenRouterChatService(
         val baseInstructions = if (supportsTools) SystemPrompt + "\n" + ToolSystemPrompt else SystemPrompt
         val conversation = messages.toMutableList()
         val searchTool = if (webSearch) {
-            webSearchTool(webSearchEngine, webSearchMaxResults, webSearchTotalResultsLimit)
+            webSearchTool(
+                webSearchEngine,
+                webSearchMaxSearches,
+                webSearchMaxResults,
+                webSearchTotalResultsLimit,
+            )
         } else {
             null
         }
@@ -793,19 +803,21 @@ private fun replayItemsOf(block: MatchResult): List<JsonElement>? = when (block.
 }
 
 /**
- * OpenRouter's web search server tool, run with the chosen [engine], at most [maxResults] results per search, and at
- * most [totalResultsLimit] results across all searches. The per-search count is limited to what the engine allows.
- * OpenRouter runs the search itself and the model answers from its results, so the app runs no call for it and the tool
- * is never returned as a tool call.
+ * OpenRouter's web search server tool, run with the chosen [engine], at most [maxSearches] searches, at most
+ * [maxResults] results per search, and at most [totalResultsLimit] results across all searches. The per-search count
+ * is limited to what the engine allows. OpenRouter runs the search itself and the model answers from its results, so
+ * the app runs no call for it and the tool is never returned as a tool call.
  */
 private fun webSearchTool(
     engine: WebSearchEngine,
+    maxSearches: Int,
     maxResults: Int,
     totalResultsLimit: Int,
 ): JsonObject = buildJsonObject {
     put("type", "openrouter:web_search")
     putJsonObject("parameters") {
         put("engine", engine.apiValue)
+        put("max_uses", maxSearches.coerceAtLeast(MinWebSearchMaxSearches))
         put("max_results", maxResults.coerceIn(MinWebSearchResults, engine.maxResults))
         put("max_total_results", totalResultsLimit.coerceAtLeast(MinWebSearchTotalResultsLimit))
     }

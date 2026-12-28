@@ -1454,19 +1454,40 @@ class MainViewModelTest {
     }
 
     @Test
-    fun theWebSearchEngineAndResultLimitsStartAtDefaultsAndAreSavedForTheNextLaunch() {
+    fun theWebSearchEngineAndLimitsStartAtDefaultsAndAreSavedForTheNextLaunch() {
         assertEquals(WebSearchEngine.Exa, viewModel.uiState.value.webSearchEngine)
+        assertEquals(5, viewModel.uiState.value.webSearchMaxSearches)
         assertEquals(5, viewModel.uiState.value.webSearchMaxResults)
         assertEquals(50, viewModel.uiState.value.webSearchTotalResultsLimit)
 
         viewModel.onWebSearchEngineChange(WebSearchEngine.Firecrawl)
+        viewModel.onWebSearchMaxSearchesChange(3)
         viewModel.onWebSearchMaxResultsChange(9)
         viewModel.onWebSearchTotalResultsLimitChange(75)
 
         val nextLaunch = newViewModel(SettingsRepository(preferences, testSecretCipher()))
         assertEquals(WebSearchEngine.Firecrawl, nextLaunch.uiState.value.webSearchEngine)
+        assertEquals(3, nextLaunch.uiState.value.webSearchMaxSearches)
         assertEquals(9, nextLaunch.uiState.value.webSearchMaxResults)
         assertEquals(75, nextLaunch.uiState.value.webSearchTotalResultsLimit)
+    }
+
+    @Test
+    fun aNegativeMaxSearchesIsIgnored() {
+        viewModel.onWebSearchMaxSearchesChange(3)
+
+        viewModel.onWebSearchMaxSearchesChange(-1)
+
+        assertEquals(3, viewModel.uiState.value.webSearchMaxSearches)
+        assertEquals(3, settings.loadWebSearchMaxSearches())
+    }
+
+    @Test
+    fun zeroMaxSearchesIsAccepted() {
+        viewModel.onWebSearchMaxSearchesChange(0)
+
+        assertEquals(0, viewModel.uiState.value.webSearchMaxSearches)
+        assertEquals(0, settings.loadWebSearchMaxSearches())
     }
 
     @Test
@@ -1499,10 +1520,11 @@ class MainViewModelTest {
     }
 
     @Test
-    fun theSendUsesTheChosenEngineAndResultLimits() {
+    fun theSendUsesTheChosenEngineAndLimits() {
         viewModel.onModelSelect(GPT)
         viewModel.onWebSearchChange(true)
         viewModel.onWebSearchEngineChange(WebSearchEngine.Parallel)
+        viewModel.onWebSearchMaxSearchesChange(3)
         viewModel.onWebSearchMaxResultsChange(12)
         viewModel.onWebSearchTotalResultsLimitChange(75)
         viewModel.onInputChange("Hi")
@@ -1511,6 +1533,7 @@ class MainViewModelTest {
 
         val request = chatService.requests.single()
         assertEquals(WebSearchEngine.Parallel, request.webSearchEngine)
+        assertEquals(3, request.webSearchMaxSearches)
         assertEquals(12, request.webSearchMaxResults)
         assertEquals(75, request.webSearchTotalResultsLimit)
     }
@@ -2352,6 +2375,7 @@ class MainViewModelTest {
             supportsTools: Boolean,
             webSearch: Boolean,
             webSearchEngine: WebSearchEngine,
+            webSearchMaxSearches: Int,
             webSearchMaxResults: Int,
             webSearchTotalResultsLimit: Int,
             webFetch: Boolean,
@@ -2378,6 +2402,7 @@ class MainViewModelTest {
                 supportsTools,
                 webSearch,
                 webSearchEngine,
+                webSearchMaxSearches,
                 webSearchMaxResults,
                 webSearchTotalResultsLimit,
                 webFetch,
@@ -2407,6 +2432,7 @@ class MainViewModelTest {
             val supportsTools: Boolean,
             val webSearch: Boolean,
             val webSearchEngine: WebSearchEngine,
+            val webSearchMaxSearches: Int,
             val webSearchMaxResults: Int,
             val webSearchTotalResultsLimit: Int,
             val webFetch: Boolean,

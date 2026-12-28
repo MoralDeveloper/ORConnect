@@ -436,20 +436,23 @@ class SettingsRepositoryTest {
     }
 
     @Test
-    fun webSearchUsesExaAndTheDefaultResultLimitsUntilSaved() {
+    fun webSearchUsesExaAndTheDefaultLimitsUntilSaved() {
         assertEquals(WebSearchEngine.Exa, repository.loadWebSearchEngine())
+        assertEquals(5, repository.loadWebSearchMaxSearches())
         assertEquals(5, repository.loadWebSearchMaxResults())
         assertEquals(50, repository.loadWebSearchTotalResultsLimit())
     }
 
     @Test
-    fun theWebSearchEngineAndResultLimitsAreKeptAcrossRepositories() {
+    fun theWebSearchEngineAndLimitsAreKeptAcrossRepositories() {
         repository.saveWebSearchEngine(WebSearchEngine.Perplexity)
+        repository.saveWebSearchMaxSearches(3)
         repository.saveWebSearchMaxResults(12)
         repository.saveWebSearchTotalResultsLimit(75)
 
         val next = SettingsRepository(preferences, testSecretCipher())
         assertEquals(WebSearchEngine.Perplexity, next.loadWebSearchEngine())
+        assertEquals(3, next.loadWebSearchMaxSearches())
         assertEquals(12, next.loadWebSearchMaxResults())
         assertEquals(75, next.loadWebSearchTotalResultsLimit())
     }
@@ -549,6 +552,13 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun aSavedMaxSearchesBelowZeroFallsBackToTheDefault() {
+        preferences.edit { putInt("web_search_max_searches", -1) }
+
+        assertEquals(5, repository.loadWebSearchMaxSearches())
+    }
+
+    @Test
     fun aSavedTotalResultsLimitBelowZeroFallsBackToTheDefault() {
         preferences.edit { putInt("web_search_total_results_limit", -1) }
 
@@ -565,6 +575,14 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun aNegativeMaxSearchesIsNotSaved() {
+        repository.saveWebSearchMaxSearches(3)
+
+        assertThrows(IllegalArgumentException::class.java) { repository.saveWebSearchMaxSearches(-1) }
+        assertEquals(3, repository.loadWebSearchMaxSearches())
+    }
+
+    @Test
     fun aNegativeTotalResultsLimitIsNotSaved() {
         repository.saveWebSearchTotalResultsLimit(75)
 
@@ -573,10 +591,19 @@ class SettingsRepositoryTest {
     }
 
     @Test
-    fun zeroResultLimitsAreSaved() {
+    fun aLargeMaxSearchesCountIsSaved() {
+        repository.saveWebSearchMaxSearches(Int.MAX_VALUE)
+
+        assertEquals(Int.MAX_VALUE, repository.loadWebSearchMaxSearches())
+    }
+
+    @Test
+    fun zeroLimitsAreSaved() {
+        repository.saveWebSearchMaxSearches(0)
         repository.saveWebSearchMaxResults(0)
         repository.saveWebSearchTotalResultsLimit(0)
 
+        assertEquals(0, repository.loadWebSearchMaxSearches())
         assertEquals(0, repository.loadWebSearchMaxResults())
         assertEquals(0, repository.loadWebSearchTotalResultsLimit())
     }

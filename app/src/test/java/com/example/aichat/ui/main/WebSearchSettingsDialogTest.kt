@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import com.example.aichat.R
 import com.example.aichat.data.settings.MaxWebSearchResults
+import com.example.aichat.data.settings.MinWebSearchMaxSearches
 import com.example.aichat.data.settings.MinWebSearchResults
 import com.example.aichat.data.settings.MinWebSearchTotalResultsLimit
 import com.example.aichat.data.settings.WebSearchEngine
@@ -75,16 +76,67 @@ class WebSearchSettingsDialogTest {
     fun theResultFieldsShowTheirDefaults() {
         setDialog()
 
+        assertFieldText(maxSearchesField(), "5")
         assertFieldText(resultsPerSearchField(), "5")
         assertFieldText(totalResultsLimitField(), "50")
     }
 
     @Test
     fun theResultFieldsShowTheirSavedCounts() {
-        setDialog(maxResults = 7, totalResultsLimit = 80)
+        setDialog(maxSearches = 3, maxResults = 7, totalResultsLimit = 80)
 
+        assertFieldText(maxSearchesField(), "3")
         assertFieldText(resultsPerSearchField(), "7")
         assertFieldText(totalResultsLimitField(), "80")
+    }
+
+    @Test
+    fun theMaxSearchesFieldAcceptsLargeCountsAndZero() {
+        val counts = mutableListOf<Int>()
+        setDialog(maxSearches = 5, onMaxSearchesChange = { counts += it })
+
+        maxSearchesField().performTextReplacement(Int.MAX_VALUE.toString())
+        composeTestRule.waitForIdle()
+        maxSearchesField().performTextReplacement("0")
+        composeTestRule.waitForIdle()
+
+        assertEquals(listOf(Int.MAX_VALUE, 0), counts)
+    }
+
+    @Test
+    fun anEmptyMaxSearchesFieldShowsAnErrorAndIsNotPassedOn() {
+        val counts = mutableListOf<Int>()
+        setDialog(maxSearches = 5, onMaxSearchesChange = { counts += it })
+
+        maxSearchesField().performTextReplacement("")
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText(
+            context.getString(
+                R.string.web_search_max_searches_range,
+                MinWebSearchMaxSearches,
+                Int.MAX_VALUE,
+            ),
+        ).assertIsDisplayed()
+        assertEquals(emptyList<Int>(), counts)
+    }
+
+    @Test
+    fun aMaxSearchesCountAboveIntMaxShowsAnErrorAndIsNotPassedOn() {
+        val counts = mutableListOf<Int>()
+        setDialog(maxSearches = 5, onMaxSearchesChange = { counts += it })
+
+        maxSearchesField().performTextReplacement((Int.MAX_VALUE.toLong() + 1).toString())
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText(
+            context.getString(
+                R.string.web_search_max_searches_range,
+                MinWebSearchMaxSearches,
+                Int.MAX_VALUE,
+            ),
+        ).assertIsDisplayed()
+        assertEquals(emptyList<Int>(), counts)
     }
 
     @Test
@@ -198,9 +250,11 @@ class WebSearchSettingsDialogTest {
         assertEquals(emptyList<Int>(), counts)
     }
 
-    private fun resultsPerSearchField() = composeTestRule.onAllNodes(hasSetTextAction())[0]
+    private fun maxSearchesField() = composeTestRule.onAllNodes(hasSetTextAction())[0]
 
-    private fun totalResultsLimitField() = composeTestRule.onAllNodes(hasSetTextAction())[1]
+    private fun resultsPerSearchField() = composeTestRule.onAllNodes(hasSetTextAction())[1]
+
+    private fun totalResultsLimitField() = composeTestRule.onAllNodes(hasSetTextAction())[2]
 
     private fun assertFieldText(field: SemanticsNodeInteraction, expected: String) {
         val text = field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text
@@ -211,10 +265,12 @@ class WebSearchSettingsDialogTest {
 
     private fun setDialog(
         engine: WebSearchEngine = WebSearchEngine.Exa,
+        maxSearches: Int = 5,
         maxResults: Int = 5,
         totalResultsLimit: Int = 50,
         nativeSearchAvailable: Boolean = true,
         onEngineSelect: (WebSearchEngine) -> Unit = {},
+        onMaxSearchesChange: (Int) -> Unit = {},
         onMaxResultsChange: (Int) -> Unit = {},
         onTotalResultsLimitChange: (Int) -> Unit = {},
     ) {
@@ -222,10 +278,12 @@ class WebSearchSettingsDialogTest {
             AIChatTheme {
                 WebSearchSettingsDialog(
                     engine = engine,
+                    maxSearches = maxSearches,
                     maxResults = maxResults,
                     totalResultsLimit = totalResultsLimit,
                     nativeSearchAvailable = nativeSearchAvailable,
                     onEngineSelect = onEngineSelect,
+                    onMaxSearchesChange = onMaxSearchesChange,
                     onMaxResultsChange = onMaxResultsChange,
                     onTotalResultsLimitChange = onTotalResultsLimitChange,
                     onDismissRequest = {},

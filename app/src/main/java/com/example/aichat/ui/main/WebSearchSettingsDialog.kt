@@ -42,8 +42,10 @@ import androidx.compose.ui.unit.dp
 import com.example.aichat.R
 import com.example.aichat.data.settings.DefaultWebSearchEngine
 import com.example.aichat.data.settings.DefaultWebSearchMaxResults
+import com.example.aichat.data.settings.DefaultWebSearchMaxSearches
 import com.example.aichat.data.settings.DefaultWebSearchTotalResultsLimit
 import com.example.aichat.data.settings.MaxWebSearchResults
+import com.example.aichat.data.settings.MinWebSearchMaxSearches
 import com.example.aichat.data.settings.MinWebSearchResults
 import com.example.aichat.data.settings.MinWebSearchTotalResultsLimit
 import com.example.aichat.data.settings.WebSearchEngine
@@ -54,22 +56,25 @@ import kotlinx.coroutines.flow.drop
 private val WebSearchDialogSectionGap = 16.dp
 private val WebSearchDialogLabelGap = 8.dp
 
+private const val MaxSearchesDigits = 10
 private const val MaxResultsDigits = 2
 private const val MaxTotalResultsDigits = 10
 
 /**
- * The dialog opened by the arrow on the Web Search row. It holds the engine web search runs with, how many results
- * each search asks for, and the total results limit. Each change is saved as it is made, so closing the dialog keeps
- * it. [nativeSearchAvailable] says whether the model runs web search natively, which decides if the Native engine is
- * offered.
+ * The dialog opened by the arrow on the Web Search row. It holds the engine web search runs with, the maximum number
+ * of searches, how many results each search asks for, and the total results limit. Each change is saved as it is made,
+ * so closing the dialog keeps it. [nativeSearchAvailable] says whether the model runs web search natively, which
+ * decides if the Native engine is offered.
  */
 @Composable
 fun WebSearchSettingsDialog(
     engine: WebSearchEngine,
+    maxSearches: Int,
     maxResults: Int,
     totalResultsLimit: Int,
     nativeSearchAvailable: Boolean,
     onEngineSelect: (WebSearchEngine) -> Unit,
+    onMaxSearchesChange: (Int) -> Unit,
     onMaxResultsChange: (Int) -> Unit,
     onTotalResultsLimitChange: (Int) -> Unit,
     onDismissRequest: () -> Unit,
@@ -81,12 +86,14 @@ fun WebSearchSettingsDialog(
         text = {
             WebSearchSettingsContent(
                 engine = engine,
+                maxSearches = maxSearches,
                 maxResults = maxResults,
                 totalResultsLimit = totalResultsLimit,
                 nativeSearchAvailable = nativeSearchAvailable,
                 engineMenuOpen = engineMenuOpen,
                 onEngineMenuOpenChange = { engineMenuOpen = it },
                 onEngineSelect = onEngineSelect,
+                onMaxSearchesChange = onMaxSearchesChange,
                 onMaxResultsChange = onMaxResultsChange,
                 onTotalResultsLimitChange = onTotalResultsLimitChange,
             )
@@ -100,19 +107,21 @@ fun WebSearchSettingsDialog(
 }
 
 /**
- * The body of the web search settings dialog: the engine button and the result count fields. [engineMenuOpen] says
+ * The body of the web search settings dialog: the engine button and the count fields. [engineMenuOpen] says
  * whether the engine menu is showing, and the fields keep only their own typed text, so screenshot tests can show each
  * state. A count outside the allowed range is shown as an error and is not passed to its callback.
  */
 @Composable
 internal fun WebSearchSettingsContent(
     engine: WebSearchEngine,
+    maxSearches: Int?,
     maxResults: Int,
     totalResultsLimit: Int?,
     nativeSearchAvailable: Boolean,
     engineMenuOpen: Boolean,
     onEngineMenuOpenChange: (Boolean) -> Unit,
     onEngineSelect: (WebSearchEngine) -> Unit,
+    onMaxSearchesChange: (Int) -> Unit,
     onMaxResultsChange: (Int) -> Unit,
     onTotalResultsLimitChange: (Int) -> Unit,
 ) {
@@ -136,6 +145,19 @@ internal fun WebSearchSettingsContent(
                 onEngineSelect = onEngineSelect,
             )
         }
+        SearchCountField(
+            labelRes = R.string.web_search_max_searches,
+            value = maxSearches,
+            minValue = MinWebSearchMaxSearches,
+            maxValue = Int.MAX_VALUE,
+            maxDigits = MaxSearchesDigits,
+            errorText = stringResource(
+                R.string.web_search_max_searches_range,
+                MinWebSearchMaxSearches,
+                Int.MAX_VALUE,
+            ),
+            onValueChange = onMaxSearchesChange,
+        )
         SearchCountField(
             labelRes = R.string.web_search_results_per_search,
             value = maxResults,
@@ -241,12 +263,14 @@ private fun WebSearchSettingsContentPreview() {
         Box(modifier = Modifier.fillMaxWidth().padding(24.dp)) {
             WebSearchSettingsContent(
                 engine = DefaultWebSearchEngine,
+                maxSearches = DefaultWebSearchMaxSearches,
                 maxResults = DefaultWebSearchMaxResults,
                 totalResultsLimit = DefaultWebSearchTotalResultsLimit,
                 nativeSearchAvailable = false,
                 engineMenuOpen = false,
                 onEngineMenuOpenChange = {},
                 onEngineSelect = {},
+                onMaxSearchesChange = {},
                 onMaxResultsChange = {},
                 onTotalResultsLimitChange = {},
             )

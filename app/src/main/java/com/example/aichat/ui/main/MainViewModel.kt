@@ -25,9 +25,11 @@ import com.example.aichat.data.settings.DefaultWebFetchMaxContentTokens
 import com.example.aichat.data.settings.DefaultWebFetchMaxUses
 import com.example.aichat.data.settings.DefaultWebSearchEngine
 import com.example.aichat.data.settings.DefaultWebSearchMaxResults
+import com.example.aichat.data.settings.DefaultWebSearchMaxSearches
 import com.example.aichat.data.settings.DefaultWebSearchTotalResultsLimit
 import com.example.aichat.data.settings.FileParserEngine
 import com.example.aichat.data.settings.MaxWebSearchResults
+import com.example.aichat.data.settings.MinWebSearchMaxSearches
 import com.example.aichat.data.settings.MinWebSearchResults
 import com.example.aichat.data.settings.MinWebSearchTotalResultsLimit
 import com.example.aichat.data.settings.ModelReasoningSettings
@@ -149,6 +151,7 @@ data class MainUiState(
     val webSearchEnabled: Boolean = false,
     /** The engine web search runs with. It is saved, like whether web search is on. */
     val webSearchEngine: WebSearchEngine = DefaultWebSearchEngine,
+    val webSearchMaxSearches: Int = DefaultWebSearchMaxSearches,
     /** How many results each web search asks for. It is saved, like the engine. */
     val webSearchMaxResults: Int = DefaultWebSearchMaxResults,
     val webSearchTotalResultsLimit: Int = DefaultWebSearchTotalResultsLimit,
@@ -286,6 +289,7 @@ class MainViewModel(
             selectedModel = savedModel,
             webSearchEnabled = settingsRepository.loadWebSearchEnabled(),
             webSearchEngine = settingsRepository.loadWebSearchEngine(),
+            webSearchMaxSearches = settingsRepository.loadWebSearchMaxSearches(),
             webSearchMaxResults = settingsRepository.loadWebSearchMaxResults(),
             webSearchTotalResultsLimit = settingsRepository.loadWebSearchTotalResultsLimit(),
             webFetchEnabled = settingsRepository.loadWebFetchEnabled(),
@@ -670,6 +674,7 @@ class MainViewModel(
                 supportsTools = model.supportsTools,
                 webSearch = settings.webSearchEnabled,
                 webSearchEngine = settings.webSearchEngine,
+                webSearchMaxSearches = settings.webSearchMaxSearches,
                 webSearchMaxResults = settings.webSearchMaxResults,
                 webSearchTotalResultsLimit = settings.webSearchTotalResultsLimit,
                 webFetch = settings.webFetchEnabled,
@@ -922,6 +927,12 @@ class MainViewModel(
     /** Adds [modelId] to these ids when [supported] is true, and removes it when it is false. */
     private fun Set<String>.withModel(modelId: String, supported: Boolean): Set<String> =
         if (supported) this + modelId else this - modelId
+
+    fun onWebSearchMaxSearchesChange(count: Int) {
+        if (count < MinWebSearchMaxSearches) return
+        settingsRepository.saveWebSearchMaxSearches(count)
+        _uiState.update { it.copy(webSearchMaxSearches = count) }
+    }
 
     /**
      * Saves [count] as the number of results per search. A count outside the allowed range is ignored, so the
