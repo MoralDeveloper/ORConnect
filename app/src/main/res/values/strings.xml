@@ -34,6 +34,7 @@
     <string name="add">Add</string>
     <string name="close">Close</string>
     <string name="copy_code">Copy code</string>
+    <string name="code">Code</string>
     <string name="copy_reply">Copy reply</string>
     <string name="retry_reply">Retry reply</string>
     <string name="delete_reply">Delete reply</string>
@@ -164,7 +165,10 @@
     <string name="web_fetch_max_uses">Max fetches</string>
     <string name="web_fetch_max_content_tokens">Max content tokens</string>
     <string name="web_fetch_count_minimum">Enter a number of 1 or more</string>
-    <string name="shell_prompt">shell</string>
+    <string name="shell_prompt">$</string>
+    <string name="shell_expand">Show command and output</string>
+    <string name="shell_collapse">Hide command and output</string>
+    <string name="shell_no_output">No output</string>
     <string name="generated_image_description">Generated image</string>
     <string name="sent_image_description">Sent image</string>
     <string name="sent_video_description">Sent video</string>

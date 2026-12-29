@@ -101,7 +101,7 @@ fun AssistantReply(
                 } else if (fetch != null) {
                     ReplyWebFetch(fetch)
                 } else if (shell != null) {
-                    ReplyShell(shell)
+                    ReplyShell(shell, style = style)
                 } else if (block.dateTime) {
                     ReplyDateTime()
                 } else if (image != null) {
