@@ -8,9 +8,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.media3.common.PlaybackException
 import com.example.aichat.R
 import com.example.aichat.ui.theme.AIChatTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -78,6 +80,21 @@ class VideoViewerTest {
         assertEquals(root.right - inset, video.right, 0.5f)
         assertTrue(video.top >= root.top + inset - 0.5f)
         assertTrue(video.bottom <= root.bottom - inset + 0.5f)
+    }
+
+    @Test
+    fun decoderFailureTriggersSoftwareFallback() {
+        assertTrue(shouldUseSoftwareDecoder(PlaybackException.ERROR_CODE_DECODING_FAILED, false))
+    }
+
+    @Test
+    fun nonDecoderFailureDoesNotTriggerSoftwareFallback() {
+        assertFalse(shouldUseSoftwareDecoder(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, false))
+    }
+
+    @Test
+    fun softwareDecoderFailureDoesNotRetry() {
+        assertFalse(shouldUseSoftwareDecoder(PlaybackException.ERROR_CODE_DECODING_FAILED, true))
     }
 
     private fun setContent(

@@ -50,9 +50,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.ui.compose.material3.Player as MediaPlayer
 import androidx.media3.ui.compose.material3.buttons.PlayPauseButton
 import androidx.media3.ui.compose.material3.indicator.DurationText
@@ -69,6 +72,19 @@ internal val VideoViewerPictureInset = 16.dp
 
 private val VideoViewerButtonInset = 16.dp
 
+internal fun shouldUseSoftwareDecoder(errorCode: Int, alreadyUsingSoftware: Boolean): Boolean =
+    !alreadyUsingSoftware && errorCode in decoderErrorCodes
+
+private val decoderErrorCodes = setOf(
+    PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
+    PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
+    PlaybackException.ERROR_CODE_DECODING_FAILED,
+    PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+    PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+    PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED,
+)
+
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun VideoViewer(
     uri: Uri,
@@ -80,12 +96,26 @@ fun VideoViewer(
     val context = LocalContext.current
     var savedPositionMs by rememberSaveable(uri) { mutableLongStateOf(0L) }
     var savedPlayWhenReady by rememberSaveable(uri) { mutableStateOf(true) }
+    var useSoftwareDecoder by remember(uri, mimeType) { mutableStateOf(false) }
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        val player = remember(uri, mimeType) {
-            ExoPlayer.Builder(context).build().apply {
+        val player = remember(uri, mimeType, useSoftwareDecoder) {
+            val renderersFactory = DefaultRenderersFactory(context)
+                .setMediaCodecSelector(
+                    if (useSoftwareDecoder) MediaCodecSelector.PREFER_SOFTWARE else MediaCodecSelector.DEFAULT,
+                )
+            ExoPlayer.Builder(context, renderersFactory).build().apply {
+                addListener(object : Player.Listener {
+                    override fun onPlayerError(error: PlaybackException) {
+                        if (shouldUseSoftwareDecoder(error.errorCode, useSoftwareDecoder)) {
+                            savedPositionMs = currentPosition
+                            savedPlayWhenReady = playWhenReady
+                            useSoftwareDecoder = true
+                        }
+                    }
+                })
                 val item = MediaItem.Builder().setUri(uri).apply {
                     mimeType?.let(::setMimeType)
                 }.build()
