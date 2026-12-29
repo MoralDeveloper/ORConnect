@@ -11,6 +11,7 @@ import androidx.compose.ui.test.performTouchInput
 import com.example.aichat.R
 import com.example.aichat.ui.theme.AIChatTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -55,7 +56,7 @@ class ImageViewerTest {
     }
 
     @Test
-    fun thePictureIsInsetFromEveryEdgeOfTheViewer() {
+    fun thePictureFitsInsideTheInsetAtItsOwnAspectRatio() {
         setContent {}
 
         val inset = ImageViewerPictureInset.value * context.resources.displayMetrics.density
@@ -65,9 +66,11 @@ class ImageViewerTest {
             .fetchSemanticsNode().boundsInRoot
 
         assertEquals(root.left + inset, picture.left, 0.5f)
-        assertEquals(root.top + inset, picture.top, 0.5f)
         assertEquals(root.right - inset, picture.right, 0.5f)
-        assertEquals(root.bottom - inset, picture.bottom, 0.5f)
+        assertTrue(picture.top >= root.top + inset - 0.5f)
+        assertTrue(picture.bottom <= root.bottom - inset + 0.5f)
+        assertEquals((root.top + root.bottom) / 2f, (picture.top + picture.bottom) / 2f, 0.5f)
+        assertEquals(4f / 3f, picture.width / picture.height, 0.01f)
     }
 
     @Test

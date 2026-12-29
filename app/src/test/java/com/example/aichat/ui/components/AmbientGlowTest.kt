@@ -56,6 +56,39 @@ class AmbientGlowTest {
         assertTrue(Color.blue(right) > Color.red(right))
     }
 
+    @Test
+    fun theEdgeFalloffIsSymmetricAroundACentredPicture() {
+        val picture = Rect(20f, 40f, 80f, 160f)
+        fun alpha(x: Float, y: Float) = ambientEdgeFalloffAlpha(x, y, 100f, 200f, picture)
+
+        assertEquals(alpha(0f, 100f), alpha(100f, 100f), 0.0001f)
+        assertEquals(alpha(50f, 0f), alpha(50f, 200f), 0.0001f)
+        assertEquals(alpha(0f, 0f), alpha(100f, 200f), 0.0001f)
+        assertEquals(alpha(0f, 200f), alpha(100f, 0f), 0.0001f)
+    }
+
+    @Test
+    fun theCornerFalloffDoesNotDarkenTwice() {
+        val picture = Rect(20f, 40f, 80f, 160f)
+
+        val side = ambientEdgeFalloffAlpha(0f, 100f, 100f, 200f, picture)
+        val corner = ambientEdgeFalloffAlpha(0f, 0f, 100f, 200f, picture)
+
+        assertEquals(side, corner, 0.0001f)
+    }
+
+    @Test
+    fun theEdgeFalloffKeepsOppositeBezelsSymmetricForATallPicture() {
+        val picture = Rect(40f, 20f, 60f, 380f)
+        fun alpha(x: Float, y: Float) = ambientEdgeFalloffAlpha(x, y, 100f, 400f, picture)
+
+        assertEquals(alpha(0f, 200f), alpha(100f, 200f), 0.0001f)
+        assertEquals(alpha(50f, 0f), alpha(50f, 400f), 0.0001f)
+        assertEquals(alpha(0f, 0f), alpha(100f, 400f), 0.0001f)
+        assertEquals(alpha(0f, 400f), alpha(100f, 0f), 0.0001f)
+        assertEquals(0f, alpha(50f, 200f), 0.0001f)
+    }
+
     private fun solidPicture(color: Int, width: Int, height: Int) =
         Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }.asImageBitmap()
 }
