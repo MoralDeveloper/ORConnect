@@ -20,11 +20,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -142,14 +142,14 @@ internal fun ColumnScope.AddModelContent(
 @Composable
 private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
     val searchLabel = stringResource(R.string.search_models)
-    TextField(
+    OutlinedTextField(
         value = query,
         onValueChange = onQueryChange,
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
         label = { Text(searchLabel) },
-        shape = TextFieldDefaults.roundedShape,
-        colors = TextFieldDefaults.tonalColors(),
+        shape = OutlinedTextFieldDefaults.roundedShape,
+        colors = OutlinedTextFieldDefaults.tonalColors(),
         leadingIcon = {
             Icon(painter = painterResource(R.drawable.ic_search), contentDescription = null)
         },
