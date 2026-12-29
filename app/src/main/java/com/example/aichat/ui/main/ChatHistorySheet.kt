@@ -25,10 +25,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -193,15 +193,14 @@ internal fun ColumnScope.ChatHistoryContent(
     }
     Spacer(Modifier.height(SectionGap))
     val searchLabel = stringResource(R.string.search_chats)
-    TextField(
+    OutlinedTextField(
         state = searchState,
         modifier = Modifier
             .fillMaxWidth()
             .semantics { contentDescription = searchLabel },
         lineLimits = TextFieldLineLimits.SingleLine,
         label = { Text(searchLabel) },
-        shape = TextFieldDefaults.roundedShape,
-        colors = TextFieldDefaults.tonalColors(),
+        shape = OutlinedTextFieldDefaults.roundedShape,
         leadingIcon = { Icon(painter = painterResource(R.drawable.ic_search), contentDescription = null) },
         trailingIcon = if (query.isNotEmpty()) {
             {
