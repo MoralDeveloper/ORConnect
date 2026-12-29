@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,10 +30,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.aichat.R
 import com.example.aichat.data.chat.loadMediaPreview
 import com.example.aichat.ui.components.ImageViewer
+import com.example.aichat.ui.components.VideoViewer
 import com.example.aichat.ui.components.decodeDownsampledImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -54,16 +59,28 @@ internal fun MediaThumbnail(uri: Uri, onRemove: () -> Unit, modifier: Modifier =
     MediaThumbnailContent(
         preview = loaded?.bitmap,
         isImage = loaded?.isImage == true,
+        isVideo = loaded?.isVideo == true,
         onRemove = onRemove,
         onPreviewClick = { viewing = true },
         modifier = modifier,
     )
-    if (viewing && loaded?.isImage == true) {
-        ImageViewer(
-            image = loaded.bitmap,
-            contentDescription = stringResource(R.string.selected_media),
-            onDismissRequest = { viewing = false },
-        )
+    val bitmap = loaded?.bitmap
+    if (viewing && loaded != null) {
+        if (loaded.isImage && bitmap != null) {
+            ImageViewer(
+                image = bitmap,
+                contentDescription = stringResource(R.string.selected_media),
+                onDismissRequest = { viewing = false },
+            )
+        } else if (loaded.isVideo) {
+            VideoViewer(
+                uri = uri,
+                mimeType = loaded.mimeType,
+                preview = bitmap,
+                contentDescription = stringResource(R.string.selected_media),
+                onDismissRequest = { viewing = false },
+            )
+        }
     }
 }
 
@@ -71,37 +88,59 @@ internal fun MediaThumbnail(uri: Uri, onRemove: () -> Unit, modifier: Modifier =
 internal fun MediaThumbnailContent(
     preview: ImageBitmap?,
     isImage: Boolean,
+    isVideo: Boolean,
     onRemove: () -> Unit,
     onPreviewClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val description = stringResource(R.string.selected_media)
+    val canView = isVideo || (isImage && preview != null)
     BoxWithConstraints(
         modifier = modifier
             .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .testTag(MediaThumbnailTestTag),
+            .testTag(MediaThumbnailTestTag)
+            .semantics { contentDescription = description }
+            .then(
+                if (canView) {
+                    Modifier.clickable(
+                        onClickLabel = stringResource(if (isVideo) R.string.view_video else R.string.view_image),
+                        onClick = onPreviewClick,
+                    )
+                } else {
+                    Modifier
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
         preview?.let {
             Image(
                 bitmap = it,
-                contentDescription = stringResource(R.string.selected_media),
+                contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().then(
-                    if (isImage) {
-                        Modifier.clickable(
-                            onClickLabel = stringResource(R.string.view_image),
-                            onClick = onPreviewClick,
-                        )
-                    } else {
-                        Modifier
-                    },
-                ),
+                modifier = Modifier.fillMaxSize(),
             )
+        }
+        val buttonSize = maxHeight / 2
+        if (isVideo) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = 8.dp)
+                    .size(32.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_play_arrow),
+                    contentDescription = null,
+                    modifier = Modifier.padding(6.dp),
+                )
+            }
         }
         // The tile has a fixed size, so maxHeight is its height. The remove button is half of that, and its icon keeps
         // the default ratio of icon to button.
-        val buttonSize = maxHeight / 2
         FilledTonalIconButton(
             onClick = onRemove,
             modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).size(buttonSize),
@@ -115,12 +154,18 @@ internal fun MediaThumbnailContent(
     }
 }
 
-private data class LoadedMediaPreview(val bitmap: ImageBitmap, val isImage: Boolean)
+private data class LoadedMediaPreview(
+    val bitmap: ImageBitmap?,
+    val isImage: Boolean,
+    val isVideo: Boolean,
+    val mimeType: String?,
+)
 
-/** Loads a preview of the picked item on a background thread. Returns null when it cannot be read. */
-private suspend fun loadPreview(context: Context, uri: Uri): LoadedMediaPreview? = withContext(Dispatchers.IO) {
-    try {
-        val isImage = context.contentResolver.getType(uri)?.startsWith("image/") == true
+private suspend fun loadPreview(context: Context, uri: Uri): LoadedMediaPreview = withContext(Dispatchers.IO) {
+    val mimeType = runCatching { context.contentResolver.getType(uri) }.getOrNull()
+    val isImage = mimeType?.startsWith("image/") == true
+    val isVideo = mimeType?.startsWith("video/") == true
+    val bitmap = try {
         val decoded = if (isImage) {
             runCatching {
                 context.contentResolver.openInputStream(uri)?.use { decodeDownsampledImage(it.readBytes()) }
@@ -128,9 +173,9 @@ private suspend fun loadPreview(context: Context, uri: Uri): LoadedMediaPreview?
         } else {
             null
         }
-        val bitmap = decoded ?: context.contentResolver.loadMediaPreview(uri)?.asImageBitmap()
-        bitmap?.let { LoadedMediaPreview(it, isImage) }
+        decoded ?: context.contentResolver.loadMediaPreview(uri)?.asImageBitmap()
     } catch (error: Exception) {
         null
     }
+    LoadedMediaPreview(bitmap, isImage, isVideo, mimeType)
 }

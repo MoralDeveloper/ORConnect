@@ -121,6 +121,8 @@ dependencies {
     implementation(libs.ratex.android)
     implementation(libs.markdown.renderer.m3)
     implementation(libs.markdown.renderer.code)
+    implementation(libs.androidx.media3.exoplayer)
+    implementation(libs.androidx.media3.ui.compose.material3)
     implementation(libs.vico.compose.m3)
     testImplementation(libs.junit)
     testImplementation(libs.okhttp.mockwebserver)

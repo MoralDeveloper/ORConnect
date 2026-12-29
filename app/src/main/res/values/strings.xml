@@ -173,6 +173,11 @@
     <string name="sent_image_description">Sent image</string>
     <string name="sent_video_description">Sent video</string>
     <string name="view_image">View image</string>
+    <string name="view_video">View video</string>
+    <string name="video_controls">Show or hide video controls</string>
+    <string name="play_video">Play video</string>
+    <string name="pause_video">Pause video</string>
+    <string name="video_playback_error">Couldn\'t play video</string>
     <string name="audio_file">Audio file</string>
     <string name="file">File</string>
     <plurals name="web_search_results">

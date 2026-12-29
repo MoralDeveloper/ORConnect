@@ -31,6 +31,27 @@ fun MediaThumbnailImageScreenshot() {
                 MediaThumbnailContent(
                     preview = sampleThumbnailPicture,
                     isImage = true,
+                    isVideo = false,
+                    onRemove = {},
+                    onPreviewClick = {},
+                    modifier = Modifier.size(120.dp, 80.dp),
+                )
+            }
+        }
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 160, heightDp = 120)
+@Composable
+fun MediaThumbnailVideoScreenshot() {
+    AIChatTheme {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                MediaThumbnailContent(
+                    preview = sampleThumbnailPicture,
+                    isImage = false,
+                    isVideo = true,
                     onRemove = {},
                     onPreviewClick = {},
                     modifier = Modifier.size(120.dp, 80.dp),

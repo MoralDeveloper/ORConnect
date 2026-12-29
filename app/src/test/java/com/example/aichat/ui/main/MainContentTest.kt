@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -62,6 +63,7 @@ class MainContentTest {
     /** The attachments of the chat, which hold the sample picture as a file, as a sent message does. */
     private val attachments = ChatAttachments(File(context.filesDir, "main-content-attachments"))
     private val sampleImageReference by lazy { requireNotNull(attachments.saveDataUrl(sampleImage)) }
+    private val sampleVideoReference by lazy { attachments.save("video/mp4", byteArrayOf(1, 2, 3)) }
 
     @Test
     fun openingTheMenuDoesNotMoveTheTitleOrSubtitle() {
@@ -475,10 +477,11 @@ class MainContentTest {
 
     @Test
     fun aSentVideoIsShownAsAVideoTile() {
-        val video = ChatMessage(ChatRole.USER, "What happens?", videos = listOf("data:video/mp4;base64,AAAA"))
+        val video = ChatMessage(ChatRole.USER, "What happens?", videos = listOf(sampleVideoReference))
         setMain(MainUiState(messages = listOf(video)))
 
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.sent_video_description))
+            .assert(hasClickAction())
             .assertIsDisplayed()
     }
 

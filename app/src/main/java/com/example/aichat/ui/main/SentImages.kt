@@ -36,6 +36,7 @@ import com.example.aichat.R
 import com.example.aichat.data.chat.ChatAttachments
 import com.example.aichat.data.chat.PictureSize
 import com.example.aichat.ui.components.ImageViewer
+import com.example.aichat.ui.components.VideoViewer
 import com.example.aichat.ui.components.decodeDownsampledImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -137,8 +138,9 @@ private fun SentImage(reference: String, size: PictureSize?) {
  * is no preview or it cannot be decoded.
  */
 @Composable
-internal fun SentVideo(preview: String?, size: PictureSize?, modifier: Modifier = Modifier) {
+internal fun SentVideo(reference: String, preview: String?, size: PictureSize?, modifier: Modifier = Modifier) {
     val attachments = LocalChatAttachments.current
+    val videoUri = attachments?.playableUri(reference)
     val frame by produceState<ImageBitmap?>(initialValue = preview?.let { SentImageCache[it] }, preview, attachments) {
         value = preview?.let { reference ->
             SentImageCache[reference] ?: withContext(Dispatchers.Default) {
@@ -148,6 +150,7 @@ internal fun SentVideo(preview: String?, size: PictureSize?, modifier: Modifier 
     }
     val image = frame
     val description = stringResource(R.string.sent_video_description)
+    var viewing by rememberSaveable(reference) { mutableStateOf(false) }
     val (width, height) = when {
         image != null -> fittedSize(image.width, image.height, SentImageMaxWidth, SentImageMaxHeight)
         size != null -> fittedSize(size.width, size.height, SentImageMaxWidth, SentImageMaxHeight)
@@ -158,7 +161,14 @@ internal fun SentVideo(preview: String?, size: PictureSize?, modifier: Modifier 
             .size(width, height)
             .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .semantics { contentDescription = description },
+            .semantics { contentDescription = description }
+            .then(
+                if (videoUri != null) {
+                    Modifier.clickable(onClickLabel = stringResource(R.string.view_video)) { viewing = true }
+                } else {
+                    Modifier
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
         if (image != null) {
@@ -181,6 +191,15 @@ internal fun SentVideo(preview: String?, size: PictureSize?, modifier: Modifier 
                 modifier = Modifier.padding((SentVideoButtonSize - SentVideoIconSize) / 2).size(SentVideoIconSize),
             )
         }
+    }
+    if (viewing && videoUri != null) {
+        VideoViewer(
+            uri = videoUri,
+            mimeType = attachments.labelOf(reference),
+            preview = image,
+            contentDescription = description,
+            onDismissRequest = { viewing = false },
+        )
     }
 }
 

@@ -721,8 +721,8 @@ private fun UserMessageBubble(
                     verticalArrangement = Arrangement.spacedBy(MessageImagesGap),
                 ) {
                     if (message.images.isNotEmpty()) SentImages(message.images, message.imageSizes)
-                    message.videos.forEachIndexed { index, _ ->
-                        SentVideo(message.videoPreviews.getOrNull(index), message.videoSizes.getOrNull(index))
+                    message.videos.forEachIndexed { index, reference ->
+                        SentVideo(reference, message.videoPreviews.getOrNull(index), message.videoSizes.getOrNull(index))
                     }
                     message.audios.forEachIndexed { index, _ ->
                         FileCard(name = message.audioNames.getOrNull(index), isAudio = true)

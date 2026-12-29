@@ -1,5 +1,6 @@
 package com.example.aichat.data.chat
 
+import android.net.Uri
 import okio.BufferedSink
 import java.io.Closeable
 import java.io.File
@@ -91,6 +92,9 @@ class ChatAttachments(private val directory: File) {
     /** The MIME label of the file [reference], such as `image/png`, or null when [reference] is not a reference. */
     internal fun labelOf(reference: String): String? =
         if (ReferencePattern.matches(reference)) reference.substringAfter('.').replace('_', '/') else null
+
+    internal fun playableUri(reference: String): Uri? =
+        fileOf(reference)?.takeIf { it.isFile }?.let(Uri::fromFile)
 
     /**
      * An attachment file, open to be written as a base64 data URL in chunks, so the whole URL is never held in memory.

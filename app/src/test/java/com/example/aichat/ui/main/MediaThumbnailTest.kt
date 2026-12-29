@@ -45,13 +45,26 @@ class MediaThumbnailTest {
     }
 
     @Test
-    fun aVideoThumbnailHasNoImagePreviewAction() {
-        setContent(isImage = false, onPreviewClick = {})
+    fun tappingAVideoRequestsTheVideoPreview() {
+        var previews = 0
+        setContent(isImage = false, isVideo = true, onPreviewClick = { previews++ })
+
+        composeTestRule.onNodeWithContentDescription(
+            context.getString(R.string.selected_media),
+            useUnmergedTree = true,
+        ).performClick()
+
+        assertEquals(1, previews)
+    }
+
+    @Test
+    fun aVideoWithoutAPreviewHasAViewAction() {
+        setContent(isImage = false, isVideo = true, hasPreview = false, onPreviewClick = {})
 
         composeTestRule.onNode(
             hasContentDescription(context.getString(R.string.selected_media)) and hasClickAction(),
             useUnmergedTree = true,
-        ).assertDoesNotExist()
+        ).assertExists()
     }
 
     @Test
@@ -64,12 +77,18 @@ class MediaThumbnailTest {
         ).assertExists()
     }
 
-    private fun setContent(isImage: Boolean, onPreviewClick: () -> Unit) {
+    private fun setContent(
+        isImage: Boolean,
+        isVideo: Boolean = false,
+        hasPreview: Boolean = true,
+        onPreviewClick: () -> Unit,
+    ) {
         composeTestRule.setContent {
             AIChatTheme {
                 MediaThumbnailContent(
-                    preview = picture,
+                    preview = if (hasPreview) picture else null,
                     isImage = isImage,
+                    isVideo = isVideo,
                     onRemove = {},
                     onPreviewClick = onPreviewClick,
                     modifier = Modifier.size(120.dp, 80.dp),
