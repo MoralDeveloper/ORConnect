@@ -251,19 +251,20 @@ class ChatHistorySheetTest {
     }
 
     @Test
-    fun renamingOpensADialogWithTheTitleAndSendsTheNewOne() {
+    fun renamingAllowsLettersAndSymbolsAndSendsTheTrimmedTitle() {
         var renamed: Pair<String, String>? = null
+        val title = "Café & Kotlin: #1!"
         setSheet(onChatRename = { id, title -> renamed = id to title })
 
         composeTestRule.onNodeWithText(chats[1].title).performTouchInput { longClick() }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText(context.getString(R.string.rename_chat)).performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNode(hasSetTextAction() and hasText(chats[1].title)).performTextReplacement("  Trip plans  ")
+        composeTestRule.onNode(hasSetTextAction() and hasText(chats[1].title)).performTextReplacement("  $title  ")
         composeTestRule.onNodeWithText(context.getString(R.string.save)).performClick()
         composeTestRule.waitForIdle()
 
-        assertEquals(chats[1].id to "Trip plans", renamed)
+        assertEquals(chats[1].id to title, renamed)
     }
 
     @Test

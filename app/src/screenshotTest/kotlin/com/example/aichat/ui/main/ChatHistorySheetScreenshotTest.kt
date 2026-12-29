@@ -114,19 +114,33 @@ fun ChatActionsPinnedPortrait() {
 }
 
 @PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun RenameChatPortrait() {
+    AIChatTheme {
+        RenameChatOnScreen()
+    }
+}
+
+@PreviewTest
 @Preview(showBackground = true, widthDp = 891, heightDp = 411)
 @Composable
 fun RenameChatLandscape() {
     AIChatTheme {
-        Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-            Surface(
-                shape = AlertDialogDefaults.shape,
-                color = AlertDialogDefaults.containerColor,
-                modifier = Modifier.widthIn(min = 280.dp, max = 560.dp),
-            ) {
-                Column(modifier = Modifier.padding(24.dp)) {
-                    RenameChatField(rememberTextFieldState(initialText = ChatHistorySamples.chats.first().title))
-                }
+        RenameChatOnScreen()
+    }
+}
+
+@Composable
+private fun RenameChatOnScreen() {
+    Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+        Surface(
+            shape = AlertDialogDefaults.shape,
+            color = AlertDialogDefaults.containerColor,
+            modifier = Modifier.widthIn(min = 280.dp, max = 560.dp),
+        ) {
+            Column(modifier = Modifier.padding(24.dp)) {
+                RenameChatField(rememberTextFieldState(initialText = ChatHistorySamples.chats.first().title))
             }
         }
     }
