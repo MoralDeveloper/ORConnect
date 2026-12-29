@@ -37,6 +37,10 @@
     <string name="copy_reply">Copy reply</string>
     <string name="retry_reply">Retry reply</string>
     <string name="delete_reply">Delete reply</string>
+    <string name="copy_message">Copy</string>
+    <string name="edit_message">Edit</string>
+    <string name="delete_message">Delete</string>
+    <string name="resend_message">Resend</string>
     <string name="alert_note">Note</string>
     <string name="alert_tip">Tip</string>
     <string name="alert_important">Important</string>

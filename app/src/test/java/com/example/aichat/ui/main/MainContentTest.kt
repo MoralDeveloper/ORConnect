@@ -1,5 +1,6 @@
 package com.example.aichat.ui.main
 
+import android.content.ClipboardManager
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -191,6 +193,130 @@ class MainContentTest {
     }
 
     @Test
+    fun holdingASentMessageShowsItsActions() {
+        setMain(MainUiState(messages = listOf(ChatMessage(ChatRole.USER, "What is Kotlin?"))))
+
+        composeTestRule.onNodeWithText("What is Kotlin?").performTouchInput { longClick() }
+        composeTestRule.waitForIdle()
+
+        listOf(R.string.copy_message, R.string.edit_message, R.string.delete_message, R.string.resend_message)
+            .forEach { label ->
+                composeTestRule.onNodeWithText(context.getString(label)).assertIsDisplayed()
+            }
+    }
+
+    @Test
+    fun copyingASentMessageCopiesItsTextAndClosesTheMenu() {
+        setMain(MainUiState(messages = listOf(ChatMessage(ChatRole.USER, "What is Kotlin?"))))
+        composeTestRule.onNodeWithText("What is Kotlin?").performTouchInput { longClick() }
+
+        composeTestRule.onNodeWithText(context.getString(R.string.copy_message)).performClick()
+        composeTestRule.waitForIdle()
+
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        assertEquals("What is Kotlin?", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+        composeTestRule.onAllNodesWithText(context.getString(R.string.copy_message)).assertCountEquals(0)
+    }
+
+    @Test
+    fun sentMessageActionsReceiveTheHeldMessagePosition() {
+        var edited: Int? = null
+        var deleted: Int? = null
+        var resent: Int? = null
+        setMain(
+            MainUiState(
+                messages = listOf(
+                    ChatMessage(ChatRole.USER, "First"),
+                    ChatMessage(ChatRole.ASSISTANT, "Answer"),
+                    ChatMessage(ChatRole.USER, "Second"),
+                ),
+            ),
+            onEditMessage = { edited = it },
+            onDeleteMessage = { deleted = it },
+            onResendMessage = { resent = it },
+        )
+
+        composeTestRule.onNodeWithText("Second").performTouchInput { longClick() }
+        composeTestRule.onNodeWithText(context.getString(R.string.edit_message)).performClick()
+        composeTestRule.onNodeWithText("Second").performTouchInput { longClick() }
+        composeTestRule.onNodeWithText(context.getString(R.string.delete_message)).performClick()
+        composeTestRule.onNodeWithText("Second").performTouchInput { longClick() }
+        composeTestRule.onNodeWithText(context.getString(R.string.resend_message)).performClick()
+
+        assertEquals(2, edited)
+        assertEquals(2, deleted)
+        assertEquals(2, resent)
+    }
+
+    @Test
+    fun messageListChangesCloseAnOpenSentMessageMenu() {
+        val first = ChatMessage(ChatRole.USER, "First")
+        val second = ChatMessage(ChatRole.USER, "Second")
+        val update = setMain(MainUiState(messages = listOf(first, second)))
+        composeTestRule.onNodeWithText("Second").performTouchInput { longClick() }
+        composeTestRule.onNodeWithText(context.getString(R.string.copy_message)).assertIsDisplayed()
+
+        update(MainUiState(messages = listOf(second)))
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onAllNodesWithText(context.getString(R.string.copy_message)).assertCountEquals(0)
+        composeTestRule.onNodeWithText("Second").performTouchInput { longClick() }
+        composeTestRule.onNodeWithText(context.getString(R.string.copy_message)).assertIsDisplayed()
+
+        update(MainUiState(messages = listOf(first, second)))
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onAllNodesWithText(context.getString(R.string.copy_message)).assertCountEquals(0)
+    }
+
+    @Test
+    fun equalMessageReplacementCanReopenTheSentMessageMenu() {
+        val original = ChatMessage(ChatRole.USER, "Same")
+        val replacement = original.copy()
+        val update = setMain(MainUiState(messages = listOf(original)))
+        composeTestRule.onNodeWithText("Same").performTouchInput { longClick() }
+        composeTestRule.onNodeWithText(context.getString(R.string.copy_message)).assertIsDisplayed()
+
+        update(MainUiState(messages = listOf(replacement), replyError = ReplyError.MissingApiKey))
+        composeTestRule.waitForIdle()
+        composeTestRule.onAllNodesWithText(context.getString(R.string.copy_message)).assertCountEquals(0)
+
+        composeTestRule.onNodeWithText("Same").performTouchInput { longClick() }
+        composeTestRule.onNodeWithText(context.getString(R.string.copy_message)).assertIsDisplayed()
+    }
+
+    @Test
+    fun sentMessageMenuKeepsCopyEnabledWhileMutationsAreDisabledDuringStreaming() {
+        setMain(
+            MainUiState(
+                messages = listOf(
+                    ChatMessage(ChatRole.USER, "Stream copy"),
+                    ChatMessage(ChatRole.ASSISTANT, "A programming"),
+                ),
+                replying = true,
+            ),
+        )
+
+        composeTestRule.onNodeWithText("Stream copy").performTouchInput { longClick() }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText(context.getString(R.string.copy_message))
+            .assertIsDisplayed()
+            .assertIsEnabled()
+        listOf(R.string.edit_message, R.string.delete_message, R.string.resend_message)
+            .forEach { label ->
+                composeTestRule.onNodeWithText(context.getString(label))
+                    .assertIsDisplayed()
+                    .assertIsNotEnabled()
+            }
+
+        composeTestRule.onNodeWithText(context.getString(R.string.copy_message)).performClick()
+        composeTestRule.waitForIdle()
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        assertEquals("Stream copy", clipboard.primaryClip?.getItemAt(0)?.text?.toString())
+    }
+
+    @Test
     fun aCompletedLatestAssistantReplyShowsItsActions() {
         var retryCount = 0
         var deleteCount = 0
@@ -264,7 +390,8 @@ class MainContentTest {
         }
 
         val image = composeTestRule.onNodeWithContentDescription(imageDescription).fetchSemanticsNode().boundsInRoot
-        val text = boundsOf("What do you see?")
+        val text = composeTestRule.onNodeWithText("What do you see?", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
         // The text node leaves out the bubble's horizontal padding, so the bubble's end is that padding further on.
         val bubbleEnd = text.right + 16 * context.resources.displayMetrics.density
         assertTrue(image.bottom <= text.top)
@@ -718,6 +845,9 @@ class MainContentTest {
         onNewChat: () -> Unit = {},
         onRetryReply: () -> Unit = {},
         onDeleteReply: () -> Unit = {},
+        onEditMessage: (Int) -> Unit = {},
+        onDeleteMessage: (Int) -> Unit = {},
+        onResendMessage: (Int) -> Unit = {},
     ): (MainUiState) -> Unit {
         var state by mutableStateOf(uiState)
         composeTestRule.setContent {
@@ -735,6 +865,9 @@ class MainContentTest {
                         onOpenSettings = {},
                         onRetryReply = onRetryReply,
                         onDeleteReply = onDeleteReply,
+                        onEditMessage = onEditMessage,
+                        onDeleteMessage = onDeleteMessage,
+                        onResendMessage = onResendMessage,
                     )
                 }
             }

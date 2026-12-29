@@ -1,13 +1,18 @@
 package com.example.aichat.ui.main
 
+import android.content.ClipData
 import android.net.Uri
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +34,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.CheckableDropdownMenuItem
 import androidx.compose.material3.DropdownMenuGroup
@@ -66,6 +72,8 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -173,6 +181,9 @@ fun MainScreen(
             onStop = viewModel::onStopReply,
             onRetryReply = viewModel::onRetryReply,
             onDeleteReply = viewModel::onDeleteReply,
+            onEditMessage = viewModel::onEditMessage,
+            onDeleteMessage = viewModel::onDeleteMessage,
+            onResendMessage = viewModel::onResendMessage,
             onAddModelOpenChange = viewModel::onAddModelOpenChange,
             onModelMenuOpenChange = viewModel::onModelMenuOpenChange,
             onModelRemove = viewModel::onModelRemove,
@@ -312,6 +323,9 @@ fun MainContent(
     onModelSettingsOpenChange: (Boolean) -> Unit = {},
     onRetryReply: () -> Unit = {},
     onDeleteReply: () -> Unit = {},
+    onEditMessage: (Int) -> Unit = {},
+    onDeleteMessage: (Int) -> Unit = {},
+    onResendMessage: (Int) -> Unit = {},
 ) {
     val density = LocalDensity.current
     var headerHeight by remember { mutableStateOf(0.dp) }
@@ -348,6 +362,9 @@ fun MainContent(
                             replying = content.replying,
                             onRetryReply = onRetryReply,
                             onDeleteReply = onDeleteReply,
+                            onEditMessage = onEditMessage,
+                            onDeleteMessage = onDeleteMessage,
+                            onResendMessage = onResendMessage,
                             topInset = headerHeight + MessageSpacing,
                             bottomInset = inputBarHeight + ConversationBottomSpacing,
                             modifier = Modifier.fillMaxSize(),
@@ -421,11 +438,15 @@ private fun Conversation(
     replying: Boolean,
     onRetryReply: () -> Unit,
     onDeleteReply: () -> Unit,
+    onEditMessage: (Int) -> Unit,
+    onDeleteMessage: (Int) -> Unit,
+    onResendMessage: (Int) -> Unit,
     topInset: Dp,
     bottomInset: Dp,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
+    var openUserMessage by remember { mutableStateOf<OpenUserMessage?>(null) }
     var followNewest by remember { mutableStateOf(true) }
     val followThreshold = with(LocalDensity.current) { FollowBottomThreshold.roundToPx() }
     val followConnection = remember(listState, followThreshold) {
@@ -520,8 +541,16 @@ private fun Conversation(
                         position == messages.lastIndex &&
                         message.role == ChatRole.ASSISTANT &&
                         message.content.isNotEmpty(),
+                    userMenuOpen = openUserMessage?.index == position && openUserMessage?.message === message,
+                    onUserMenuOpenChange = { open ->
+                        openUserMessage = if (open) OpenUserMessage(position, message) else null
+                    },
+                    userMutationsEnabled = !replying,
                     onRetryReply = onRetryReply,
                     onDeleteReply = onDeleteReply,
+                    onEditMessage = { onEditMessage(position) },
+                    onDeleteMessage = { onDeleteMessage(position) },
+                    onResendMessage = { onResendMessage(position) },
                     modifier = if (position == lastIndex) {
                         Modifier.onSizeChanged { lastItemHeight = it.height }
                     } else {
@@ -602,6 +631,8 @@ private const val ScrollToEndStep = 10_000f
 // How far from the bottom the user can be and still have the list follow a streaming reply.
 private val FollowBottomThreshold = 48.dp
 
+private class OpenUserMessage(val index: Int, val message: ChatMessage)
+
 /**
  * A user message on the right: its pictures stacked above a rounded bubble with its text. The assistant's reply is on
  * the left and is drawn as [AssistantReply].
@@ -610,49 +641,32 @@ private val FollowBottomThreshold = 48.dp
 private fun MessageBubble(
     message: ChatMessage,
     actionsVisible: Boolean = false,
+    userMenuOpen: Boolean = false,
+    onUserMenuOpenChange: (Boolean) -> Unit = {},
+    userMutationsEnabled: Boolean = true,
     onRetryReply: () -> Unit = {},
     onDeleteReply: () -> Unit = {},
+    onEditMessage: () -> Unit = {},
+    onDeleteMessage: () -> Unit = {},
+    onResendMessage: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val style = MaterialTheme.typography.bodyLarge
-    val textColor = MaterialTheme.colorScheme.onSurface
     if (message.role == ChatRole.USER) {
-        Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-            Column(
-                modifier = Modifier.widthIn(max = MaxBubbleWidth),
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(MessageImagesGap),
-            ) {
-                if (message.images.isNotEmpty()) SentImages(message.images, message.imageSizes)
-                message.videos.forEachIndexed { index, _ ->
-                    SentVideo(message.videoPreviews.getOrNull(index), message.videoSizes.getOrNull(index))
-                }
-                message.audios.forEachIndexed { index, _ ->
-                    FileCard(name = message.audioNames.getOrNull(index), isAudio = true)
-                }
-                message.files.forEachIndexed { index, _ ->
-                    FileCard(name = message.fileNames.getOrNull(index), isAudio = false)
-                }
-                if (message.content.isNotEmpty()) {
-                    Surface(
-                        shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ) {
-                        Text(
-                            text = message.content,
-                            style = style,
-                            color = textColor,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        )
-                    }
-                }
-            }
-        }
+        UserMessageBubble(
+            message = message,
+            menuOpen = userMenuOpen,
+            onMenuOpenChange = onUserMenuOpenChange,
+            mutationsEnabled = userMutationsEnabled,
+            onEdit = onEditMessage,
+            onDelete = onDeleteMessage,
+            onResend = onResendMessage,
+            modifier = modifier,
+        )
     } else {
         Column(modifier = modifier.fillMaxWidth()) {
             AssistantReply(
                 text = message.content,
-                style = style,
+                style = MaterialTheme.typography.bodyLarge,
                 color = replyTextColor(),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -666,6 +680,155 @@ private fun MessageBubble(
         }
     }
 }
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun UserMessageBubble(
+    message: ChatMessage,
+    menuOpen: Boolean,
+    onMenuOpenChange: (Boolean) -> Unit,
+    mutationsEnabled: Boolean,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onResend: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+    Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+        UserMessageMenu(
+            expanded = menuOpen,
+            actionsEnabled = mutationsEnabled,
+            onExpandedChange = onMenuOpenChange,
+            onCopy = {
+                scope.launch {
+                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, message.content)))
+                }
+            },
+            onEdit = onEdit,
+            onDelete = onDelete,
+            onResend = onResend,
+        ) {
+            DisableSelection {
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = MaxBubbleWidth)
+                        .combinedClickable(
+                            onClick = {},
+                            onLongClick = { onMenuOpenChange(true) },
+                        ),
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(MessageImagesGap),
+                ) {
+                    if (message.images.isNotEmpty()) SentImages(message.images, message.imageSizes)
+                    message.videos.forEachIndexed { index, _ ->
+                        SentVideo(message.videoPreviews.getOrNull(index), message.videoSizes.getOrNull(index))
+                    }
+                    message.audios.forEachIndexed { index, _ ->
+                        FileCard(name = message.audioNames.getOrNull(index), isAudio = true)
+                    }
+                    message.files.forEachIndexed { index, _ ->
+                        FileCard(name = message.fileNames.getOrNull(index), isAudio = false)
+                    }
+                    if (message.content.isNotEmpty()) {
+                        Surface(
+                            shape = MaterialTheme.shapes.large,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ) {
+                            Text(
+                                text = message.content,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun UserMessageMenu(
+    expanded: Boolean,
+    actionsEnabled: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    onCopy: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onResend: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Box(modifier = modifier) {
+        content()
+        DropdownMenuPopup(expanded = expanded, onDismissRequest = { onExpandedChange(false) }) {
+            DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+                UserMessageMenuItem(
+                    icon = R.drawable.ic_content_copy,
+                    label = R.string.copy_message,
+                    index = 0,
+                    onClick = {
+                        onExpandedChange(false)
+                        onCopy()
+                    },
+                )
+                UserMessageMenuItem(
+                    icon = R.drawable.ic_edit,
+                    label = R.string.edit_message,
+                    index = 1,
+                    enabled = actionsEnabled,
+                    onClick = {
+                        onExpandedChange(false)
+                        onEdit()
+                    },
+                )
+                UserMessageMenuItem(
+                    icon = R.drawable.ic_delete,
+                    label = R.string.delete_message,
+                    index = 2,
+                    enabled = actionsEnabled,
+                    onClick = {
+                        onExpandedChange(false)
+                        onDelete()
+                    },
+                )
+                UserMessageMenuItem(
+                    icon = R.drawable.ic_cached,
+                    label = R.string.resend_message,
+                    index = 3,
+                    enabled = actionsEnabled,
+                    onClick = {
+                        onExpandedChange(false)
+                        onResend()
+                    },
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun UserMessageMenuItem(
+    @DrawableRes icon: Int,
+    @StringRes label: Int,
+    index: Int,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    DropdownMenuItem(
+        text = { Text(stringResource(label)) },
+        onClick = onClick,
+        enabled = enabled,
+        leadingIcon = { Icon(painter = painterResource(icon), contentDescription = null) },
+        shape = MenuDefaults.itemShape(index, UserMessageActionCount).shape,
+    )
+}
+
+private const val UserMessageActionCount = 4
 
 /**
  * The color of the text in an assistant reply. The formula cache is keyed by this color, so the

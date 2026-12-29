@@ -559,6 +559,128 @@ class MainViewModelTest {
     }
 
     @Test
+    fun editingASentMessageLoadsItsTextIntoTheDraft() {
+        viewModel.onModelSelect(GPT)
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        val messages = viewModel.uiState.value.messages
+        val media = Uri.parse("content://media/picker/0/item/draft")
+        viewModel.onMediaSelected(listOf(media))
+        viewModel.onInputChange("Draft")
+
+        viewModel.onEditMessage(0)
+
+        val state = viewModel.uiState.value
+        assertEquals("Hi", state.inputText)
+        assertEquals(messages, state.messages)
+        assertEquals(listOf(media), state.pickedMedia)
+        assertEquals("Hi", settings.loadInputDrafts()[state.currentChatId])
+    }
+
+    @Test
+    fun deletingAMiddleSentMessageRemovesOnlyItAndSavesTheChat() {
+        viewModel.onModelSelect(GPT)
+        chatService.reply = flowOf("Hello")
+        listOf("First", "Second", "Third").forEach { text ->
+            viewModel.onInputChange(text)
+            viewModel.onSend()
+        }
+        val before = viewModel.uiState.value.messages
+
+        viewModel.onDeleteMessage(2)
+
+        val state = viewModel.uiState.value
+        val expected = before.filterIndexed { index, _ -> index != 2 }
+        assertEquals(expected, state.messages)
+        assertEquals(expected, savedMessagesOf(state.chats.single().id))
+        assertEquals(3, chatService.requests.size)
+    }
+
+    @Test
+    fun resendingASentMessageAppendsTheExactMessageAndStreamsANewReply() {
+        viewModel.onModelSelect(VISION)
+        viewModel.onMediaSelected(listOf(Uri.parse("content://media/picker/0/item/sent")))
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        val originalMessages = viewModel.uiState.value.messages
+        val selected = originalMessages.first()
+        val draftMedia = Uri.parse("content://media/picker/0/item/draft")
+        viewModel.onMediaSelected(listOf(draftMedia))
+        viewModel.onInputChange("Draft")
+        chatService.reply = flowOf("Again")
+
+        viewModel.onResendMessage(0)
+
+        val history = originalMessages + selected
+        val state = viewModel.uiState.value
+        assertEquals(history, chatService.requests.last().messages)
+        assertEquals(history + ChatMessage(ChatRole.ASSISTANT, "Again"), state.messages)
+        assertEquals("Draft", state.inputText)
+        assertEquals(listOf(draftMedia), state.pickedMedia)
+        assertEquals(2, chatService.requests.size)
+        assertEquals(1, chatService.uploads.size)
+        assertEquals(state.messages, savedMessagesOf(state.chats.single().id))
+    }
+
+    @Test
+    fun resendingWithoutAModelKeepsTheConversationAndReportsTheProblem() {
+        viewModel.onModelSelect(GPT)
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        val messages = viewModel.uiState.value.messages
+        viewModel.onModelRemove()
+
+        viewModel.onResendMessage(0)
+
+        assertEquals(ReplyError.NoModelSelected, viewModel.uiState.value.replyError)
+        assertEquals(messages, viewModel.uiState.value.messages)
+        assertEquals(1, chatService.requests.size)
+    }
+
+    @Test
+    fun sentMessageActionsIgnoreInvalidIndexesAndAssistantMessages() {
+        viewModel.onModelSelect(GPT)
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        viewModel.onInputChange("Draft")
+        val messages = viewModel.uiState.value.messages
+
+        listOf(-1, 1, 99).forEach { index ->
+            viewModel.onEditMessage(index)
+            viewModel.onDeleteMessage(index)
+            viewModel.onResendMessage(index)
+        }
+
+        assertEquals("Draft", viewModel.uiState.value.inputText)
+        assertEquals(messages, viewModel.uiState.value.messages)
+        assertEquals(1, chatService.requests.size)
+    }
+
+    @Test
+    fun sentMessageActionsAreIgnoredWhileAResendIsStreaming() {
+        viewModel.onModelSelect(GPT)
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        chatService.reply = flow {
+            emit("Partial")
+            awaitCancellation()
+        }
+        viewModel.onResendMessage(0)
+        val messages = viewModel.uiState.value.messages
+        val input = viewModel.uiState.value.inputText
+
+        viewModel.onEditMessage(0)
+        viewModel.onDeleteMessage(0)
+        viewModel.onResendMessage(0)
+
+        assertEquals(messages, viewModel.uiState.value.messages)
+        assertEquals(input, viewModel.uiState.value.inputText)
+        assertTrue(viewModel.uiState.value.replying)
+        assertEquals(2, chatService.requests.size)
+        viewModel.onStopReply()
+    }
+
+    @Test
     fun blankInputIsNotSent() {
         viewModel.onModelSelect(GPT)
 

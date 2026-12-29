@@ -1,8 +1,17 @@
 package com.example.aichat.ui.main
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import com.example.aichat.data.chat.ChatAttachments
 import com.example.aichat.data.chat.ChatMessage
@@ -25,6 +34,35 @@ private val SampleDocumentReference = SampleAttachments.save("application/pdf", 
 private fun SampleTheme(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalChatAttachments provides SampleAttachments) {
         AIChatTheme { content() }
+    }
+}
+
+@Composable
+private fun UserMessageMenuSample(expanded: Boolean, actionsEnabled: Boolean = true) {
+    SampleTheme {
+        Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+            UserMessageMenu(
+                expanded = expanded,
+                actionsEnabled = actionsEnabled,
+                onExpandedChange = {},
+                onCopy = {},
+                onEdit = {},
+                onDelete = {},
+                onResend = {},
+            ) {
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    Text(
+                        text = SampleConversation.first().content,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -53,6 +91,34 @@ private val ReplyActionsConversation = listOf(
 
 // Long enough that messages run behind the header and the input bar at both ends of the list.
 private val LongConversation = List(6) { SampleConversation }.flatten()
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun UserMessageMenuClosedPortrait() {
+    UserMessageMenuSample(expanded = false)
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun UserMessageMenuOpenPortrait() {
+    UserMessageMenuSample(expanded = true)
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun UserMessageMenuStreamingPortrait() {
+    UserMessageMenuSample(expanded = true, actionsEnabled = false)
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun UserMessageMenuOpenLandscape() {
+    UserMessageMenuSample(expanded = true)
+}
 
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)

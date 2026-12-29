@@ -424,6 +424,13 @@ class MainViewModel(
         _uiState.update { it.copy(inputText = text) }
     }
 
+    fun onEditMessage(index: Int) {
+        val state = _uiState.value
+        val message = state.messages.getOrNull(index)
+        if (state.replying || message?.role != ChatRole.USER) return
+        onInputChange(message.content)
+    }
+
     /** Adds the media chosen in the photo picker after the media picked earlier. An item is listed only once. */
     fun onMediaSelected(uris: List<Uri>) {
         _uiState.update { it.copy(pickedMedia = (it.pickedMedia + uris).distinct()) }
@@ -539,7 +546,31 @@ class MainViewModel(
             _uiState.update { it.copy(replyError = problem) }
             return
         }
+        startReply(state, chatId, history, model, apiKey)
+    }
 
+    fun onResendMessage(index: Int) {
+        val state = _uiState.value
+        val chatId = state.currentChatId
+        val message = state.messages.getOrNull(index)
+        if (state.replying || chatId == null || message?.role != ChatRole.USER) return
+        val model = state.selectedModel
+        val apiKey = settingsRepository.loadOpenRouterKey()
+        if (model == null || apiKey.isBlank()) {
+            val problem = if (model == null) ReplyError.NoModelSelected else ReplyError.MissingApiKey
+            _uiState.update { it.copy(replyError = problem) }
+            return
+        }
+        startReply(state, chatId, state.messages + message, model, apiKey)
+    }
+
+    private fun startReply(
+        state: MainUiState,
+        chatId: String,
+        history: List<ChatMessage>,
+        model: OpenRouterModel,
+        apiKey: String,
+    ) {
         _uiState.update {
             it.copy(
                 replying = true,
@@ -563,6 +594,17 @@ class MainViewModel(
         val reply = state.messages.lastOrNull()
         if (state.replying || chatId == null || reply == null || reply.role != ChatRole.ASSISTANT) return
         val messages = state.messages.dropLast(1)
+        val model = state.selectedModel ?: state.chats.firstOrNull { it.id == chatId }?.model
+        _uiState.update { it.copy(messages = messages, replyError = null) }
+        viewModelScope.launch { saveChat(chatId, messages, model) }
+    }
+
+    fun onDeleteMessage(index: Int) {
+        val state = _uiState.value
+        val chatId = state.currentChatId
+        val message = state.messages.getOrNull(index)
+        if (state.replying || chatId == null || message?.role != ChatRole.USER) return
+        val messages = state.messages.filterIndexed { position, _ -> position != index }
         val model = state.selectedModel ?: state.chats.firstOrNull { it.id == chatId }?.model
         _uiState.update { it.copy(messages = messages, replyError = null) }
         viewModelScope.launch { saveChat(chatId, messages, model) }
