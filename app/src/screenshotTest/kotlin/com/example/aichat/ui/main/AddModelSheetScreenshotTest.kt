@@ -31,6 +31,24 @@ fun AddModelLoadedLandscape() {
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
+fun AddModelSearchResultsPortrait() {
+    AIChatTheme {
+        AddModelOnScreen(uiState = AddModelSamples.loaded.copy(query = "claude"))
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun AddModelSearchResultsLandscape() {
+    AIChatTheme {
+        AddModelOnScreen(uiState = AddModelSamples.loaded.copy(query = "claude"))
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
 fun AddModelFailedPortrait() {
     AIChatTheme {
         AddModelOnScreen(uiState = AddModelUiState(catalog = ModelCatalog.Failed))

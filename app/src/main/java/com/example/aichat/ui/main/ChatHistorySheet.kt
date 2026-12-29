@@ -6,13 +6,11 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,9 +25,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,11 +66,6 @@ private val RowGap = 4.dp
 
 // Space between the icon and the label of the new chat button.
 private val ButtonIconGap = 8.dp
-
-// The search field is at least 48dp, the minimum touch target, and grows with larger font sizes. The 24dp text line
-// with 4dp above and below it fits in 48dp at the default font size.
-private val SearchFieldMinHeight = 48.dp
-private val SearchFieldVerticalPadding = 4.dp
 
 // Padding inside a chat row, and the size of the pin shown on a pinned chat.
 private val RowHorizontalPadding = 16.dp
@@ -199,16 +193,15 @@ internal fun ColumnScope.ChatHistoryContent(
     }
     Spacer(Modifier.height(SectionGap))
     val searchLabel = stringResource(R.string.search_chats)
-    OutlinedTextField(
+    TextField(
         state = searchState,
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = SearchFieldMinHeight)
             .semantics { contentDescription = searchLabel },
         lineLimits = TextFieldLineLimits.SingleLine,
-        shape = ButtonDefaults.shape,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = SearchFieldVerticalPadding),
-        placeholder = { Text(searchLabel) },
+        label = { Text(searchLabel) },
+        shape = TextFieldDefaults.roundedShape,
+        colors = TextFieldDefaults.tonalColors(),
         leadingIcon = { Icon(painter = painterResource(R.drawable.ic_search), contentDescription = null) },
         trailingIcon = if (query.isNotEmpty()) {
             {

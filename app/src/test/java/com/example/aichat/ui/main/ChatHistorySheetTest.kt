@@ -11,7 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
@@ -129,11 +129,11 @@ class ChatHistorySheetTest {
     }
 
     @Test
-    fun theSearchFieldIsFortyEightDpAtTheDefaultFontSize() {
+    fun theSearchFieldKeepsAMinimumTouchTargetAtTheDefaultFontSize() {
         setSearchField(fontScale = 1f)
 
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.search_chats))
-            .assertHeightIsEqualTo(48.dp)
+            .assertHeightIsAtLeast(48.dp)
     }
 
     @Test
