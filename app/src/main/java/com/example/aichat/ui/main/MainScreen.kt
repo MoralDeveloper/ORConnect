@@ -658,6 +658,14 @@ private fun MessageBubble(
         )
     } else {
         Column(modifier = modifier.fillMaxWidth()) {
+            message.modelName?.let { modelName ->
+                Text(
+                    text = modelName,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             AssistantReply(
                 text = message.content,
                 style = MaterialTheme.typography.bodyLarge,

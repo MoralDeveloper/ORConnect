@@ -131,7 +131,7 @@ class OpenRouterChatServiceTest {
                 model = "openai/gpt-4o",
                 messages = listOf(
                     ChatMessage(ChatRole.USER, "Hi"),
-                    ChatMessage(ChatRole.ASSISTANT, "Hello"),
+                    ChatMessage(ChatRole.ASSISTANT, "Hello", modelName = "GPT-4o"),
                     ChatMessage(ChatRole.USER, "How are you?"),
                 ),
             ).collect {}
@@ -155,6 +155,7 @@ class OpenRouterChatServiceTest {
         // An assistant message is replayed as output text, with the id and status the Responses API requires.
         assertEquals("output_text", input[1]["content"]!!.jsonArray.single().jsonObject["type"]?.jsonPrimitive?.contentOrNull)
         assertEquals("completed", input[1]["status"]?.jsonPrimitive?.contentOrNull)
+        assertFalse(input[1].containsKey("modelName"))
         assertTrue(input[1]["id"]?.jsonPrimitive?.contentOrNull.orEmpty().isNotEmpty())
     }
 

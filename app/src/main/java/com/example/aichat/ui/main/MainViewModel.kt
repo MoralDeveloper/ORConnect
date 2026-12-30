@@ -507,7 +507,11 @@ class MainViewModel(
                         inputText = "",
                         pickedMedia = emptyList(),
                         editingMessageIndex = null,
-                        messages = history + ChatMessage(ChatRole.ASSISTANT, ""),
+                        messages = history + ChatMessage(
+                            ChatRole.ASSISTANT,
+                            "",
+                            modelName = modelDisplayName(model),
+                        ),
                         currentChatId = chatId,
                     )
                 }
@@ -519,7 +523,15 @@ class MainViewModel(
                 val sent = withUploadedPictures(apiKey, requestHistory, state.zeroDataRetentionEnabled)
                 val sentHistory = history.dropLast(requestHistory.size) + sent
                 if (sentHistory != history) {
-                    _uiState.update { it.copy(messages = sentHistory + ChatMessage(ChatRole.ASSISTANT, "")) }
+                    _uiState.update {
+                        it.copy(
+                            messages = sentHistory + ChatMessage(
+                                ChatRole.ASSISTANT,
+                                "",
+                                modelName = modelDisplayName(model),
+                            ),
+                        )
+                    }
                     saveChat(chatId, sentHistory, model)
                 }
                 streamReply(
@@ -574,7 +586,11 @@ class MainViewModel(
                 replying = true,
                 replyError = null,
                 editingMessageIndex = null,
-                messages = history + ChatMessage(ChatRole.ASSISTANT, ""),
+                messages = history + ChatMessage(
+                    ChatRole.ASSISTANT,
+                    "",
+                    modelName = modelDisplayName(model),
+                ),
             )
         }
         replyJob = viewModelScope.launch {
@@ -769,7 +785,11 @@ class MainViewModel(
                 } ?: fragment
                 reply.append(block)
                 _uiState.update { state ->
-                    val messages = state.messages.dropLast(1) + ChatMessage(ChatRole.ASSISTANT, reply.toString())
+                    val messages = state.messages.dropLast(1) + ChatMessage(
+                        ChatRole.ASSISTANT,
+                        reply.toString(),
+                        modelName = modelDisplayName(model),
+                    )
                     state.copy(messages = messages)
                 }
             }

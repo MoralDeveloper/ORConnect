@@ -39,13 +39,22 @@ class ChatHistoryRepositoryTest {
             title = "Hi",
             messages = listOf(
                 ChatMessage(ChatRole.USER, "Hi"),
-                ChatMessage(ChatRole.ASSISTANT, "Hello \"there\"\nnew line"),
+                ChatMessage(ChatRole.ASSISTANT, "Hello \"there\"\nnew line", modelName = "GPT-4o"),
             ),
         )
         repository().saveChat(chat)
 
         assertEquals(listOf(ChatSummary("chat-1", "Hi", createdAt = 1_000L, updatedAt = 1_000L)), repository().loadChats())
         assertEquals(chat, repository().loadChat("chat-1"))
+    }
+
+    @Test
+    fun aMessageSavedBeforeModelNamesWereKeptHasNoModelName() {
+        legacyFile.writeText(
+            """[{"id":"chat-1","title":"Old","messages":[{"role":"assistant","content":"Hello"}]}]""",
+        )
+
+        assertNull(repository().loadChat("chat-1")?.messages?.single()?.modelName)
     }
 
     @Test

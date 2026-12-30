@@ -132,6 +132,7 @@ data class ChatMessage(
      * chat. Null for a file without a name.
      */
     val fileNames: List<String?> = emptyList(),
+    val modelName: String? = null,
 )
 
 

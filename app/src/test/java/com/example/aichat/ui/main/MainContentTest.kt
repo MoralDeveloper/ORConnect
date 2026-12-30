@@ -195,6 +195,44 @@ class MainContentTest {
     }
 
     @Test
+    fun eachAssistantOutputShowsItsOwnModelNameAboveTheReply() {
+        setMain(
+            MainUiState(
+                messages = listOf(
+                    ChatMessage(ChatRole.USER, "First"),
+                    ChatMessage(ChatRole.ASSISTANT, "First answer", modelName = "GPT-4o"),
+                    ChatMessage(ChatRole.USER, "Second"),
+                    ChatMessage(ChatRole.ASSISTANT, "Second answer", modelName = "Claude Sonnet 4.5"),
+                ),
+            ),
+        )
+
+        val firstLabel = boundsOf("GPT-4o")
+        val firstAnswer = boundsOf("First answer")
+        val secondLabel = boundsOf("Claude Sonnet 4.5")
+        val secondAnswer = boundsOf("Second answer")
+        composeTestRule.onNodeWithText("GPT-4o").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Claude Sonnet 4.5").assertIsDisplayed()
+        assertTrue(firstLabel.bottom <= firstAnswer.top)
+        assertTrue(secondLabel.bottom <= secondAnswer.top)
+        assertEquals(firstAnswer.left, firstLabel.left, 0.5f)
+        assertEquals(secondAnswer.left, secondLabel.left, 0.5f)
+    }
+
+    @Test
+    fun aLegacyAssistantOutputDoesNotBorrowTheCurrentlySelectedModelsName() {
+        setMain(
+            MainUiState(
+                messages = listOf(ChatMessage(ChatRole.ASSISTANT, "Legacy answer")),
+                selectedModel = gpt,
+            ),
+        )
+
+        composeTestRule.onNodeWithText("Legacy answer").assertIsDisplayed()
+        composeTestRule.onAllNodesWithText("GPT-4o").assertCountEquals(1)
+    }
+
+    @Test
     fun holdingASentMessageShowsItsActions() {
         setMain(MainUiState(messages = listOf(ChatMessage(ChatRole.USER, "What is Kotlin?"))))
 

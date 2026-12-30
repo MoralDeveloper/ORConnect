@@ -303,10 +303,30 @@ class MainViewModelTest {
         viewModel.onSend()
 
         val state = viewModel.uiState.value
-        assertEquals(listOf(USER_HI, ChatMessage(ChatRole.ASSISTANT, "Hello")), state.messages)
+        assertEquals(listOf(USER_HI, ChatMessage(ChatRole.ASSISTANT, "Hello", modelName = "GPT-4o")), state.messages)
         assertEquals("", state.inputText)
         assertFalse(state.replying)
         assertNull(state.replyError)
+    }
+
+    @Test
+    fun eachReplyKeepsTheNameOfTheModelThatGeneratedIt() {
+        viewModel.onModelSelect(GPT)
+        chatService.reply = flowOf("Hello")
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        viewModel.onModelSelect(CLAUDE)
+        chatService.reply = flowOf("Bonjour")
+
+        viewModel.onInputChange("More")
+        viewModel.onSend()
+
+        val state = viewModel.uiState.value
+        assertEquals(
+            listOf("GPT-4o", "Claude Sonnet 4.5"),
+            state.messages.filter { it.role == ChatRole.ASSISTANT }.map { it.modelName },
+        )
+        assertEquals(state.messages, savedMessagesOf(state.chats.single().id))
     }
 
     @Test
@@ -324,7 +344,7 @@ class MainViewModelTest {
         viewModel.onStopReply()
 
         val state = viewModel.uiState.value
-        assertEquals(listOf(USER_HI, ChatMessage(ChatRole.ASSISTANT, "Hel")), state.messages)
+        assertEquals(listOf(USER_HI, ChatMessage(ChatRole.ASSISTANT, "Hel", modelName = "GPT-4o")), state.messages)
         assertFalse(state.replying)
         assertNull(state.replyError)
         assertEquals(state.messages, savedMessagesOf(state.chats.single().id))
@@ -410,7 +430,7 @@ class MainViewModelTest {
         viewModel.onSend()
 
         assertEquals(
-            listOf(USER_HI, ChatMessage(ChatRole.ASSISTANT, "Hello"), ChatMessage(ChatRole.USER, "More")),
+            listOf(USER_HI, ChatMessage(ChatRole.ASSISTANT, "Hello", modelName = "GPT-4o"), ChatMessage(ChatRole.USER, "More")),
             chatService.requests.last().messages,
         )
     }
@@ -499,7 +519,7 @@ class MainViewModelTest {
         viewModel.onRetryReply()
 
         val state = viewModel.uiState.value
-        assertEquals(listOf(USER_HI, ChatMessage(ChatRole.ASSISTANT, "Second")), state.messages)
+        assertEquals(listOf(USER_HI, ChatMessage(ChatRole.ASSISTANT, "Second", modelName = "GPT-4o")), state.messages)
         assertEquals(2, chatService.requests.size)
         assertEquals(listOf(USER_HI), chatService.requests.last().messages)
         assertFalse(chatService.requests.last().nameChat)
@@ -594,7 +614,7 @@ class MainViewModelTest {
         viewModel.onSend()
 
         val edited = ChatMessage(ChatRole.USER, "Edited first")
-        val expected = listOf(edited, ChatMessage(ChatRole.ASSISTANT, "Edited answer"))
+        val expected = listOf(edited, ChatMessage(ChatRole.ASSISTANT, "Edited answer", modelName = "GPT-4o"))
         val state = viewModel.uiState.value
         assertEquals(expected, state.messages)
         assertEquals(listOf(edited), chatService.requests.last().messages)
@@ -649,9 +669,9 @@ class MainViewModelTest {
         assertEquals(
             listOf(
                 ChatMessage(ChatRole.USER, "Second"),
-                ChatMessage(ChatRole.ASSISTANT, "Second answer"),
+                ChatMessage(ChatRole.ASSISTANT, "Second answer", modelName = "GPT-4o"),
                 ChatMessage(ChatRole.USER, "Follow-up"),
-                ChatMessage(ChatRole.ASSISTANT, "Follow-up answer"),
+                ChatMessage(ChatRole.ASSISTANT, "Follow-up answer", modelName = "GPT-4o"),
             ),
             viewModel.uiState.value.messages,
         )
@@ -693,7 +713,7 @@ class MainViewModelTest {
         val history = originalMessages.dropLast(1)
         val state = viewModel.uiState.value
         assertEquals(history, chatService.requests.last().messages)
-        assertEquals(history + ChatMessage(ChatRole.ASSISTANT, "Again"), state.messages)
+        assertEquals(history + ChatMessage(ChatRole.ASSISTANT, "Again", modelName = "Gemini 3 Flash"), state.messages)
         assertEquals("Draft", state.inputText)
         assertEquals(listOf(draftMedia), state.pickedMedia)
         assertEquals(2, chatService.requests.size)
@@ -1200,7 +1220,7 @@ class MainViewModelTest {
         viewModel.onSend()
 
         val state = viewModel.uiState.value
-        assertEquals(listOf(USER_HI, ChatMessage(ChatRole.ASSISTANT, "Par")), state.messages)
+        assertEquals(listOf(USER_HI, ChatMessage(ChatRole.ASSISTANT, "Par", modelName = "GPT-4o")), state.messages)
         assertEquals(ReplyError.Interrupted, state.replyError)
         assertFalse(state.replying)
     }
@@ -2144,7 +2164,7 @@ class MainViewModelTest {
         val state = viewModel.uiState.value
         val chat = state.chats.single()
         assertEquals("Hi", chat.title)
-        assertEquals(listOf(USER_HI, ChatMessage(ChatRole.ASSISTANT, "Hello")), savedMessagesOf(chat.id))
+        assertEquals(listOf(USER_HI, ChatMessage(ChatRole.ASSISTANT, "Hello", modelName = "GPT-4o")), savedMessagesOf(chat.id))
         assertEquals(chat.id, state.currentChatId)
     }
 
@@ -2403,7 +2423,7 @@ class MainViewModelTest {
         val nextLaunch = newViewModel(SettingsRepository(preferences, testSecretCipher()))
 
         assertEquals(chatId, nextLaunch.uiState.value.currentChatId)
-        assertEquals(listOf(USER_HI, ChatMessage(ChatRole.ASSISTANT, "Hello")), nextLaunch.uiState.value.messages)
+        assertEquals(listOf(USER_HI, ChatMessage(ChatRole.ASSISTANT, "Hello", modelName = "GPT-4o")), nextLaunch.uiState.value.messages)
         assertEquals(CLAUDE, nextLaunch.uiState.value.selectedModel)
         assertEquals("Still typing", nextLaunch.uiState.value.inputText)
     }
@@ -2494,7 +2514,7 @@ class MainViewModelTest {
         viewModel.onSend()
 
         val chat = viewModel.uiState.value.chats.single()
-        assertEquals(listOf(USER_HI, ChatMessage(ChatRole.ASSISTANT, "Par")), savedMessagesOf(chat.id))
+        assertEquals(listOf(USER_HI, ChatMessage(ChatRole.ASSISTANT, "Par", modelName = "GPT-4o")), savedMessagesOf(chat.id))
     }
 
     @Test
@@ -2613,7 +2633,7 @@ class MainViewModelTest {
         unsaved.onInputChange("Hi")
         unsaved.onSend()
 
-        assertEquals(listOf(USER_HI, ChatMessage(ChatRole.ASSISTANT, "Hello")), unsaved.uiState.value.messages)
+        assertEquals(listOf(USER_HI, ChatMessage(ChatRole.ASSISTANT, "Hello", modelName = "GPT-4o")), unsaved.uiState.value.messages)
         assertTrue(unsaved.uiState.value.chats.isEmpty())
     }
 

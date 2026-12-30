@@ -77,6 +77,7 @@ private val SampleConversation = listOf(
         ChatRole.ASSISTANT,
         "A sealed interface limits its implementations to the same module and " +
             "package, so a `when` over it can be checked for completeness.",
+        modelName = "GPT-4o",
     ),
     ChatMessage(ChatRole.USER, "Show a short example."),
 )
@@ -86,6 +87,7 @@ private val ReplyActionsConversation = listOf(
     ChatMessage(
         ChatRole.ASSISTANT,
         "A sealed interface limits its implementations to the same module and package.",
+        modelName = "GPT-4o",
     ),
 )
 
