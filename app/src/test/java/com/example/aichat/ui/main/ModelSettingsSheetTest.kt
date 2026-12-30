@@ -577,7 +577,7 @@ class ModelSettingsSheetTest {
     )
 
     @Test
-    fun aVideoChoiceSendsTheSelectedRawValue() {
+    fun aVideoChoiceUsesTheStandardRowAndSendsTheSelectedRawValue() {
         val changes = mutableListOf<Pair<String, String>>()
         val duration = ParameterDescriptor(
             type = "enum",
@@ -589,11 +589,39 @@ class ModelSettingsSheetTest {
             videoParameterValues = mapOf("duration" to "4"),
             onVideoParameterChange = { name, value -> changes += name to value },
         )
+        val headlineText = context.getString(R.string.video_parameter_duration)
 
-        composeTestRule.onNodeWithText("Duration: 4").performClick()
+        composeTestRule.onNodeWithText(headlineText).assertIsDisplayed().assertIsEnabled()
+        composeTestRule.onNodeWithText("4").assertIsDisplayed()
+        assertEquals(textBounds(headlineText).right.toDouble(), textBounds("4").left.toDouble(), 1.0)
+
+        composeTestRule.onNodeWithText(headlineText).performClick()
         composeTestRule.onNodeWithText("8").performClick()
+        composeTestRule.waitForIdle()
 
         assertEquals(listOf("duration" to "8"), changes)
+        composeTestRule.onNodeWithText("8").assertDoesNotExist()
+    }
+
+    @Test
+    fun aDisabledVideoChoiceDoesNotOpen() {
+        val changes = mutableListOf<Pair<String, String>>()
+        val duration = ParameterDescriptor(
+            type = "enum",
+            values = listOf(JsonPrimitive(4), JsonPrimitive(8)),
+        )
+        setSheet(
+            videoParameters = mapOf("duration" to duration),
+            videoParameterValues = mapOf("duration" to "4"),
+            onVideoParameterChange = { name, value -> changes += name to value },
+            videoParametersEnabled = false,
+        )
+        val headline = context.getString(R.string.video_parameter_duration)
+
+        composeTestRule.onNodeWithText(headline).assertIsNotEnabled().performClick()
+
+        composeTestRule.onNodeWithText("8").assertDoesNotExist()
+        assertEquals(emptyList<Pair<String, String>>(), changes)
     }
 
     @Test

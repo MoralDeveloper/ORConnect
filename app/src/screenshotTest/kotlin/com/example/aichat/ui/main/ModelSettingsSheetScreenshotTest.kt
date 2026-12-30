@@ -8,8 +8,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
+import com.example.aichat.R
 import com.example.aichat.data.models.ModelProvider
 import com.example.aichat.data.models.ParameterDescriptor
 import com.example.aichat.data.settings.FileParserEngine
@@ -156,17 +158,49 @@ fun ModelSettingsVideoParametersPortrait() {
 }
 
 @PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun ModelSettingsVideoParameterMenuPortrait() {
+    AIChatTheme {
+        ModelSettingsOnScreen(
+            videoParameters = SampleVideoParameters,
+            videoParameterValues = mapOf("duration" to "8", "seed" to "42"),
+            openVideoParameter = "duration",
+        )
+    }
+}
+
+@PreviewTest
 @Preview(showBackground = true, widthDp = 891, heightDp = 411)
 @Composable
 fun ModelSettingsVideoParametersLandscape() {
     AIChatTheme {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
-            ModalSideSheetContent(headline = "Model Settings", onCloseClick = {}) {
+            ModalSideSheetContent(headline = stringResource(R.string.model_settings), onCloseClick = {}) {
                 VideoParameterSection(
                     parameters = SampleVideoParameters,
                     values = mapOf("duration" to "8", "seed" to "42"),
                     enabled = true,
                     onValueChange = { _, _ -> },
+                )
+            }
+        }
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun ModelSettingsVideoParameterMenuLandscape() {
+    AIChatTheme {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
+            ModalSideSheetContent(headline = stringResource(R.string.model_settings), onCloseClick = {}) {
+                VideoParameterSection(
+                    parameters = SampleVideoParameters,
+                    values = mapOf("duration" to "8", "seed" to "42"),
+                    enabled = true,
+                    onValueChange = { _, _ -> },
+                    openParameter = "duration",
                 )
             }
         }
@@ -192,9 +226,10 @@ private fun ModelSettingsOnScreen(
     sampling: ModelSamplingSettings = ModelSamplingSettings(),
     videoParameters: Map<String, ParameterDescriptor> = emptyMap(),
     videoParameterValues: Map<String, String> = emptyMap(),
+    openVideoParameter: String? = null,
 ) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
-        ModalSideSheetContent(headline = "Model Settings", onCloseClick = {}) {
+        ModalSideSheetContent(headline = stringResource(R.string.model_settings), onCloseClick = {}) {
             ModelSettingsContent(
                 zeroDataRetentionEnabled = zeroDataRetentionEnabled,
                 onZeroDataRetentionChange = {},
@@ -224,6 +259,8 @@ private fun ModelSettingsOnScreen(
                 videoParameters = videoParameters,
                 videoParameterValues = videoParameterValues,
                 onVideoParameterChange = { _, _ -> },
+                openVideoParameter = openVideoParameter,
+                onOpenVideoParameterChange = {},
             )
         }
     }

@@ -49,7 +49,11 @@ import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.ui.components.ModalSideSheet
 import com.example.aichat.ui.components.ModalSideSheetContent
 import com.example.aichat.ui.theme.AIChatTheme
-import com.example.aichat.ui.video.VideoParameterControl
+import com.example.aichat.ui.video.VideoParameterInput
+import com.example.aichat.ui.video.VideoParameterOption
+import com.example.aichat.ui.video.videoParameterLabel
+import com.example.aichat.ui.video.videoParameterOptions
+import com.example.aichat.ui.video.videoParameterValueLabel
 
 /**
  * The model settings side sheet, opened from the "Model Settings" item in the input bar's plus menu. It slides in
@@ -87,6 +91,7 @@ fun ModelSettingsSheet(
     var providerMenuOpen by rememberSaveable { mutableStateOf(false) }
     var effortMenuOpen by rememberSaveable { mutableStateOf(false) }
     var fileParserMenuOpen by rememberSaveable { mutableStateOf(false) }
+    var openVideoParameter by rememberSaveable { mutableStateOf<String?>(null) }
     ModalSideSheet(
         headline = stringResource(R.string.model_settings),
         onDismissRequest = onDismissRequest,
@@ -121,6 +126,8 @@ fun ModelSettingsSheet(
             videoParameterValues = videoParameterValues,
             onVideoParameterChange = onVideoParameterChange,
             videoParametersEnabled = videoParametersEnabled,
+            openVideoParameter = openVideoParameter,
+            onOpenVideoParameterChange = { openVideoParameter = it },
         )
     }
 }
@@ -166,13 +173,15 @@ internal fun ColumnScope.ModelSettingsContent(
     videoParameterValues: Map<String, String> = emptyMap(),
     onVideoParameterChange: (String, String) -> Unit = { _, _ -> },
     videoParametersEnabled: Boolean = true,
+    openVideoParameter: String? = null,
+    onOpenVideoParameterChange: (String?) -> Unit = {},
 ) {
     // The rows scroll as a group, because the sampling rows can make them taller than the sheet.
     Column(
         modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
     ) {
         DropdownValueRow(
-            headline = R.string.model_settings_provider,
+            headline = stringResource(R.string.model_settings_provider),
             icon = R.drawable.ic_cloud,
             // The first item lets OpenRouter choose the provider, so it is the null provider.
             options = listOf<ModelProvider?>(null) + modelProviders,
@@ -199,7 +208,7 @@ internal fun ColumnScope.ModelSettingsContent(
             onRowClick = { onStreamingChange(!streamingEnabled) },
         )
         DropdownValueRow(
-            headline = R.string.model_settings_file_parser_engine,
+            headline = stringResource(R.string.model_settings_file_parser_engine),
             icon = R.drawable.ic_description,
             options = fileParserEngineOptions,
             selected = fileParserEngine,
@@ -219,7 +228,7 @@ internal fun ColumnScope.ModelSettingsContent(
             enabled = !reasoningMandatory,
         )
         DropdownValueRow(
-            headline = R.string.model_settings_reasoning_effort,
+            headline = stringResource(R.string.model_settings_reasoning_effort),
             icon = R.drawable.ic_tune,
             // The menu lists the efforts lowest first, so the highest effort is the last item.
             options = reasoningEffortOptions.asReversed(),
@@ -241,6 +250,8 @@ internal fun ColumnScope.ModelSettingsContent(
             values = videoParameterValues,
             enabled = videoParametersEnabled,
             onValueChange = onVideoParameterChange,
+            openParameter = openVideoParameter,
+            onOpenParameterChange = onOpenVideoParameterChange,
         )
     }
 }
@@ -251,22 +262,41 @@ internal fun VideoParameterSection(
     values: Map<String, String>,
     enabled: Boolean,
     onValueChange: (String, String) -> Unit,
+    openParameter: String? = null,
+    onOpenParameterChange: (String?) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
         parameters.forEach { (name, descriptor) ->
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = ServerToolsRowStartPadding, vertical = 8.dp),
-            ) {
-                VideoParameterControl(
-                    name = name,
-                    descriptor = descriptor,
-                    value = values[name].orEmpty(),
+            val options = videoParameterOptions(name, descriptor)
+            if (options.isNotEmpty()) {
+                val selectedValue = values[name]?.takeIf { it.isNotEmpty() }
+                DropdownValueRow(
+                    headline = videoParameterLabel(name),
+                    icon = R.drawable.ic_tune,
+                    options = options,
+                    selected = VideoParameterOption(selectedValue),
+                    valueLabel = videoParameterValueLabel(VideoParameterOption(selectedValue)),
+                    optionLabel = { videoParameterValueLabel(it) },
                     enabled = enabled,
-                    onValueChange = { value -> onValueChange(name, value) },
+                    menuOpen = openParameter == name,
+                    onMenuOpenChange = { open -> onOpenParameterChange(if (open) name else null) },
+                    onSelect = { option -> onValueChange(name, option.rawValue.orEmpty()) },
                 )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = ServerToolsRowStartPadding, vertical = 8.dp),
+                ) {
+                    VideoParameterInput(
+                        name = name,
+                        descriptor = descriptor,
+                        value = values[name].orEmpty(),
+                        enabled = enabled,
+                        onValueChange = { value -> onValueChange(name, value) },
+                    )
+                }
             }
         }
     }
@@ -290,7 +320,7 @@ private val MaxMenuHeight = 316.dp
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun <T> DropdownValueRow(
-    @StringRes headline: Int,
+    headline: String,
     @DrawableRes icon: Int,
     options: List<T>,
     selected: T?,
@@ -325,7 +355,7 @@ internal fun <T> DropdownValueRow(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = stringResource(headline),
+                        text = headline,
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.weight(1f),

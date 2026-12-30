@@ -85,10 +85,8 @@ class AppNavigationTest {
         val repository = setNavigation(selectedModel = model)
         openModelSettingsSheet()
         val resolution = context.getString(R.string.video_parameter_resolution)
-        val automatic = context.getString(R.string.video_parameter_automatic)
-        val automaticTrigger = context.getString(R.string.video_parameter_value, resolution, automatic)
 
-        composeTestRule.onNodeWithText(automaticTrigger).assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithText(resolution).assertIsDisplayed().performClick()
         composeTestRule.onNodeWithText("1080p").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
 
@@ -99,8 +97,7 @@ class AppNavigationTest {
         closeModelSettingsSheet()
         openModelSettingsSheet()
 
-        val selectedTrigger = context.getString(R.string.video_parameter_value, resolution, "1080p")
-        composeTestRule.onNodeWithText(selectedTrigger).assertIsDisplayed()
+        composeTestRule.onNodeWithText("1080p").assertIsDisplayed()
     }
 
     private fun openModelSettingsSheet() {

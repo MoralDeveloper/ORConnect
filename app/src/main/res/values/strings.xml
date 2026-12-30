@@ -223,7 +223,6 @@
     <string name="video_parameter_false">False</string>
     <string name="video_parameter_generate">Generate</string>
     <string name="video_parameter_default">Default: %1$s</string>
-    <string name="video_parameter_value">%1$s: %2$s</string>
     <string name="video_error_with_detail">%1$s: %2$s</string>
     <string name="video_error_model">Select a video model</string>
     <string name="video_error_prompt">Enter a prompt</string>
