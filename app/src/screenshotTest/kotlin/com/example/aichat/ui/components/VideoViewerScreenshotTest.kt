@@ -16,6 +16,8 @@ private val sampleVideoPreview: ImageBitmap by lazy {
     requireNotNull(prewarmGeneratedImage(GeneratedImage(SampleImageUrl)))
 }
 
+private val sampleVideoGlow: ImageBitmap by lazy { ambientGlow(sampleVideoPreview) }
+
 private val sampleIdlePlayer by lazy {
     SamplePlayer(SimpleBasePlayer.State.Builder().build())
 }
@@ -48,6 +50,7 @@ fun VideoViewerPortrait() {
             showControls = true,
             onToggleControls = {},
             onCloseClick = {},
+            glow = sampleVideoGlow,
         )
     }
 }
@@ -64,6 +67,7 @@ fun VideoViewerControlsHiddenPortrait() {
             showControls = false,
             onToggleControls = {},
             onCloseClick = {},
+            glow = sampleVideoGlow,
         )
     }
 }
@@ -80,6 +84,7 @@ fun VideoViewerLandscape() {
             showControls = true,
             onToggleControls = {},
             onCloseClick = {},
+            glow = sampleVideoGlow,
         )
     }
 }
@@ -96,6 +101,7 @@ fun VideoViewerLoadingPortrait() {
             showControls = true,
             onToggleControls = {},
             onCloseClick = {},
+            glow = sampleVideoGlow,
         )
     }
 }
@@ -112,6 +118,7 @@ fun VideoViewerErrorPortrait() {
             showControls = true,
             onToggleControls = {},
             onCloseClick = {},
+            glow = sampleVideoGlow,
         )
     }
 }

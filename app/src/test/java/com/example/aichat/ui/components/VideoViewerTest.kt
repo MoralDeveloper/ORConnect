@@ -1,6 +1,9 @@
 package com.example.aichat.ui.components
 
+import android.view.TextureView
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -12,10 +15,13 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.ui.compose.state.PresentationState
 import com.example.aichat.R
 import com.example.aichat.ui.theme.AIChatTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -88,6 +94,46 @@ class VideoViewerTest {
     }
 
     @Test
+    fun ambientGlowDoesNotMoveTheVideo() {
+        setContent(onClose = {}, glow = ambientGlow(picture))
+
+        val inset = VideoViewerPictureInset.value * context.resources.displayMetrics.density
+        val root = composeTestRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val video = composeTestRule.onNodeWithContentDescription("A video", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+
+        assertEquals(root.left + inset, video.left, 0.5f)
+        assertEquals(root.right - inset, video.right, 0.5f)
+        assertTrue(video.top >= root.top + inset - 0.5f)
+        assertTrue(video.bottom <= root.bottom - inset + 0.5f)
+    }
+
+    @Test
+    fun playerSurfacePublishesItsTextureViewAndClearsItOnDispose() {
+        val show = mutableStateOf(true)
+        var surface: TextureView? = null
+        composeTestRule.setContent {
+            if (show.value) {
+                VideoPlayerSurface(
+                    player = null,
+                    presentationState = PresentationState(),
+                    onSurfaceChange = { surface = it },
+                    shutter = {},
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        assertNotNull(surface)
+        assertFalse(surface!!.isOpaque)
+        assertEquals(0f, surface!!.alpha, 0f)
+
+        composeTestRule.runOnIdle { show.value = false }
+        composeTestRule.waitForIdle()
+
+        assertNull(surface)
+    }
+
+    @Test
     fun decoderFailureTriggersSoftwareFallback() {
         assertTrue(shouldUseSoftwareDecoder(PlaybackException.ERROR_CODE_DECODING_FAILED, false))
     }
@@ -148,6 +194,7 @@ class VideoViewerTest {
         onClose: () -> Unit,
         onToggleControls: () -> Unit = {},
         showControls: Boolean = true,
+        glow: ImageBitmap? = null,
     ) {
         composeTestRule.setContent {
             AIChatTheme {
@@ -158,6 +205,7 @@ class VideoViewerTest {
                     showControls = showControls,
                     onToggleControls = onToggleControls,
                     onCloseClick = onClose,
+                    glow = glow,
                 )
             }
         }

@@ -5,6 +5,8 @@ import android.graphics.Color
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -87,6 +89,30 @@ class AmbientGlowTest {
         assertEquals(alpha(0f, 0f), alpha(100f, 400f), 0.0001f)
         assertEquals(alpha(0f, 400f), alpha(100f, 0f), 0.0001f)
         assertEquals(0f, alpha(50f, 200f), 0.0001f)
+    }
+
+    @Test
+    fun theGlowCropKeepsTheCenterForASquareDestination() {
+        val (offset, size) = ambientCenterCrop(32, 18, 100, 100)
+
+        assertEquals(IntOffset(7, 0), offset)
+        assertEquals(IntSize(18, 18), size)
+    }
+
+    @Test
+    fun theGlowCropKeepsTheCenterForAWideDestination() {
+        val (offset, size) = ambientCenterCrop(32, 18, 200, 100)
+
+        assertEquals(IntOffset(0, 1), offset)
+        assertEquals(IntSize(32, 16), size)
+    }
+
+    @Test
+    fun theGlowCropKeepsTheWholeGridAtTheSameAspectRatio() {
+        val (offset, size) = ambientCenterCrop(32, 18, 160, 90)
+
+        assertEquals(IntOffset.Zero, offset)
+        assertEquals(IntSize(32, 18), size)
     }
 
     private fun solidPicture(color: Int, width: Int, height: Int) =

@@ -1,18 +1,15 @@
 package com.example.aichat.ui.components
 
 import android.net.Uri
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import android.view.TextureView
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -22,9 +19,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -34,18 +32,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -56,13 +61,9 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
-import androidx.media3.ui.compose.material3.Player as MediaPlayer
-import androidx.media3.ui.compose.material3.buttons.PlayPauseButton
-import androidx.media3.ui.compose.material3.indicator.DurationText
-import androidx.media3.ui.compose.material3.indicator.PositionText
-import androidx.media3.ui.compose.material3.indicator.ProgressSlider
+import androidx.media3.ui.compose.state.PresentationState
 import androidx.media3.ui.compose.state.rememberErrorState
-import androidx.media3.ui.compose.text.ErrorText as PlayerErrorText
+import androidx.media3.ui.compose.state.rememberPresentationState
 import com.example.aichat.R
 
 internal const val VideoViewerScrimTag = "VideoViewerScrim"
@@ -117,6 +118,7 @@ private val decoderErrorCodes = setOf(
 )
 
 @androidx.annotation.OptIn(UnstableApi::class)
+@Suppress("DEPRECATION")
 @Composable
 fun VideoViewer(
     uri: Uri,
@@ -131,8 +133,22 @@ fun VideoViewer(
     var useSoftwareDecoder by remember(uri, mimeType) { mutableStateOf(false) }
     Dialog(
         onDismissRequest = onDismissRequest,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
     ) {
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        val transparentBarColor = MaterialTheme.colorScheme.scrim.copy(alpha = 0f).toArgb()
+        SideEffect {
+            if (window != null) {
+                window.statusBarColor = transparentBarColor
+                window.navigationBarColor = transparentBarColor
+                val controller = WindowInsetsControllerCompat(window, window.decorView)
+                controller.isAppearanceLightStatusBars = false
+                controller.isAppearanceLightNavigationBars = false
+            }
+        }
         val player = remember(uri, mimeType, useSoftwareDecoder) {
             val decoderConfiguration = videoDecoderConfiguration(useSoftwareDecoder)
             val renderersFactory = DefaultRenderersFactory(context)
@@ -184,10 +200,11 @@ fun VideoViewer(
                 player.release()
             }
         }
-        VideoViewerContent(player, preview, contentDescription, onDismissRequest)
+        VideoViewerContent(player, preview, contentDescription, onDismissRequest, uri = uri)
     }
 }
 
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 internal fun VideoViewerContent(
     player: Player,
@@ -195,8 +212,13 @@ internal fun VideoViewerContent(
     contentDescription: String,
     onCloseClick: () -> Unit,
     modifier: Modifier = Modifier,
+    uri: Uri? = null,
 ) {
     var showControls by rememberSaveable { mutableStateOf(true) }
+    val presentationState = rememberPresentationState(player)
+    var surface by remember { mutableStateOf<TextureView?>(null) }
+    val glowState = rememberVideoAmbientGlow(player, surface, preview, uri, presentationState)
+    val hasGlow by remember(glowState) { derivedStateOf { glowState.value != null } }
     VideoViewerLayout(
         player = player,
         preview = preview,
@@ -205,6 +227,10 @@ internal fun VideoViewerContent(
         onToggleControls = { showControls = !showControls },
         onCloseClick = onCloseClick,
         modifier = modifier,
+        glowProvider = { glowState.value },
+        hasGlow = hasGlow,
+        presentationState = presentationState,
+        onSurfaceChange = { surface = it },
     )
 }
 
@@ -218,13 +244,48 @@ internal fun VideoViewerLayout(
     onToggleControls: () -> Unit,
     onCloseClick: () -> Unit,
     modifier: Modifier = Modifier,
+    glow: ImageBitmap? = null,
+    glowProvider: () -> ImageBitmap? = { glow },
+    hasGlow: Boolean = glow != null,
+    presentationState: PresentationState = rememberPresentationState(player),
+    onSurfaceChange: (TextureView?) -> Unit = {},
 ) {
     val description = contentDescription
+    val lastGlow = remember { arrayOfNulls<ImageBitmap?>(1) }
+    val glowAlpha by animateFloatAsState(
+        targetValue = if (hasGlow) 1f else 0f,
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>(),
+    )
+    var backdropBounds by remember { mutableStateOf(Rect.Zero) }
+    var playerBounds by remember { mutableStateOf<Rect?>(null) }
+    val edgeMask = remember { AmbientEdgeMask() }
+    val edgeColor = MaterialTheme.colorScheme.scrim
     Box(
         modifier = modifier
             .fillMaxSize()
             .testTag(VideoViewerScrimTag)
-            .background(MaterialTheme.colorScheme.scrim)
+            .background(edgeColor)
+            .onGloballyPositioned { backdropBounds = it.boundsInRoot() }
+            .drawBehind {
+                val currentGlow = glowProvider()
+                if (currentGlow != null) {
+                    lastGlow[0] = currentGlow
+                }
+                val drawnGlow = currentGlow ?: lastGlow[0]
+                if (drawnGlow != null && glowAlpha > 0f) {
+                    drawCroppedAmbientGlow(drawnGlow, glowAlpha)
+                    playerBounds?.let { bounds ->
+                        val videoSize = presentationState.videoSizeDp
+                        val aspect = when {
+                            videoSize != null && videoSize.height > 0f -> videoSize.width / videoSize.height
+                            preview != null && preview.height > 0 -> preview.width / preview.height.toFloat()
+                            else -> 16f / 9f
+                        }
+                        val area = bounds.translate(-backdropBounds.topLeft)
+                        edgeMask.draw(this, fittedRect(area, aspect), edgeColor, glowAlpha)
+                    }
+                }
+            }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -233,97 +294,28 @@ internal fun VideoViewerLayout(
             ),
     ) {
         Box(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-            MediaPlayer(
-                player = player,
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(VideoViewerPictureInset)
                     .clip(MaterialTheme.shapes.medium)
                     .testTag(VideoViewerPlayerTag)
                     .semantics { this.contentDescription = description }
+                    .onGloballyPositioned { playerBounds = it.boundsInRoot() }
                     .clickable(
                         onClickLabel = stringResource(R.string.video_controls),
                         onClick = onToggleControls,
                     ),
-                showControls = showControls,
-                topControls = null,
-                centerControls = { slotPlayer, controlsVisible ->
-                    val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-                    AnimatedVisibility(
-                        visible = controlsVisible,
-                        enter = fadeIn(effectsSpec),
-                        exit = fadeOut(effectsSpec),
-                    ) {
-                        PlayPauseButton(
-                            player = slotPlayer,
-                            modifier = Modifier.size(64.dp),
-                            painter = {
-                                painterResource(if (showPlay) R.drawable.ic_play_arrow else R.drawable.ic_pause)
-                            },
-                            iconSize = 32.dp,
-                            contentDescription = {
-                                stringResource(if (showPlay) R.string.play_video else R.string.pause_video)
-                            },
-                            colors = IconButtonDefaults.iconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                contentColor = MaterialTheme.colorScheme.onSurface,
-                                disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ),
-                        )
-                    }
-                },
-                bottomControls = { slotPlayer, controlsVisible ->
-                    val effectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-                    AnimatedVisibility(
-                        visible = controlsVisible,
-                        enter = fadeIn(effectsSpec),
-                        exit = fadeOut(effectsSpec),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                .padding(horizontal = 16.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            PositionText(
-                                player = slotPlayer,
-                                modifier = Modifier.padding(end = 8.dp),
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Box(modifier = Modifier.weight(1f)) {
-                                ProgressSlider(slotPlayer)
-                            }
-                            DurationText(
-                                player = slotPlayer,
-                                modifier = Modifier.padding(start = 8.dp),
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                    }
-                },
-                shutter = { VideoViewerShutter(preview, player) },
-                errorOverlay = { slotPlayer ->
-                    PlayerErrorText(slotPlayer) {
-                        if (error != null) {
-                            Text(
-                                text = stringResource(R.string.video_playback_error),
-                                modifier = Modifier
-                                    .padding(horizontal = 32.dp)
-                                    .background(
-                                        MaterialTheme.colorScheme.errorContainer,
-                                        MaterialTheme.shapes.medium,
-                                    )
-                                    .padding(16.dp),
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                style = MaterialTheme.typography.bodyMedium,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
-                    }
-                },
-            )
+            ) {
+                VideoPlayerSurface(
+                    player = player,
+                    presentationState = presentationState,
+                    onSurfaceChange = onSurfaceChange,
+                    modifier = Modifier.fillMaxSize(),
+                    shutter = { VideoViewerShutter(preview, player, hasGlow) },
+                )
+                VideoViewerControls(player, showControls)
+            }
             IconButton(
                 onClick = onCloseClick,
                 modifier = Modifier.align(Alignment.TopStart).padding(VideoViewerButtonInset),
@@ -343,12 +335,18 @@ internal fun VideoViewerLayout(
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-private fun VideoViewerShutter(preview: ImageBitmap?, player: Player?) {
+private fun VideoViewerShutter(preview: ImageBitmap?, player: Player?, ambientActive: Boolean = false) {
     val errorState = rememberErrorState(player)
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            .then(
+                if (ambientActive) {
+                    Modifier
+                } else {
+                    Modifier.background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                }
+            ),
         contentAlignment = Alignment.Center,
     ) {
         preview?.let {

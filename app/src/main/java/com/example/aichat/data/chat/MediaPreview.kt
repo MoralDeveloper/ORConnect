@@ -19,6 +19,7 @@ private const val PreviewHeightPixels = 450
 private const val PreviewJpegQuality = 90
 
 private const val VideoPreviewMaxDimensionPixels = 1350
+private const val VideoFrameMicrosPerMillis = 1000L
 
 /**
  * The preview the system gives the picked item at [uri], which is the preview the input shows before the item is sent.
@@ -35,21 +36,66 @@ internal fun ContentResolver.loadMediaPreview(uri: Uri): Bitmap? = try {
 }
 
 internal fun ContentResolver.loadVideoPreview(uri: Uri): Bitmap? =
-    loadMediaPreview(uri) ?: runCatching { videoFrame(uri) }.getOrNull()
+    loadMediaPreview(uri) ?: loadVideoFrame(uri, 0L)?.toVideoPreview()
 
-private fun ContentResolver.videoFrame(uri: Uri): Bitmap? {
-    val retriever = MediaMetadataRetriever()
+internal fun ContentResolver.loadVideoFrame(
+    uri: Uri,
+    positionMs: Long,
+    maxWidth: Int? = null,
+    maxHeight: Int? = null,
+): Bitmap? {
+    if (maxWidth != null && maxHeight != null && Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) {
+        return null
+    }
     return try {
-        if (uri.scheme == "file") {
-            retriever.setDataSource(uri.path)
-        } else {
-            openFileDescriptor(uri, "r")?.use { retriever.setDataSource(it.fileDescriptor) }
+        val retriever = MediaMetadataRetriever()
+        try {
+            val dataSourceReady = when (uri.scheme) {
+                "file" -> {
+                    val path = uri.path
+                    if (path == null) {
+                        false
+                    } else {
+                        retriever.setDataSource(path)
+                        true
+                    }
+                }
+                "content" -> openFileDescriptor(uri, "r")?.use {
+                    retriever.setDataSource(it.fileDescriptor)
+                    true
+                } ?: false
+                else -> {
+                    retriever.setDataSource(uri.toString())
+                    true
+                }
+            }
+            if (dataSourceReady) {
+                val timeUs = positionMs.toVideoFrameMicros()
+                if (maxWidth != null && maxHeight != null &&
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1
+                ) {
+                    retriever.getScaledFrameAtTime(
+                        timeUs,
+                        MediaMetadataRetriever.OPTION_CLOSEST,
+                        maxWidth,
+                        maxHeight,
+                    )
+                } else {
+                    retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
+                }
+            } else {
+                null
+            }
+        } finally {
+            retriever.release()
         }
-        retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST)?.toVideoPreview()
-    } finally {
-        retriever.release()
+    } catch (failed: Exception) {
+        null
     }
 }
+
+private fun Long.toVideoFrameMicros(): Long =
+    coerceIn(0L, Long.MAX_VALUE / VideoFrameMicrosPerMillis) * VideoFrameMicrosPerMillis
 
 private fun Bitmap.toVideoPreview(): Bitmap {
     val largestDimension = maxOf(width, height)
