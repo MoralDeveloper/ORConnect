@@ -40,6 +40,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.example.aichat.R
 import com.example.aichat.data.models.ModelProvider
 import com.example.aichat.data.settings.FileParserEngine
@@ -227,6 +228,10 @@ internal fun ColumnScope.ModelSettingsContent(
 // The most of a dropdown row's text width that its value can take. The headline keeps the rest.
 private const val ValueMaxWidthFraction = 0.6f
 
+// The most height a dropdown menu can take before its items scroll. Set to show six and a half items, so the
+// half-visible item at the bottom hints that the list scrolls.
+private val MaxMenuHeight = 316.dp
+
 /**
  * A row with the value in use, such as the reasoning effort. [valueLabel] is the value shown on the row, or null for
  * none. The value is as wide as its text, but takes at most 60% of the row's text width, which is the row less its icon
@@ -304,17 +309,23 @@ internal fun <T> DropdownValueRow(
             onDismissRequest = { onMenuOpenChange(false) },
             popupPositionProvider = MenuDefaults.rememberDropdownMenuPopupPositionProvider(ValueMenuAnchor),
         ) {
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
-                options.forEachIndexed { index, option ->
-                    CheckableDropdownMenuItem(
-                        text = { Text(optionLabel(option)) },
-                        checked = option == selected,
-                        onCheckedChange = {
-                            onMenuOpenChange(false)
-                            onSelect(option)
-                        },
-                        shapes = MenuDefaults.itemShape(index, options.size),
-                    )
+            Column(
+                modifier = Modifier
+                    .heightIn(max = MaxMenuHeight)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+                    options.forEachIndexed { index, option ->
+                        CheckableDropdownMenuItem(
+                            text = { Text(optionLabel(option)) },
+                            checked = option == selected,
+                            onCheckedChange = {
+                                onMenuOpenChange(false)
+                                onSelect(option)
+                            },
+                            shapes = MenuDefaults.itemShape(index, options.size),
+                        )
+                    }
                 }
             }
         }

@@ -431,6 +431,28 @@ class ModelsRepositoryTest {
     }
 
     @Test
+    fun providersWithTheSameNameAreDisambiguatedByTheirTagVariant() {
+        val transport = FakeTransport { _, _ ->
+            endpointsJson(
+                """{"provider_name":"Mistral","tag":"mistral/contributor"}""",
+                """{"provider_name":"Mistral","tag":"mistral/zdr"}""",
+                """{"provider_name":"Google","tag":"google-vertex/global"}""",
+            )
+        }
+
+        val providers = runBlocking { ModelsRepository(settings, transport).loadProviders("a/b") }
+
+        assertEquals(
+            listOf(
+                ModelProvider("Mistral Contributor", "mistral/contributor"),
+                ModelProvider("Mistral Zdr", "mistral/zdr"),
+                ModelProvider("Google", "google-vertex/global"),
+            ),
+            providers,
+        )
+    }
+
+    @Test
     fun aFailedProvidersReadThrows() {
         val transport = FakeTransport { _, _ -> throw HttpStatusException(500) }
 

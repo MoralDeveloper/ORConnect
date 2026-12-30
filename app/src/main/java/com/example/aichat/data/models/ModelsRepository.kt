@@ -220,17 +220,33 @@ class ModelsRepository(
         endpointsOf(modelId).any { endpoint -> nativeTool in (endpoint.nativeTools ?: emptyMap()) }
 
     /**
-     * The providers that serve [modelId], one for each endpoint tag, in the order the endpoints are listed. Throws
-     * [IOException] when the list cannot be read, and [SerializationException] when its response is not the expected
-     * shape.
+     * The providers that serve [modelId], one for each endpoint tag, in the order the endpoints are listed. When
+     * several endpoints share the same provider name, the tag variant is appended to tell them apart, such as
+     * "Mistral Contributor" and "Mistral Zdr" for `mistral/contributor` and `mistral/zdr`. Throws [IOException] when
+     * the list cannot be read, and [SerializationException] when its response is not the expected shape.
      */
-    suspend fun loadProviders(modelId: String): List<ModelProvider> =
-        endpointsOf(modelId)
+    suspend fun loadProviders(modelId: String): List<ModelProvider> {
+        val providers = endpointsOf(modelId)
             .mapNotNull { endpoint ->
                 val tag = endpoint.tag ?: return@mapNotNull null
                 ModelProvider(name = endpoint.providerName ?: tag, tag = tag)
             }
             .distinctBy { it.tag }
+        val duplicateNames = providers.groupingBy { it.name }.eachCount().filterValues { it > 1 }.keys
+        return providers.map { provider ->
+            if (provider.name in duplicateNames) {
+                val variant = provider.tag.substringAfter('/', "").replace('-', ' ').capitalizeWords()
+                provider.copy(name = "${provider.name} $variant".trim())
+            } else {
+                provider
+            }
+        }
+    }
+
+    private fun String.capitalizeWords(): String =
+        split(' ').joinToString(" ") { word ->
+            word.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+        }
 
     /**
      * The endpoints of [modelId]. The list is public, so no key is sent. Throws [IOException] when it cannot be read,
