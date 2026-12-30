@@ -183,7 +183,6 @@ fun MainScreen(
             onDeleteReply = viewModel::onDeleteReply,
             onEditMessage = viewModel::onEditMessage,
             onDeleteMessage = viewModel::onDeleteMessage,
-            onResendMessage = viewModel::onResendMessage,
             onAddModelOpenChange = viewModel::onAddModelOpenChange,
             onModelMenuOpenChange = viewModel::onModelMenuOpenChange,
             onModelRemove = viewModel::onModelRemove,
@@ -325,7 +324,6 @@ fun MainContent(
     onDeleteReply: () -> Unit = {},
     onEditMessage: (Int) -> Unit = {},
     onDeleteMessage: (Int) -> Unit = {},
-    onResendMessage: (Int) -> Unit = {},
 ) {
     val density = LocalDensity.current
     var headerHeight by remember { mutableStateOf(0.dp) }
@@ -364,7 +362,6 @@ fun MainContent(
                             onDeleteReply = onDeleteReply,
                             onEditMessage = onEditMessage,
                             onDeleteMessage = onDeleteMessage,
-                            onResendMessage = onResendMessage,
                             topInset = headerHeight + MessageSpacing,
                             bottomInset = inputBarHeight + ConversationBottomSpacing,
                             modifier = Modifier.fillMaxSize(),
@@ -440,7 +437,6 @@ private fun Conversation(
     onDeleteReply: () -> Unit,
     onEditMessage: (Int) -> Unit,
     onDeleteMessage: (Int) -> Unit,
-    onResendMessage: (Int) -> Unit,
     topInset: Dp,
     bottomInset: Dp,
     modifier: Modifier = Modifier,
@@ -550,7 +546,6 @@ private fun Conversation(
                     onDeleteReply = onDeleteReply,
                     onEditMessage = { onEditMessage(position) },
                     onDeleteMessage = { onDeleteMessage(position) },
-                    onResendMessage = { onResendMessage(position) },
                     modifier = if (position == lastIndex) {
                         Modifier.onSizeChanged { lastItemHeight = it.height }
                     } else {
@@ -648,7 +643,6 @@ private fun MessageBubble(
     onDeleteReply: () -> Unit = {},
     onEditMessage: () -> Unit = {},
     onDeleteMessage: () -> Unit = {},
-    onResendMessage: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (message.role == ChatRole.USER) {
@@ -659,7 +653,7 @@ private fun MessageBubble(
             mutationsEnabled = userMutationsEnabled,
             onEdit = onEditMessage,
             onDelete = onDeleteMessage,
-            onResend = onResendMessage,
+            onResend = onRetryReply,
             modifier = modifier,
         )
     } else {
@@ -765,46 +759,48 @@ internal fun UserMessageMenu(
     Box(modifier = modifier) {
         content()
         DropdownMenuPopup(expanded = expanded, onDismissRequest = { onExpandedChange(false) }) {
-            DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
-                UserMessageMenuItem(
-                    icon = R.drawable.ic_content_copy,
-                    label = R.string.copy_message,
-                    index = 0,
-                    onClick = {
-                        onExpandedChange(false)
-                        onCopy()
-                    },
-                )
-                UserMessageMenuItem(
-                    icon = R.drawable.ic_edit,
-                    label = R.string.edit_message,
-                    index = 1,
-                    enabled = actionsEnabled,
-                    onClick = {
-                        onExpandedChange(false)
-                        onEdit()
-                    },
-                )
-                UserMessageMenuItem(
-                    icon = R.drawable.ic_delete,
-                    label = R.string.delete_message,
-                    index = 2,
-                    enabled = actionsEnabled,
-                    onClick = {
-                        onExpandedChange(false)
-                        onDelete()
-                    },
-                )
-                UserMessageMenuItem(
-                    icon = R.drawable.ic_cached,
-                    label = R.string.resend_message,
-                    index = 3,
-                    enabled = actionsEnabled,
-                    onClick = {
-                        onExpandedChange(false)
-                        onResend()
-                    },
-                )
+            DisableSelection {
+                DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+                    UserMessageMenuItem(
+                        icon = R.drawable.ic_content_copy,
+                        label = R.string.copy_message,
+                        index = 0,
+                        onClick = {
+                            onExpandedChange(false)
+                            onCopy()
+                        },
+                    )
+                    UserMessageMenuItem(
+                        icon = R.drawable.ic_edit,
+                        label = R.string.edit_message,
+                        index = 1,
+                        enabled = actionsEnabled,
+                        onClick = {
+                            onExpandedChange(false)
+                            onEdit()
+                        },
+                    )
+                    UserMessageMenuItem(
+                        icon = R.drawable.ic_delete,
+                        label = R.string.delete_message,
+                        index = 2,
+                        enabled = actionsEnabled,
+                        onClick = {
+                            onExpandedChange(false)
+                            onDelete()
+                        },
+                    )
+                    UserMessageMenuItem(
+                        icon = R.drawable.ic_cached,
+                        label = R.string.resend_message,
+                        index = 3,
+                        enabled = actionsEnabled,
+                        onClick = {
+                            onExpandedChange(false)
+                            onResend()
+                        },
+                    )
+                }
             }
         }
     }

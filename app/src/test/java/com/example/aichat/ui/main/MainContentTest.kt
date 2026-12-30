@@ -208,6 +208,21 @@ class MainContentTest {
     }
 
     @Test
+    fun holdingCopyInSentMessageMenuDoesNotCrash() {
+        setMain(MainUiState(messages = listOf(ChatMessage(ChatRole.USER, "What is Kotlin?"))))
+        composeTestRule.onNodeWithText("What is Kotlin?").performTouchInput { longClick() }
+
+        composeTestRule.onNodeWithText(context.getString(R.string.copy_message)).performTouchInput {
+            down(center)
+            advanceEventTime(1_000)
+            cancel()
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText(context.getString(R.string.copy_message)).assertIsDisplayed()
+    }
+
+    @Test
     fun copyingASentMessageCopiesItsTextAndClosesTheMenu() {
         setMain(MainUiState(messages = listOf(ChatMessage(ChatRole.USER, "What is Kotlin?"))))
         composeTestRule.onNodeWithText("What is Kotlin?").performTouchInput { longClick() }
@@ -221,10 +236,9 @@ class MainContentTest {
     }
 
     @Test
-    fun sentMessageActionsReceiveTheHeldMessagePosition() {
+    fun sentMessageEditAndDeleteActionsReceiveTheHeldMessagePosition() {
         var edited: Int? = null
         var deleted: Int? = null
-        var resent: Int? = null
         setMain(
             MainUiState(
                 messages = listOf(
@@ -235,19 +249,37 @@ class MainContentTest {
             ),
             onEditMessage = { edited = it },
             onDeleteMessage = { deleted = it },
-            onResendMessage = { resent = it },
         )
 
         composeTestRule.onNodeWithText("Second").performTouchInput { longClick() }
         composeTestRule.onNodeWithText(context.getString(R.string.edit_message)).performClick()
         composeTestRule.onNodeWithText("Second").performTouchInput { longClick() }
         composeTestRule.onNodeWithText(context.getString(R.string.delete_message)).performClick()
-        composeTestRule.onNodeWithText("Second").performTouchInput { longClick() }
-        composeTestRule.onNodeWithText(context.getString(R.string.resend_message)).performClick()
 
         assertEquals(2, edited)
         assertEquals(2, deleted)
-        assertEquals(2, resent)
+    }
+
+    @Test
+    fun resendingASentMessageUsesTheReplyRetryActionAndClosesTheMenu() {
+        var retryCount = 0
+        setMain(
+            MainUiState(
+                messages = listOf(
+                    ChatMessage(ChatRole.USER, "What is Kotlin?"),
+                    ChatMessage(ChatRole.ASSISTANT, "A programming language."),
+                ),
+                currentChatId = "completed",
+            ),
+            onRetryReply = { retryCount++ },
+        )
+
+        composeTestRule.onNodeWithText("What is Kotlin?").performTouchInput { longClick() }
+        composeTestRule.onNodeWithText(context.getString(R.string.resend_message)).performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(1, retryCount)
+        composeTestRule.onAllNodesWithText(context.getString(R.string.resend_message)).assertCountEquals(0)
     }
 
     @Test
@@ -850,7 +882,6 @@ class MainContentTest {
         onDeleteReply: () -> Unit = {},
         onEditMessage: (Int) -> Unit = {},
         onDeleteMessage: (Int) -> Unit = {},
-        onResendMessage: (Int) -> Unit = {},
     ): (MainUiState) -> Unit {
         var state by mutableStateOf(uiState)
         composeTestRule.setContent {
@@ -870,7 +901,6 @@ class MainContentTest {
                         onDeleteReply = onDeleteReply,
                         onEditMessage = onEditMessage,
                         onDeleteMessage = onDeleteMessage,
-                        onResendMessage = onResendMessage,
                     )
                 }
             }

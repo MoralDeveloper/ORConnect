@@ -572,9 +572,89 @@ class MainViewModelTest {
 
         val state = viewModel.uiState.value
         assertEquals("Hi", state.inputText)
+        assertEquals(0, state.editingMessageIndex)
         assertEquals(messages, state.messages)
         assertEquals(listOf(media), state.pickedMedia)
         assertEquals("Hi", settings.loadInputDrafts()[state.currentChatId])
+    }
+
+    @Test
+    fun sendingAnEditedMessageReplacesItAndRegeneratesItsReply() {
+        viewModel.onModelSelect(GPT)
+        chatService.reply = flowOf("First answer")
+        viewModel.onInputChange("First")
+        viewModel.onSend()
+        chatService.reply = flowOf("Second answer")
+        viewModel.onInputChange("Second")
+        viewModel.onSend()
+        viewModel.onEditMessage(0)
+        viewModel.onInputChange("Edited first")
+        chatService.reply = flowOf("Edited answer")
+
+        viewModel.onSend()
+
+        val edited = ChatMessage(ChatRole.USER, "Edited first")
+        val expected = listOf(edited, ChatMessage(ChatRole.ASSISTANT, "Edited answer"))
+        val state = viewModel.uiState.value
+        assertEquals(expected, state.messages)
+        assertEquals(listOf(edited), chatService.requests.last().messages)
+        assertEquals(3, chatService.requests.size)
+        assertFalse(chatService.requests.last().nameChat)
+        assertEquals("", state.inputText)
+        assertNull(state.editingMessageIndex)
+        assertEquals(expected, savedMessagesOf(state.chats.single().id))
+    }
+
+    @Test
+    fun anEditedSendWithoutAModelKeepsTheConversationAndEditDraft() {
+        viewModel.onModelSelect(GPT)
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        val messages = viewModel.uiState.value.messages
+        viewModel.onModelRemove()
+        viewModel.onEditMessage(0)
+        viewModel.onInputChange("Edited")
+
+        viewModel.onSend()
+
+        val state = viewModel.uiState.value
+        assertEquals(ReplyError.NoModelSelected, state.replyError)
+        assertEquals(messages, state.messages)
+        assertEquals("Edited", state.inputText)
+        assertEquals(0, state.editingMessageIndex)
+        assertEquals(1, chatService.requests.size)
+    }
+
+    @Test
+    fun openingAnotherChatCancelsThePendingEdit() {
+        viewModel.onModelSelect(GPT)
+        chatService.reply = flowOf("First answer")
+        viewModel.onInputChange("First")
+        viewModel.onSend()
+        val firstChatId = requireNotNull(viewModel.uiState.value.currentChatId)
+        viewModel.onNewChat()
+        chatService.reply = flowOf("Second answer")
+        viewModel.onInputChange("Second")
+        viewModel.onSend()
+        val secondChatId = requireNotNull(viewModel.uiState.value.currentChatId)
+        viewModel.onChatSelect(firstChatId)
+        viewModel.onEditMessage(0)
+
+        viewModel.onChatSelect(secondChatId)
+
+        assertNull(viewModel.uiState.value.editingMessageIndex)
+        chatService.reply = flowOf("Follow-up answer")
+        viewModel.onInputChange("Follow-up")
+        viewModel.onSend()
+        assertEquals(
+            listOf(
+                ChatMessage(ChatRole.USER, "Second"),
+                ChatMessage(ChatRole.ASSISTANT, "Second answer"),
+                ChatMessage(ChatRole.USER, "Follow-up"),
+                ChatMessage(ChatRole.ASSISTANT, "Follow-up answer"),
+            ),
+            viewModel.uiState.value.messages,
+        )
     }
 
     @Test
@@ -597,21 +677,20 @@ class MainViewModelTest {
     }
 
     @Test
-    fun resendingASentMessageAppendsTheExactMessageAndStreamsANewReply() {
+    fun retryingPreservesTheDraftWithoutDuplicatingTheSentMessage() {
         viewModel.onModelSelect(VISION)
         viewModel.onMediaSelected(listOf(Uri.parse("content://media/picker/0/item/sent")))
         viewModel.onInputChange("Hi")
         viewModel.onSend()
         val originalMessages = viewModel.uiState.value.messages
-        val selected = originalMessages.first()
         val draftMedia = Uri.parse("content://media/picker/0/item/draft")
         viewModel.onMediaSelected(listOf(draftMedia))
         viewModel.onInputChange("Draft")
         chatService.reply = flowOf("Again")
 
-        viewModel.onResendMessage(0)
+        viewModel.onRetryReply()
 
-        val history = originalMessages + selected
+        val history = originalMessages.dropLast(1)
         val state = viewModel.uiState.value
         assertEquals(history, chatService.requests.last().messages)
         assertEquals(history + ChatMessage(ChatRole.ASSISTANT, "Again"), state.messages)
@@ -623,14 +702,14 @@ class MainViewModelTest {
     }
 
     @Test
-    fun resendingWithoutAModelKeepsTheConversationAndReportsTheProblem() {
+    fun retryingWithoutAModelKeepsTheConversationAndReportsTheProblem() {
         viewModel.onModelSelect(GPT)
         viewModel.onInputChange("Hi")
         viewModel.onSend()
         val messages = viewModel.uiState.value.messages
         viewModel.onModelRemove()
 
-        viewModel.onResendMessage(0)
+        viewModel.onRetryReply()
 
         assertEquals(ReplyError.NoModelSelected, viewModel.uiState.value.replyError)
         assertEquals(messages, viewModel.uiState.value.messages)
@@ -648,7 +727,6 @@ class MainViewModelTest {
         listOf(-1, 1, 99).forEach { index ->
             viewModel.onEditMessage(index)
             viewModel.onDeleteMessage(index)
-            viewModel.onResendMessage(index)
         }
 
         assertEquals("Draft", viewModel.uiState.value.inputText)
@@ -657,7 +735,7 @@ class MainViewModelTest {
     }
 
     @Test
-    fun sentMessageActionsAreIgnoredWhileAResendIsStreaming() {
+    fun sentMessageActionsAreIgnoredWhileARetryIsStreaming() {
         viewModel.onModelSelect(GPT)
         viewModel.onInputChange("Hi")
         viewModel.onSend()
@@ -665,13 +743,13 @@ class MainViewModelTest {
             emit("Partial")
             awaitCancellation()
         }
-        viewModel.onResendMessage(0)
+        viewModel.onRetryReply()
         val messages = viewModel.uiState.value.messages
         val input = viewModel.uiState.value.inputText
 
         viewModel.onEditMessage(0)
         viewModel.onDeleteMessage(0)
-        viewModel.onResendMessage(0)
+        viewModel.onRetryReply()
 
         assertEquals(messages, viewModel.uiState.value.messages)
         assertEquals(input, viewModel.uiState.value.inputText)

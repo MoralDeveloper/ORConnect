@@ -108,6 +108,7 @@ data class MainUiState(
     val inputText: String = "",
     /** Images and videos picked from the Gallery item of the plus menu, in the order they were picked. */
     val pickedMedia: List<Uri> = emptyList(),
+    val editingMessageIndex: Int? = null,
     /**
      * Random value picked when the ViewModel is created, so each app launch shows a different subtitle. The
      * screen maps it onto the localized subtitle list, which keeps the choice stable across recompositions.
@@ -427,8 +428,9 @@ class MainViewModel(
     fun onEditMessage(index: Int) {
         val state = _uiState.value
         val message = state.messages.getOrNull(index)
-        if (state.replying || message?.role != ChatRole.USER) return
-        onInputChange(message.content)
+        if (state.replying || state.currentChatId == null || message?.role != ChatRole.USER) return
+        setDraft(state.currentChatId, message.content)
+        _uiState.update { it.copy(inputText = message.content, editingMessageIndex = index) }
     }
 
     /** Adds the media chosen in the photo picker after the media picked earlier. An item is listed only once. */
@@ -451,6 +453,9 @@ class MainViewModel(
         val state = _uiState.value
         val text = state.inputText.trim()
         if (text.isEmpty() || state.replying) return
+        val editingIndex = state.editingMessageIndex?.takeIf { index ->
+            state.messages.getOrNull(index)?.role == ChatRole.USER
+        }
 
         val model = state.selectedModel
         val apiKey = settingsRepository.loadOpenRouterKey()
@@ -483,7 +488,7 @@ class MainViewModel(
                 val videos = media.filter { it.kind == MediaKind.Video }
                 val audios = media.filter { it.kind == MediaKind.Audio }
                 val files = media.filter { it.kind == MediaKind.File }
-                val history = state.messages + ChatMessage(
+                val history = state.messages.take(editingIndex ?: state.messages.size) + ChatMessage(
                     ChatRole.USER,
                     text,
                     images = pictures.map { it.reference },
@@ -501,6 +506,7 @@ class MainViewModel(
                     it.copy(
                         inputText = "",
                         pickedMedia = emptyList(),
+                        editingMessageIndex = null,
                         messages = history + ChatMessage(ChatRole.ASSISTANT, ""),
                         currentChatId = chatId,
                     )
@@ -516,7 +522,14 @@ class MainViewModel(
                     _uiState.update { it.copy(messages = sentHistory + ChatMessage(ChatRole.ASSISTANT, "")) }
                     saveChat(chatId, sentHistory, model)
                 }
-                streamReply(apiKey, model, state, sentHistory, chatId)
+                streamReply(
+                    apiKey,
+                    model,
+                    state,
+                    sentHistory,
+                    chatId,
+                    offerChatTitle = editingIndex == null,
+                )
             } finally {
                 // Also runs when the reply is stopped while the picked files are read or the reply streams in.
                 _uiState.update { it.copy(replying = false) }
@@ -549,21 +562,6 @@ class MainViewModel(
         startReply(state, chatId, history, model, apiKey)
     }
 
-    fun onResendMessage(index: Int) {
-        val state = _uiState.value
-        val chatId = state.currentChatId
-        val message = state.messages.getOrNull(index)
-        if (state.replying || chatId == null || message?.role != ChatRole.USER) return
-        val model = state.selectedModel
-        val apiKey = settingsRepository.loadOpenRouterKey()
-        if (model == null || apiKey.isBlank()) {
-            val problem = if (model == null) ReplyError.NoModelSelected else ReplyError.MissingApiKey
-            _uiState.update { it.copy(replyError = problem) }
-            return
-        }
-        startReply(state, chatId, state.messages + message, model, apiKey)
-    }
-
     private fun startReply(
         state: MainUiState,
         chatId: String,
@@ -575,6 +573,7 @@ class MainViewModel(
             it.copy(
                 replying = true,
                 replyError = null,
+                editingMessageIndex = null,
                 messages = history + ChatMessage(ChatRole.ASSISTANT, ""),
             )
         }
@@ -606,7 +605,7 @@ class MainViewModel(
         if (state.replying || chatId == null || message?.role != ChatRole.USER) return
         val messages = state.messages.filterIndexed { position, _ -> position != index }
         val model = state.selectedModel ?: state.chats.firstOrNull { it.id == chatId }?.model
-        _uiState.update { it.copy(messages = messages, replyError = null) }
+        _uiState.update { it.copy(messages = messages, replyError = null, editingMessageIndex = null) }
         viewModelScope.launch { saveChat(chatId, messages, model) }
     }
 
@@ -1042,7 +1041,13 @@ class MainViewModel(
         if (_uiState.value.replying) return
         settingsRepository.saveOpenChatId(null)
         _uiState.update {
-            it.copy(messages = emptyList(), currentChatId = null, replyError = null, inputText = draftOf(null))
+            it.copy(
+                messages = emptyList(),
+                currentChatId = null,
+                replyError = null,
+                inputText = draftOf(null),
+                editingMessageIndex = null,
+            )
         }
         showModel(settingsRepository.loadSelectedModel())
     }
@@ -1070,6 +1075,7 @@ class MainViewModel(
                 currentChatId = chat.id,
                 replyError = null,
                 inputText = draftOf(chat.id),
+                editingMessageIndex = null,
             )
         }
         settingsRepository.saveOpenChatId(chat.id)
@@ -1112,7 +1118,13 @@ class MainViewModel(
             }
             _uiState.update { state ->
                 if (state.currentChatId == chatId) {
-                    state.copy(chats = chats, messages = emptyList(), currentChatId = null, replyError = null)
+                    state.copy(
+                        chats = chats,
+                        messages = emptyList(),
+                        currentChatId = null,
+                        replyError = null,
+                        editingMessageIndex = null,
+                    )
                 } else {
                     state.copy(chats = chats)
                 }
