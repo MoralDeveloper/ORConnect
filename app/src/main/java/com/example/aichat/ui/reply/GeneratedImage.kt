@@ -2,6 +2,8 @@ package com.example.aichat.ui.reply
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.security.MessageDigest
+import java.util.Base64
 
 /** The info string of a fence that starts a generated image block. */
 internal const val GeneratedImageInfo = "generated-image"
@@ -44,6 +46,28 @@ internal fun GeneratedImage.toJson(): String = Json.encodeToString(this)
 /** The base64 payload of a data URL, or null when the URL has none. */
 internal fun GeneratedImage.base64Payload(): String? =
     url.substringAfter(Base64Marker, missingDelimiterValue = "").takeIf { it.isNotEmpty() }
+
+internal val GeneratedImage.mimeType: String
+    get() = url.removePrefix("data:").substringBefore(';')
+
+internal val GeneratedImage.fileExtension: String
+    get() = when (mimeType) {
+        "image/jpeg" -> "jpg"
+        "image/png" -> "png"
+        "image/webp" -> "webp"
+        "image/gif" -> "gif"
+        else -> "img"
+    }
+
+internal val GeneratedImage.cacheId: String
+    get() = MessageDigest.getInstance("SHA-256")
+        .digest(url.toByteArray())
+        .joinToString("") { "%02x".format(it) }
+
+internal fun GeneratedImage.bytes(): ByteArray? {
+    val payload = base64Payload() ?: return null
+    return runCatching { Base64.getMimeDecoder().decode(payload) }.getOrNull()?.takeIf { it.isNotEmpty() }
+}
 
 /**
  * Removes the generated image blocks from [text], so the image data is not sent back to the model. A block is written

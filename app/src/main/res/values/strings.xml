@@ -170,6 +170,17 @@
     <string name="shell_collapse">Hide command and output</string>
     <string name="shell_no_output">No output</string>
     <string name="generated_image_description">Generated image</string>
+    <string name="download_image">Download</string>
+    <string name="share_image">Share</string>
+    <string name="image_options">Image options</string>
+    <string name="image_copied">Image copied</string>
+    <string name="image_copy_error">Couldn\'t copy the image</string>
+    <string name="image_downloaded">Image saved to Downloads</string>
+    <string name="image_download_error">Couldn\'t save the image</string>
+    <string name="image_share_error">Couldn\'t share the image</string>
+    <string name="download_permission_rationale">Allow storage access to save this image to Downloads.</string>
+    <string name="download_permission_denied">Allow storage access when prompted, or enable it in Settings to save images to Downloads.</string>
+    <string name="continue_action">Continue</string>
     <string name="sent_image_description">Sent image</string>
     <string name="sent_video_description">Sent video</string>
     <string name="view_image">View image</string>

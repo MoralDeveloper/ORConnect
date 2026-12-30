@@ -1,6 +1,7 @@
 package com.example.aichat.ui.reply
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -63,6 +64,17 @@ class GeneratedImageTest {
         val text = "Listed:\n\n```shell-command\n{\"commands\":[\"ls\"]}\n```\n\nDone."
 
         assertEquals(text, withoutGeneratedImages(text))
+    }
+
+    @Test
+    fun aLargeImageUrlHasASmallStableCacheId() {
+        val image = GeneratedImage("data:image/png;base64," + "A".repeat(1_000_000))
+
+        val id = image.cacheId
+
+        assertEquals(64, id.length)
+        assertEquals(id, image.cacheId)
+        assertNotEquals(id, GeneratedImage(image.url + "A").cacheId)
     }
 
     @Test

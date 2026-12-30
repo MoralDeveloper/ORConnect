@@ -33,11 +33,51 @@ fun ReplyImageLandscape() {
     }
 }
 
+@PreviewTest
+@Preview(showBackground = true, widthDp = 360, heightDp = 480)
 @Composable
-private fun ImagePreview(image: GeneratedImage) {
+fun ReplyImageMenuOpenPortrait() {
+    AIChatTheme {
+        ImagePreview(GeneratedImage(SampleImageUrl), menuExpanded = true)
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 640, heightDp = 480)
+@Composable
+fun ReplyImageMenuOpenLandscape() {
+    AIChatTheme {
+        ImagePreview(GeneratedImage(SampleImageUrl), menuExpanded = true)
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 360, heightDp = 480)
+@Composable
+fun ReplyImageDownloadPermissionRationale() {
+    AIChatTheme {
+        DownloadPermissionDialogContent(DownloadPermissionDialog.Rationale)
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 360, heightDp = 480)
+@Composable
+fun ReplyImageDownloadPermissionDenied() {
+    AIChatTheme {
+        DownloadPermissionDialogContent(DownloadPermissionDialog.Denied)
+    }
+}
+
+@Composable
+private fun ImagePreview(image: GeneratedImage, menuExpanded: Boolean = false) {
     Surface(color = MaterialTheme.colorScheme.surface) {
         Column(modifier = Modifier.padding(16.dp)) {
-            ReplyImage(image, immediate = true)
+            ReplyImageContent(
+                bitmap = prewarmGeneratedImage(image),
+                ratio = image.aspectRatio,
+                menuExpanded = menuExpanded,
+            )
         }
     }
 }

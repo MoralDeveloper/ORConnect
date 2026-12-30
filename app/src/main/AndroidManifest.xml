@@ -4,6 +4,9 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
 
     <!-- The app still runs on devices without a camera. -->
     <uses-feature
@@ -32,7 +35,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Exposes the photos taken in the camera sheet to the content resolver, which reads the attached media. -->
+        <!-- Exposes camera photos and generated images selected for copying through content:// URIs. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
