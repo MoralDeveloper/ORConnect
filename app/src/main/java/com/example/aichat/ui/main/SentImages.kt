@@ -25,7 +25,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -35,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.example.aichat.R
 import com.example.aichat.data.chat.ChatAttachments
 import com.example.aichat.data.chat.PictureSize
+import com.example.aichat.data.chat.loadMediaPreview
 import com.example.aichat.ui.components.ImageViewer
 import com.example.aichat.ui.components.VideoViewer
 import com.example.aichat.ui.components.decodeDownsampledImage
@@ -147,10 +150,24 @@ internal fun SentVideo(
 ) {
     val attachments = LocalChatAttachments.current
     val videoUri = attachments?.playableUri(reference)
-    val frame by produceState<ImageBitmap?>(initialValue = preview?.let { SentImageCache[it] }, preview, attachments) {
-        value = preview?.let { reference ->
-            SentImageCache[reference] ?: withContext(Dispatchers.Default) {
-                decodeSentImageFile(attachments, reference)
+    val context = LocalContext.current
+    val frame by produceState<ImageBitmap?>(
+        initialValue = preview?.let { SentImageCache[it] },
+        preview,
+        attachments,
+        videoUri,
+    ) {
+        value = if (preview != null) {
+            SentImageCache[preview] ?: withContext(Dispatchers.Default) {
+                decodeSentImageFile(attachments, preview)
+            }
+        } else {
+            withContext(Dispatchers.IO) {
+                videoUri?.let {
+                    runCatching {
+                        context.contentResolver.loadMediaPreview(it)?.asImageBitmap()
+                    }.getOrNull()
+                }
             }
         }
     }

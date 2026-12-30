@@ -9,6 +9,3 @@ data object MainRoute : NavKey
 /** Settings, opened from the settings button on the main screen. */
 @Serializable
 data object SettingsRoute : NavKey
-
-@Serializable
-data object VideoRoute : NavKey

@@ -11,10 +11,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.example.aichat.data.models.ModelProvider
+import com.example.aichat.data.models.ParameterDescriptor
 import com.example.aichat.data.settings.FileParserEngine
 import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.ui.components.ModalSideSheetContent
 import com.example.aichat.ui.theme.AIChatTheme
+import kotlinx.serialization.json.JsonPrimitive
 
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
@@ -132,6 +134,45 @@ fun ModelSettingsSamplingErrorPortrait() {
     }
 }
 
+private val SampleVideoParameters = mapOf(
+    "duration" to ParameterDescriptor(
+        type = "enum",
+        values = listOf(JsonPrimitive(4), JsonPrimitive(8)),
+        default = JsonPrimitive(4),
+    ),
+    "seed" to ParameterDescriptor(type = "integer"),
+)
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun ModelSettingsVideoParametersPortrait() {
+    AIChatTheme {
+        ModelSettingsOnScreen(
+            videoParameters = SampleVideoParameters,
+            videoParameterValues = mapOf("duration" to "8", "seed" to "42"),
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun ModelSettingsVideoParametersLandscape() {
+    AIChatTheme {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
+            ModalSideSheetContent(headline = "Model Settings", onCloseClick = {}) {
+                VideoParameterSection(
+                    parameters = SampleVideoParameters,
+                    values = mapOf("duration" to "8", "seed" to "42"),
+                    enabled = true,
+                    onValueChange = { _, _ -> },
+                )
+            }
+        }
+    }
+}
+
 // Places the sheet panel at the end edge, as the dialog does on screen.
 @Composable
 private fun ModelSettingsOnScreen(
@@ -149,6 +190,8 @@ private fun ModelSettingsOnScreen(
     fileParserMenuOpen: Boolean = false,
     samplingParameters: List<String> = emptyList(),
     sampling: ModelSamplingSettings = ModelSamplingSettings(),
+    videoParameters: Map<String, ParameterDescriptor> = emptyMap(),
+    videoParameterValues: Map<String, String> = emptyMap(),
 ) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
         ModalSideSheetContent(headline = "Model Settings", onCloseClick = {}) {
@@ -178,6 +221,9 @@ private fun ModelSettingsOnScreen(
                 sampling = sampling,
                 samplingParameters = samplingParameters,
                 onSamplingChange = {},
+                videoParameters = videoParameters,
+                videoParameterValues = videoParameterValues,
+                onVideoParameterChange = { _, _ -> },
             )
         }
     }

@@ -2,6 +2,7 @@ package com.example.aichat.ui.main
 
 import android.content.Context
 import android.net.Uri
+import androidx.lifecycle.SavedStateHandle
 import com.example.aichat.data.chat.ChatAttachments
 import com.example.aichat.data.chat.ChatHistoryRepository
 import com.example.aichat.data.chat.ChatInterruptedException
@@ -14,10 +15,13 @@ import com.example.aichat.data.chat.PictureSize
 import com.example.aichat.data.chat.SavedChat
 import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.models.ModelArchitecture
+import com.example.aichat.data.models.ModalityDescriptor
 import com.example.aichat.data.models.ModelProvider
 import com.example.aichat.data.models.ModelReasoning
 import com.example.aichat.data.models.ModelsTransport
 import com.example.aichat.data.models.OpenRouterModel
+import com.example.aichat.data.models.ParameterDescriptor
+import com.example.aichat.data.models.VideoGenerationCapabilities
 import com.example.aichat.data.settings.DefaultWebFetchMaxContentTokens
 import com.example.aichat.data.settings.DefaultWebFetchMaxUses
 import com.example.aichat.data.settings.FileParserEngine
@@ -30,6 +34,10 @@ import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.data.settings.WebSearchMode
 import com.example.aichat.data.settings.WebSearchModeCatalog
 import com.example.aichat.data.settings.testSecretCipher
+import com.example.aichat.data.video.VideoGenerationRequest
+import com.example.aichat.data.video.VideoGenerationService
+import com.example.aichat.data.video.VideoJob
+import com.example.aichat.data.video.VideoJobStatus
 import com.example.aichat.ui.components.pngBytes
 import com.example.aichat.ui.components.pngDataUrl
 import com.example.aichat.ui.reply.GeneratedImage
@@ -43,6 +51,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -56,6 +65,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import java.io.File
 import java.io.IOException
+import java.io.OutputStream
 import java.util.Base64
 import kotlin.random.Random
 
@@ -83,6 +93,9 @@ class MainViewModelTest {
         random: Random = Random.Default,
         modelsTransport: ModelsTransport = CatalogTransport(EmptyCatalog),
         readMedia: (Uri) -> MediaRead = { uri -> readyPicture("${uri.lastPathSegment}") },
+        videoService: VideoGenerationService? = null,
+        savedStateHandle: SavedStateHandle = SavedStateHandle(),
+        videoPollDelay: suspend (Long) -> Unit = {},
     ) = MainViewModel(
         settingsRepository,
         chatService,
@@ -93,6 +106,10 @@ class MainViewModelTest {
         random,
         storageDispatcher = Dispatchers.Unconfined,
         imageDispatcher = Dispatchers.Unconfined,
+        videoService = videoService,
+        savedStateHandle = savedStateHandle,
+        videoWorkDispatcher = Dispatchers.Unconfined,
+        videoPollDelay = videoPollDelay,
     )
 
     @Test
@@ -2637,6 +2654,183 @@ class MainViewModelTest {
         assertTrue(unsaved.uiState.value.chats.isEmpty())
     }
 
+    @Test
+    fun videoSendUsesTheSelectedParametersAndPersistsTheGeneratedMessage() {
+        val service = FakeVideoGenerationService()
+        val viewModel = newViewModel(videoService = service)
+        viewModel.onModelSelect(VIDEO_GENERATION)
+        viewModel.onVideoParameterChange("duration", "8")
+        viewModel.onInputChange("A fox in the snow")
+
+        viewModel.onSend()
+
+        assertEquals(1, service.submissions.size)
+        val request = service.submissions.single().first
+        assertEquals(VIDEO_GENERATION.id, request.model)
+        assertEquals("A fox in the snow", request.prompt)
+        assertEquals(JsonPrimitive(8), request.parameters["duration"])
+        val messages = viewModel.uiState.value.messages
+        assertEquals(2, messages.size)
+        assertEquals(ChatRole.USER, messages[0].role)
+        assertEquals(ChatRole.ASSISTANT, messages[1].role)
+        assertEquals(1, messages[1].generatedVideos.size)
+        assertEquals(messages, savedMessagesOf(viewModel.uiState.value.currentChatId!!))
+        assertFalse(viewModel.uiState.value.replying)
+    }
+
+    @Test
+    fun videoSendRejectsPickedMediaWithoutSubmitting() {
+        val service = FakeVideoGenerationService()
+        val viewModel = newViewModel(videoService = service)
+        viewModel.onModelSelect(VIDEO_GENERATION)
+        viewModel.onMediaSelected(listOf(Uri.parse("content://picked/image")))
+        viewModel.onInputChange("A fox")
+
+        viewModel.onSend()
+
+        assertEquals(0, service.submissions.size)
+        assertEquals(ReplyError.VideoMediaNotSupported, viewModel.uiState.value.replyError)
+        assertEquals("A fox", viewModel.uiState.value.inputText)
+        assertEquals(0, viewModel.uiState.value.messages.size)
+    }
+
+    @Test
+    fun invalidVideoParametersKeepTheDraftAndDoNotSubmit() {
+        val service = FakeVideoGenerationService()
+        val viewModel = newViewModel(videoService = service)
+        viewModel.onModelSelect(VIDEO_GENERATION)
+        viewModel.onVideoParameterChange("duration", "9")
+        viewModel.onInputChange("A fox")
+
+        viewModel.onSend()
+
+        assertEquals(0, service.submissions.size)
+        assertTrue(viewModel.uiState.value.replyError is ReplyError.VideoGeneration)
+        assertEquals("A fox", viewModel.uiState.value.inputText)
+    }
+
+    @Test
+    fun retryingAGeneratedVideoReplacesTheAssistantMessage() {
+        val service = FakeVideoGenerationService()
+        val viewModel = newViewModel(videoService = service)
+        viewModel.onModelSelect(VIDEO_GENERATION)
+        viewModel.onInputChange("A fox")
+        viewModel.onSend()
+        val firstReference = viewModel.uiState.value.messages.last().generatedVideos.single()
+
+        viewModel.onRetryReply()
+
+        assertEquals(2, service.submissions.size)
+        assertEquals(2, viewModel.uiState.value.messages.size)
+        val secondReference = viewModel.uiState.value.messages.last().generatedVideos.single()
+        assertNotEquals(firstReference, secondReference)
+        assertNull(attachments.read(firstReference))
+    }
+
+    @Test
+    fun aStoppedVideoJobCannotReplaceAnEditedTextReply() {
+        val service = FakeVideoGenerationService()
+        service.job = service.job.copy(status = VideoJobStatus.in_progress, unsignedUrls = emptyList())
+        val viewModel = newViewModel(
+            videoService = service,
+            videoPollDelay = { awaitCancellation() },
+        )
+        viewModel.onModelSelect(VIDEO_GENERATION)
+        viewModel.onInputChange("Original prompt")
+        viewModel.onSend()
+        viewModel.onStopReply()
+        viewModel.onEditMessage(0)
+        viewModel.onInputChange("Edited prompt")
+        viewModel.onModelSelect(GPT)
+        viewModel.onSend()
+
+        viewModel.onRetryReply()
+
+        assertEquals(1, service.submissions.size)
+        assertEquals("Hello", viewModel.uiState.value.messages.last().content)
+        assertEquals(0, viewModel.uiState.value.messages.last().generatedVideos.size)
+    }
+
+    @Test
+    fun aFailedVideoTransferCanBeRetriedAfterTheChatIsRestored() {
+        val service = FakeVideoGenerationService()
+        var deleteChat = true
+        service.downloadBlock = { output ->
+            if (deleteChat) {
+                deleteChat = false
+                chatDirectory.deleteRecursively()
+            }
+            output.write(byteArrayOf(1, 2, 3, 4))
+        }
+        val viewModel = newViewModel(videoService = service)
+        viewModel.onModelSelect(VIDEO_GENERATION)
+        viewModel.onInputChange("A fox")
+        viewModel.onSend()
+        val chatId = viewModel.uiState.value.currentChatId!!
+
+        assertFalse(viewModel.uiState.value.replying)
+        assertTrue(viewModel.uiState.value.replyError is ReplyError.VideoGeneration)
+        assertEquals(1, viewModel.uiState.value.messages.size)
+
+        ChatHistoryRepository(chatDirectory, attachments).saveChat(
+            SavedChat(
+                id = chatId,
+                title = "Video",
+                model = VIDEO_GENERATION,
+                messages = listOf(ChatMessage(ChatRole.USER, "A fox")),
+            ),
+        )
+        viewModel.onRetryReply()
+
+        assertFalse(viewModel.uiState.value.replying)
+        assertEquals(2, viewModel.uiState.value.messages.size)
+        assertEquals(1, viewModel.uiState.value.messages.last().generatedVideos.size)
+        assertNull(viewModel.uiState.value.replyError)
+    }
+
+    @Test
+    fun requiredInputVideoModelsAreNotSubmittedAsTextOnlyJobs() {
+        val service = FakeVideoGenerationService()
+        val viewModel = newViewModel(videoService = service)
+        val requiredInputModel = VIDEO_GENERATION.copy(
+            videoGeneration = VIDEO_GENERATION.videoGeneration!!.copy(
+                requiredInputModalities = listOf("text", "image"),
+            ),
+        )
+        viewModel.onModelSelect(requiredInputModel)
+        viewModel.onInputChange("A fox")
+
+        viewModel.onSend()
+
+        assertEquals(0, service.submissions.size)
+        assertEquals(ReplyError.VideoMediaNotSupported, viewModel.uiState.value.replyError)
+    }
+
+    @Test
+    fun requiredInputModelCannotRetryAVideoThroughTheChatEndpoint() {
+        val service = FakeVideoGenerationService()
+        val viewModel = newViewModel(videoService = service)
+        viewModel.onModelSelect(VIDEO_GENERATION)
+        viewModel.onInputChange("A fox")
+        viewModel.onSend()
+        val generatedMessage = viewModel.uiState.value.messages.last()
+        chatService.requests.clear()
+        viewModel.onModelSelect(
+            VIDEO_GENERATION.copy(
+                videoGeneration = VIDEO_GENERATION.videoGeneration!!.copy(
+                    requiredInputModalities = listOf("text", "image"),
+                ),
+            ),
+        )
+
+        viewModel.onRetryReply()
+
+        assertEquals(ReplyError.VideoMediaNotSupported, viewModel.uiState.value.replyError)
+        assertEquals(generatedMessage, viewModel.uiState.value.messages.last())
+        assertEquals(0, chatService.requests.size)
+        assertEquals(1, service.submissions.size)
+    }
+
     /** The messages saved for chat [id], read back from storage. */
     private fun savedMessagesOf(id: String): List<ChatMessage> =
         requireNotNull(ChatHistoryRepository(chatDirectory, attachments).loadChat(id)).messages
@@ -2659,6 +2853,36 @@ class MainViewModelTest {
 
     /** The data URL of the attachment [reference] as it is sent to the model. */
     private fun dataUrlOf(reference: String): String = requireNotNull(attachments.dataUrl(reference))
+
+    private class FakeVideoGenerationService : VideoGenerationService {
+        val submissions = mutableListOf<Pair<VideoGenerationRequest, String>>()
+        var job = VideoJob(
+            id = "video-job",
+            pollingUrl = "https://openrouter.ai/api/v1/videos/video-job",
+            status = VideoJobStatus.completed,
+            unsignedUrls = listOf("https://cdn.example.test/video.mp4"),
+        )
+        var submitBlock: ((VideoGenerationRequest, String) -> VideoJob)? = null
+        var statusBlock: (() -> VideoJob)? = null
+        var downloadBlock: ((OutputStream) -> Unit)? = null
+
+        override suspend fun submit(
+            apiKey: String,
+            request: VideoGenerationRequest,
+            idempotencyKey: String,
+        ): VideoJob {
+            submissions += request to idempotencyKey
+            return submitBlock?.invoke(request, idempotencyKey) ?: job
+        }
+
+        override suspend fun status(apiKey: String, pollingUrl: String): VideoJob =
+            statusBlock?.invoke() ?: job
+
+        override suspend fun download(apiKey: String, contentUrl: String, output: OutputStream) {
+            val block = downloadBlock
+            if (block != null) block.invoke(output) else output.write(byteArrayOf(1, 2, 3, 4))
+        }
+    }
 
     private class FakeChatService : ChatService {
         var reply: Flow<String> = flowOf("Hello")
@@ -2821,6 +3045,26 @@ class MainViewModelTest {
             "google/gemini-2.5-flash",
             "Google: Gemini 2.5 Flash",
             architecture = ModelArchitecture(listOf("text", "image", "video")),
+        )
+        val VIDEO_GENERATION = OpenRouterModel(
+            id = "google/veo-3.1",
+            name = "Google: Veo 3.1",
+            architecture = ModelArchitecture(outputModalities = listOf("video")),
+            endpoints = listOf("/api/v1/videos"),
+            videoGeneration = VideoGenerationCapabilities(
+                outputModalities = listOf(
+                    ModalityDescriptor(
+                        type = "video",
+                        supportedParameters = mapOf(
+                            "duration" to ParameterDescriptor(
+                                type = "enum",
+                                values = listOf(JsonPrimitive(4), JsonPrimitive(8)),
+                                default = JsonPrimitive(4),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
         )
         val AUDIO = OpenRouterModel(
             "openai/gpt-audio",

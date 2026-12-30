@@ -72,6 +72,10 @@ data class OpenRouterModel(
     val supportsVideoGeneration: Boolean
         get() = hasVideoGenerationSignals && videoGeneration != null
 
+    val supportsTextToVideoGeneration: Boolean
+        get() = supportsVideoGeneration &&
+            videoGeneration?.requiredInputModalities?.all { it == TextModality } == true
+
     val videoParameters: Map<String, ParameterDescriptor>
         get() = videoGeneration?.outputModalities
             ?.firstOrNull { it.type == VideoModality }
@@ -153,6 +157,7 @@ private const val TOOLS_PARAMETER = "tools"
 private const val AudioModality = "audio"
 private const val ImageModality = "image"
 private const val FileModality = "file"
+private const val TextModality = "text"
 private const val VideoModality = "video"
 private const val VideoGenerationEndpoint = "/api/v1/videos"
 
@@ -279,10 +284,32 @@ class ModelsRepository(
         }
     }
 
+    suspend fun loadModelsWithVideoCapabilities(): List<OpenRouterModel> {
+        val models = loadModels(OutputModality.All)
+        val videoModels = try {
+            loadModels(OutputModality.Video).filter { it.supportsTextToVideoGeneration }
+        } catch (_: IOException) {
+            emptyList()
+        } catch (_: SerializationException) {
+            emptyList()
+        }
+        if (videoModels.isEmpty()) return models
+        val videoById = videoModels.associateBy { it.id }
+        val merged = models.map { model ->
+            val video = videoById[model.id] ?: return@map model
+            model.copy(
+                architecture = video.architecture,
+                endpoints = video.endpoints,
+                videoGeneration = video.videoGeneration,
+            )
+        }
+        val mergedIds = merged.mapTo(HashSet()) { it.id }
+        return merged + videoModels.filterNot { it.id in mergedIds }
+    }
+
     /**
      * True when at least one provider endpoint of [modelId] runs web search itself. Endpoints without that tool make
-     * `native` fall back to Exa. Throws [IOException] when the list cannot be read, and [SerializationException] when
-     * its response is not the expected shape.
+     * `native` fall back to Exa. Throws [IOException] and [SerializationException] when the list cannot be read.
      */
     suspend fun supportsNativeWebSearch(modelId: String): Boolean = supportsNativeTool(modelId, NativeWebSearchTool)
 

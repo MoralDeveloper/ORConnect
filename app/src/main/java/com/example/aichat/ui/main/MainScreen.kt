@@ -87,6 +87,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.aichat.R
 import com.example.aichat.data.chat.ChatAttachments
@@ -101,10 +102,14 @@ import com.example.aichat.data.chat.MediaRead
 import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.data.settings.SettingsRepository
+import com.example.aichat.data.video.VideoGenerationService
 import com.example.aichat.ui.components.AdaptiveContent
 import com.example.aichat.ui.reply.AssistantReply
 import com.example.aichat.ui.reply.prewarmReply
 import com.example.aichat.ui.theme.AIChatTheme
+import com.example.aichat.ui.video.VideoGenerationProgress
+import com.example.aichat.ui.video.VideoGenerationRunnerState
+import com.example.aichat.ui.video.videoGenerationErrorText
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -159,7 +164,7 @@ fun MainScreen(
     chatAttachments: ChatAttachments,
     readMedia: (Uri) -> MediaRead,
     onOpenSettings: () -> Unit,
-    onOpenVideoGeneration: () -> Unit = {},
+    videoService: VideoGenerationService? = null,
     viewModel: MainViewModel = viewModel {
         MainViewModel(
             settingsRepository,
@@ -168,6 +173,8 @@ fun MainScreen(
             modelsRepository,
             readMedia,
             chatAttachments,
+            videoService = videoService,
+            savedStateHandle = createSavedStateHandle(),
         )
     },
 ) {
@@ -192,7 +199,6 @@ fun MainScreen(
             onModelSettingsOpenChange = viewModel::onModelSettingsOpenChange,
             onNewChat = viewModel::onNewChat,
             onOpenSettings = onOpenSettings,
-            onOpenVideoGeneration = onOpenVideoGeneration,
         )
     }
     if (uiState.addModelOpen) {
@@ -245,6 +251,13 @@ fun MainScreen(
             samplingParameters = uiState.samplingParameters,
             onSamplingChange = viewModel::onSamplingChange,
             onDismissRequest = { viewModel.onModelSettingsOpenChange(false) },
+            videoParameters = uiState.selectedModel
+                ?.takeIf { it.supportsTextToVideoGeneration }
+                ?.videoParameters
+                .orEmpty(),
+            videoParameterValues = uiState.videoParameterValues,
+            onVideoParameterChange = viewModel::onVideoParameterChange,
+            videoParametersEnabled = !uiState.replying,
         )
     }
     if (uiState.webSearchSettingsOpen) {
@@ -326,7 +339,6 @@ fun MainContent(
     onDeleteReply: () -> Unit = {},
     onEditMessage: (Int) -> Unit = {},
     onDeleteMessage: (Int) -> Unit = {},
-    onOpenVideoGeneration: () -> Unit = {},
 ) {
     val density = LocalDensity.current
     var headerHeight by remember { mutableStateOf(0.dp) }
@@ -361,6 +373,10 @@ fun MainContent(
                             messages = content.messages,
                             replyError = content.replyError,
                             replying = content.replying,
+                            videoGeneration = content.videoGeneration?.takeIf {
+                                it.owner?.chatId == content.currentChatId
+                            },
+                            onStop = onStop,
                             onRetryReply = onRetryReply,
                             onDeleteReply = onDeleteReply,
                             onEditMessage = onEditMessage,
@@ -389,7 +405,6 @@ fun MainContent(
                     onAddModelClick = { onAddModelOpenChange(true) },
                     onNewChatClick = onNewChat,
                     onOpenSettings = onOpenSettings,
-                    onOpenVideoGeneration = onOpenVideoGeneration,
                 )
             }
             Box(
@@ -434,6 +449,8 @@ private fun Conversation(
     messages: List<ChatMessage>,
     replyError: ReplyError?,
     replying: Boolean,
+    videoGeneration: VideoGenerationRunnerState?,
+    onStop: () -> Unit,
     onRetryReply: () -> Unit,
     onDeleteReply: () -> Unit,
     onEditMessage: (Int) -> Unit,
@@ -474,7 +491,14 @@ private fun Conversation(
             }
         }
     }
-    val lastIndex = messages.size + (if (replyError != null) 1 else 0) - 1
+    val showVideoProgress = videoGeneration != null &&
+        (videoGeneration.isActive || videoGeneration.resumable || videoGeneration.hasOwnedOutput ||
+            videoGeneration.error != null)
+    val visibleReplyError = replyError?.takeUnless {
+        it is ReplyError.VideoGeneration && showVideoProgress && videoGeneration.error != null
+    }
+    val lastIndex = messages.size + (if (visibleReplyError != null) 1 else 0) +
+        (if (showVideoProgress) 1 else 0) - 1
     // The number of messages the list has seen. A send appends the user's message, which is how a send is recognized.
     var seenCount by remember { mutableIntStateOf(messages.size) }
     var lastItemHeight by remember { mutableIntStateOf(0) }
@@ -482,7 +506,7 @@ private fun Conversation(
     // The animated scroll that follows a send. It runs in its own job, because the effect below restarts with every
     // streamed fragment and would otherwise cut the animation short.
     var sendScroll by remember { mutableStateOf<Job?>(null) }
-    LaunchedEffect(messages, replyError, bottomInset, lastItemHeight) {
+    LaunchedEffect(messages, visibleReplyError, videoGeneration, bottomInset, lastItemHeight) {
         val sent = messages.size > seenCount && messages[seenCount].role == ChatRole.USER
         seenCount = messages.size
         if (lastIndex < 0) return@LaunchedEffect
@@ -499,7 +523,11 @@ private fun Conversation(
     // The reply being streamed is the last message and its text changes with every fragment, so it
     // is left out. Keying the pre-warm on the other messages keeps it from restarting, and
     // re-splitting replies, on every fragment.
-    val settled = if (replying) messages.dropLast(1) else messages
+    val settled = if (replying && messages.lastOrNull()?.role == ChatRole.ASSISTANT) {
+        messages.dropLast(1)
+    } else {
+        messages
+    }
     val context = LocalContext.current.applicationContext
     val replyColor = replyTextColor()
     LaunchedEffect(settled, replyColor) {
@@ -537,7 +565,7 @@ private fun Conversation(
                     actionsVisible = !replying &&
                         position == messages.lastIndex &&
                         message.role == ChatRole.ASSISTANT &&
-                        message.content.isNotEmpty(),
+                        (message.content.isNotEmpty() || message.generatedVideos.isNotEmpty()),
                     userMenuOpen = openUserMessage?.index == position && openUserMessage?.message === message,
                     onUserMenuOpenChange = { open ->
                         openUserMessage = if (open) OpenUserMessage(position, message) else null
@@ -554,10 +582,20 @@ private fun Conversation(
                     },
                 )
             }
-            if (replyError != null) {
+            if (showVideoProgress) {
+                item(key = "video-generation") {
+                    VideoGenerationProgress(
+                        state = videoGeneration,
+                        onStop = onStop,
+                        onRetry = onRetryReply,
+                        modifier = Modifier.onSizeChanged { lastItemHeight = it.height },
+                    )
+                }
+            }
+            if (visibleReplyError != null) {
                 item(key = "reply-error") {
                     Text(
-                        text = replyError.message(),
+                        text = visibleReplyError.message(),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.onSizeChanged { lastItemHeight = it.height },
@@ -673,6 +711,12 @@ private fun MessageBubble(
                 color = replyTextColor(),
                 modifier = Modifier.fillMaxWidth(),
             )
+            message.generatedVideos.forEach { reference ->
+                GeneratedVideo(
+                    reference = reference,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             if (actionsVisible) {
                 AssistantReplyActions(
                     text = message.content,
@@ -857,6 +901,10 @@ private fun ReplyError.message(): String = when (this) {
     ReplyError.FilesNotSupported -> stringResource(R.string.reply_error_files_not_supported)
     ReplyError.FileTooLarge -> stringResource(R.string.reply_error_file_too_large, MaxFileMegabytes)
     ReplyError.UnreadableImage -> stringResource(R.string.reply_error_unsupported_image)
+    ReplyError.VideoMediaNotSupported -> stringResource(R.string.reply_error_video_media_not_supported)
+    ReplyError.VideoGenerationUnavailable -> stringResource(R.string.reply_error_video_generation_unavailable)
+    ReplyError.ChatSaveFailed -> stringResource(R.string.reply_error_chat_save_failed)
+    is ReplyError.VideoGeneration -> videoGenerationErrorText(error)
 }
 
 /** True when the intro shows instead of the conversation: no message and no send problem to report. */
@@ -919,7 +967,6 @@ private fun MainHeader(
     onAddModelClick: () -> Unit,
     onNewChatClick: () -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenVideoGeneration: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -945,7 +992,6 @@ private fun MainHeader(
             onExpandedChange = onModelMenuOpenChange,
             onModelRemove = onModelRemove,
             onAddModelClick = onAddModelClick,
-            onOpenVideoGeneration = onOpenVideoGeneration,
             modifier = Modifier.weight(1f),
         )
         Spacer(Modifier.width(HeaderModelGap))
@@ -988,7 +1034,7 @@ private fun headerButtonColors(): IconButtonColors = IconButtonDefaults.iconButt
 /**
  * Model button in the header. It shows the selected model's name, or a prompt when none is selected. Its Material 3
  * Expressive menu lists the selected model as a checked item, which deselects it when tapped. The action group opens
- * model selection or removes the selected model, and also opens video generation.
+ * model selection or removes the selected model.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -998,7 +1044,6 @@ private fun ModelMenu(
     onExpandedChange: (Boolean) -> Unit,
     onModelRemove: () -> Unit,
     onAddModelClick: () -> Unit,
-    onOpenVideoGeneration: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier) {
@@ -1015,11 +1060,6 @@ private fun ModelMenu(
                         icon = if (selectedModel == null) R.drawable.ic_add else R.drawable.ic_close,
                         label = if (selectedModel == null) R.string.add_model else R.string.remove_model,
                         onClick = if (selectedModel == null) onAddModelClick else onModelRemove,
-                    ),
-                    ModelMenuAction(
-                        icon = R.drawable.ic_videocam,
-                        label = R.string.video_generation,
-                        onClick = onOpenVideoGeneration,
                     ),
                 )
                 if (selectedModel != null) {

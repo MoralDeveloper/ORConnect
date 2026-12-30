@@ -2,7 +2,9 @@ package com.example.aichat.ui.video
 
 import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.data.models.ParameterDescriptor
+import com.example.aichat.data.video.VideoGenerationRequest
 import com.example.aichat.data.video.VideoJobStatus
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
@@ -38,6 +40,50 @@ sealed interface VideoGenerationError {
     data class RequestFailed(val detail: String?) : VideoGenerationError
     data class JobEnded(val status: VideoJobStatus, val detail: String?) : VideoGenerationError
     data class DownloadFailed(val detail: String?) : VideoGenerationError
+}
+
+@Serializable
+data class VideoGenerationOwner(
+    val chatId: String,
+    val messageIndex: Int,
+)
+
+data class VideoGenerationRunnerState(
+    val phase: VideoGenerationPhase = VideoGenerationPhase.Idle,
+    val request: VideoGenerationRequest? = null,
+    val modelName: String? = null,
+    val owner: VideoGenerationOwner? = null,
+    val createdAt: Long? = null,
+    val jobId: String? = null,
+    val jobStatus: VideoJobStatus? = null,
+    val statusDetail: String? = null,
+    val progress: Float? = null,
+    val outputReference: String? = null,
+    val error: VideoGenerationError? = null,
+    val resumable: Boolean = false,
+) {
+    val modelId: String?
+        get() = request?.model
+
+    val isActive: Boolean
+        get() = phase == VideoGenerationPhase.Submitting ||
+            phase == VideoGenerationPhase.Polling ||
+            phase == VideoGenerationPhase.Downloading
+
+    val hasOwnedOutput: Boolean
+        get() = phase == VideoGenerationPhase.Completed && outputReference != null
+}
+
+data class VideoGenerationOutput(
+    val outputReference: String,
+    val request: VideoGenerationRequest,
+    val modelName: String,
+    val owner: VideoGenerationOwner,
+    val createdAt: Long,
+    val jobId: String,
+) {
+    val modelId: String
+        get() = request.model
 }
 
 data class VideoCatalogError(val detail: String?)

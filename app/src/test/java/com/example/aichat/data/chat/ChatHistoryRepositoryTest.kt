@@ -154,6 +154,20 @@ class ChatHistoryRepositoryTest {
     }
 
     @Test
+    fun generatedVideosAreSavedAndDeletedWithTheirChat() {
+        val video = storedVideo()
+        val repository = repository()
+        val message = ChatMessage(ChatRole.ASSISTANT, "Generated", generatedVideos = listOf(video))
+        repository.saveChat(SavedChat("chat-1", "Generated", listOf(message)))
+
+        assertEquals(listOf(video), repository.loadChat("chat-1")!!.messages.single().generatedVideos)
+
+        repository.deleteChat("chat-1")
+
+        assertNull(attachments.read(video))
+    }
+
+    @Test
     fun theMostRecentlySavedChatComesFirst() {
         val repository = repository()
         repository.saveChat(chat("first"))

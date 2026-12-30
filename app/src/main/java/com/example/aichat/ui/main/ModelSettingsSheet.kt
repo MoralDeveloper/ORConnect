@@ -43,11 +43,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.example.aichat.R
 import com.example.aichat.data.models.ModelProvider
+import com.example.aichat.data.models.ParameterDescriptor
 import com.example.aichat.data.settings.FileParserEngine
 import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.ui.components.ModalSideSheet
 import com.example.aichat.ui.components.ModalSideSheetContent
 import com.example.aichat.ui.theme.AIChatTheme
+import com.example.aichat.ui.video.VideoParameterControl
 
 /**
  * The model settings side sheet, opened from the "Model Settings" item in the input bar's plus menu. It slides in
@@ -75,6 +77,10 @@ fun ModelSettingsSheet(
     samplingParameters: List<String>,
     onSamplingChange: (ModelSamplingSettings) -> Unit,
     onDismissRequest: () -> Unit,
+    videoParameters: Map<String, ParameterDescriptor> = emptyMap(),
+    videoParameterValues: Map<String, String> = emptyMap(),
+    onVideoParameterChange: (String, String) -> Unit = { _, _ -> },
+    videoParametersEnabled: Boolean = true,
 ) {
     // Whether the provider, reasoning effort, and file parser menus are open. They are kept across rotation, as the
     // menus belong to this sheet.
@@ -111,6 +117,10 @@ fun ModelSettingsSheet(
             sampling = sampling,
             samplingParameters = samplingParameters,
             onSamplingChange = onSamplingChange,
+            videoParameters = videoParameters,
+            videoParameterValues = videoParameterValues,
+            onVideoParameterChange = onVideoParameterChange,
+            videoParametersEnabled = videoParametersEnabled,
         )
     }
 }
@@ -152,6 +162,10 @@ internal fun ColumnScope.ModelSettingsContent(
     sampling: ModelSamplingSettings,
     samplingParameters: List<String>,
     onSamplingChange: (ModelSamplingSettings) -> Unit,
+    videoParameters: Map<String, ParameterDescriptor> = emptyMap(),
+    videoParameterValues: Map<String, String> = emptyMap(),
+    onVideoParameterChange: (String, String) -> Unit = { _, _ -> },
+    videoParametersEnabled: Boolean = true,
 ) {
     // The rows scroll as a group, because the sampling rows can make them taller than the sheet.
     Column(
@@ -222,6 +236,39 @@ internal fun ColumnScope.ModelSettingsContent(
             sampling = sampling,
             onSamplingChange = onSamplingChange,
         )
+        VideoParameterSection(
+            parameters = videoParameters,
+            values = videoParameterValues,
+            enabled = videoParametersEnabled,
+            onValueChange = onVideoParameterChange,
+        )
+    }
+}
+
+@Composable
+internal fun VideoParameterSection(
+    parameters: Map<String, ParameterDescriptor>,
+    values: Map<String, String>,
+    enabled: Boolean,
+    onValueChange: (String, String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        parameters.forEach { (name, descriptor) ->
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = ServerToolsRowStartPadding, vertical = 8.dp),
+            ) {
+                VideoParameterControl(
+                    name = name,
+                    descriptor = descriptor,
+                    value = values[name].orEmpty(),
+                    enabled = enabled,
+                    onValueChange = { value -> onValueChange(name, value) },
+                )
+            }
+        }
     }
 }
 

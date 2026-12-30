@@ -30,9 +30,11 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import com.example.aichat.R
 import com.example.aichat.data.models.ModelProvider
+import com.example.aichat.data.models.ParameterDescriptor
 import com.example.aichat.data.settings.FileParserEngine
 import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.ui.theme.AIChatTheme
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -574,6 +576,39 @@ class ModelSettingsSheetTest {
         isToggleable() and hasContentDescription(context.getString(R.string.model_settings_streaming)),
     )
 
+    @Test
+    fun aVideoChoiceSendsTheSelectedRawValue() {
+        val changes = mutableListOf<Pair<String, String>>()
+        val duration = ParameterDescriptor(
+            type = "enum",
+            values = listOf(JsonPrimitive(4), JsonPrimitive(8)),
+            default = JsonPrimitive(4),
+        )
+        setSheet(
+            videoParameters = mapOf("duration" to duration),
+            videoParameterValues = mapOf("duration" to "4"),
+            onVideoParameterChange = { name, value -> changes += name to value },
+        )
+
+        composeTestRule.onNodeWithText("Duration: 4").performClick()
+        composeTestRule.onNodeWithText("8").performClick()
+
+        assertEquals(listOf("duration" to "8"), changes)
+    }
+
+    @Test
+    fun aVideoNumberSendsTheTypedRawValue() {
+        val changes = mutableListOf<Pair<String, String>>()
+        setSheet(
+            videoParameters = mapOf("seed" to ParameterDescriptor(type = "integer")),
+            onVideoParameterChange = { name, value -> changes += name to value },
+        )
+
+        composeTestRule.onNode(hasSetTextAction()).performTextInput("42")
+
+        assertEquals("seed" to "42", changes.last())
+    }
+
     private fun reasoningSwitch() = composeTestRule.onNode(
         isToggleable() and hasContentDescription(context.getString(R.string.model_settings_reasoning)),
     )
@@ -599,6 +634,10 @@ class ModelSettingsSheetTest {
         samplingParameters: List<String> = emptyList(),
         onSamplingChange: (ModelSamplingSettings) -> Unit = {},
         onDismissRequest: () -> Unit = {},
+        videoParameters: Map<String, ParameterDescriptor> = emptyMap(),
+        videoParameterValues: Map<String, String> = emptyMap(),
+        onVideoParameterChange: (String, String) -> Unit = { _, _ -> },
+        videoParametersEnabled: Boolean = true,
     ) {
         composeTestRule.setContent {
             // The sampling value is kept as the sheet keeps it, so a change shows in the field.
@@ -628,6 +667,10 @@ class ModelSettingsSheetTest {
                         onSamplingChange(it)
                     },
                     onDismissRequest = onDismissRequest,
+                    videoParameters = videoParameters,
+                    videoParameterValues = videoParameterValues,
+                    onVideoParameterChange = onVideoParameterChange,
+                    videoParametersEnabled = videoParametersEnabled,
                 )
             }
         }

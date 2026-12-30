@@ -556,6 +556,30 @@ class MainContentTest {
     }
 
     @Test
+    fun aGeneratedVideoIsShownInTheAssistantReplyWithActions() {
+        setMain(
+            MainUiState(
+                messages = listOf(
+                    ChatMessage(ChatRole.USER, "Generate a dog"),
+                    ChatMessage(
+                        ChatRole.ASSISTANT,
+                        "",
+                        generatedVideos = listOf(sampleVideoReference),
+                    ),
+                ),
+                currentChatId = "generated-video",
+            ),
+        )
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.generated_video_description))
+            .assert(hasClickAction())
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.retry_reply)).assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.delete_reply)).assertIsDisplayed()
+        composeTestRule.onAllNodesWithContentDescription(context.getString(R.string.copy_reply)).assertCountEquals(0)
+    }
+
+    @Test
     fun audioSentToAModelThatCannotReadItIsReported() {
         setMain(MainUiState(replyError = ReplyError.AudioNotSupported))
 

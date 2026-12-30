@@ -1,6 +1,7 @@
 package com.example.aichat.ui.main
 
 import android.net.Uri
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.aichat.data.chat.ChatAttachments
@@ -36,16 +37,25 @@ import com.example.aichat.data.settings.MinWebSearchResults
 import com.example.aichat.data.settings.MinWebSearchTotalResultsLimit
 import com.example.aichat.data.settings.ModelReasoningSettings
 import com.example.aichat.data.settings.ModelSamplingSettings
+import com.example.aichat.data.settings.ModelVideoSettings
 import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.data.settings.WebFetchEngine
 import com.example.aichat.data.settings.WebSearchContextSize
 import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.data.settings.WebSearchMode
 import com.example.aichat.data.settings.WebSearchModeCatalog
+import com.example.aichat.data.video.VideoGenerationService
 import com.example.aichat.ui.components.pictureSize
 import com.example.aichat.ui.reply.asBlock
 import com.example.aichat.ui.reply.generatedImageOfBlock
 import com.example.aichat.ui.reply.prewarmGeneratedImage
+import com.example.aichat.ui.video.VideoGenerationError
+import com.example.aichat.ui.video.VideoGenerationOwner
+import com.example.aichat.ui.video.VideoGenerationRunner
+import com.example.aichat.ui.video.VideoGenerationRunnerState
+import com.example.aichat.ui.video.VideoRequestValidationException
+import com.example.aichat.ui.video.buildVideoGenerationRequest
+import com.example.aichat.ui.video.filterCompatibleVideoParameters
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -101,6 +111,14 @@ sealed interface ReplyError {
      * items are kept.
      */
     data object UnreadableImage : ReplyError
+
+    data object VideoMediaNotSupported : ReplyError
+
+    data object VideoGenerationUnavailable : ReplyError
+
+    data object ChatSaveFailed : ReplyError
+
+    data class VideoGeneration(val error: VideoGenerationError) : ReplyError
 }
 
 data class MainUiState(
@@ -141,6 +159,8 @@ data class MainUiState(
      * lists in [samplingParameters] are shown in the model settings sheet.
      */
     val sampling: ModelSamplingSettings = ModelSamplingSettings(),
+    val videoParameterValues: Map<String, String> = emptyMap(),
+    val videoGeneration: VideoGenerationRunnerState? = null,
     /**
      * The providers that serve the selected model, from its endpoints on OpenRouter. The provider menu lists them, and
      * it is empty until they are loaded.
@@ -271,6 +291,12 @@ private class StoredMedia(
 /** A picked item that is written to its files, with the references of the files. */
 private class SavedMedia(val read: MediaRead.Ready, val reference: String, val previewReference: String?)
 
+private data class VideoTransfer(
+    val messages: List<ChatMessage>,
+    val chats: List<ChatSummary>,
+    val replacedReferences: List<String>,
+)
+
 
 class MainViewModel(
     private val settingsRepository: SettingsRepository,
@@ -288,6 +314,10 @@ class MainViewModel(
     // Pictures are decoded here before they are shown, so their first frame is drawn at its final size. The decodes do
     // not wait for saves on the storage thread.
     private val imageDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val videoService: VideoGenerationService? = null,
+    private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
+    private val videoWorkDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    private val videoPollDelay: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) },
 ) : ViewModel() {
     // The text typed in the input bar of each chat, keyed by the chat's id. A new chat is keyed by the empty id, which
     // no saved chat has. The drafts are saved, so the input bar shows them again after the app restarts.
@@ -297,6 +327,18 @@ class MainViewModel(
     private val savedModel = settingsRepository.loadSelectedModel()
     private val savedReasoning = reasoningSettingsFor(savedModel)
     private val savedSampling = samplingSettingsFor(savedModel)
+    private val savedVideoSettings = videoSettingsFor(savedModel)
+    private val videoRunner = videoService?.let { service ->
+        VideoGenerationRunner(
+            service = service,
+            attachments = attachments,
+            scope = viewModelScope,
+            savedStateHandle = savedStateHandle,
+            storageDispatcher = storageDispatcher,
+            workDispatcher = videoWorkDispatcher,
+            pollDelay = videoPollDelay,
+        )
+    }
 
     private val _uiState = MutableStateFlow(
         MainUiState(
@@ -323,6 +365,8 @@ class MainViewModel(
             reasoningEnabled = savedReasoning.enabled,
             reasoningEffort = savedReasoning.effort,
             sampling = savedSampling,
+            videoParameterValues = savedVideoSettings,
+            videoGeneration = videoRunner?.state?.value,
             providerTag = savedModel?.let { settingsRepository.loadModelProvider(it.id) },
             inputText = draftOf(settingsRepository.loadOpenChatId()),
         ),
@@ -331,9 +375,14 @@ class MainViewModel(
 
     // The coroutine that sends the message and streams the reply. It is cancelled by [onStopReply].
     private var replyJob: Job? = null
+    private var videoTransferInProgress = false
     private var webSearchModeCatalogJob: Job? = null
 
     init {
+        viewModelScope.launch {
+            val runner = videoRunner ?: return@launch
+            runner.state.collect { state -> onVideoGenerationState(state) }
+        }
         viewModelScope.launch {
             val chats = withContext(storageDispatcher) { chatHistoryRepository.loadChats() }
             _uiState.update { it.copy(chats = chats) }
@@ -341,6 +390,108 @@ class MainViewModel(
         }
         viewModelScope.launch { refreshSelectedModel() }
         loadModelProviders()
+    }
+
+    override fun onCleared() {
+        videoRunner?.close()
+        super.onCleared()
+    }
+
+    private suspend fun onVideoGenerationState(videoState: VideoGenerationRunnerState) {
+        val ownerChatId = videoState.owner?.chatId
+        val error = videoState.error
+        _uiState.update { state ->
+            val replyError = when {
+                error != null && ownerChatId == state.currentChatId -> ReplyError.VideoGeneration(error)
+                state.replyError is ReplyError.VideoGeneration &&
+                    (ownerChatId == null || ownerChatId == state.currentChatId) -> null
+                else -> state.replyError
+            }
+            state.copy(
+                videoGeneration = videoState,
+                replying = replyJob?.isActive == true || videoState.isActive || videoTransferInProgress,
+                replyError = replyError,
+            )
+        }
+        if (videoState.hasOwnedOutput) transferOwnedVideoOutput(videoState)
+    }
+
+    private suspend fun transferOwnedVideoOutput(videoState: VideoGenerationRunnerState) {
+        if (videoTransferInProgress) return
+        videoTransferInProgress = true
+        _uiState.update { it.copy(replying = true) }
+        val transferred = try {
+            transferVideoOutput(videoState)
+        } finally {
+            videoTransferInProgress = false
+        }
+        if (transferred) {
+            if (videoRunner?.consumeOutput() == null) {
+                _uiState.update { it.copy(replying = false) }
+            }
+        } else {
+            _uiState.update {
+                it.copy(
+                    replying = false,
+                    replyError = ReplyError.VideoGeneration(VideoGenerationError.DownloadFailed(null)),
+                )
+            }
+        }
+    }
+
+    private suspend fun transferVideoOutput(videoState: VideoGenerationRunnerState): Boolean {
+        val owner = videoState.owner ?: return false
+        val reference = videoState.outputReference ?: return false
+        val request = videoState.request ?: return false
+        val assistant = ChatMessage(
+            ChatRole.ASSISTANT,
+            "",
+            generatedVideos = listOf(reference),
+            modelName = videoState.modelName,
+        )
+        val transfer = try {
+            withContext(storageDispatcher) {
+                val saved = chatHistoryRepository.loadChat(owner.chatId) ?: return@withContext null
+                if (owner.messageIndex > saved.messages.size) return@withContext null
+                val messages = saved.messages.toMutableList()
+                val originatingUser = messages.getOrNull(owner.messageIndex - 1)
+                if (originatingUser?.role != ChatRole.USER || originatingUser.content != request.prompt) {
+                    return@withContext null
+                }
+                val previous = messages.getOrNull(owner.messageIndex)
+                if (previous != null &&
+                    (previous.role != ChatRole.ASSISTANT || previous.generatedVideos.isEmpty())
+                ) {
+                    return@withContext null
+                }
+                if (previous == null) {
+                    messages += assistant
+                } else {
+                    messages[owner.messageIndex] = assistant
+                }
+                chatHistoryRepository.saveChat(saved.copy(messages = messages))
+                VideoTransfer(
+                    messages = messages,
+                    chats = chatHistoryRepository.loadChats(),
+                    replacedReferences = previous?.generatedVideos.orEmpty() - reference,
+                )
+            }
+        } catch (_: IOException) {
+            null
+        } catch (_: SerializationException) {
+            null
+        } ?: return false
+        _uiState.update { state ->
+            state.copy(
+                messages = if (state.currentChatId == owner.chatId) transfer.messages else state.messages,
+                chats = transfer.chats,
+                replyError = if (state.currentChatId == owner.chatId) null else state.replyError,
+            )
+        }
+        if (transfer.replacedReferences.isNotEmpty()) {
+            withContext(storageDispatcher) { attachments.delete(transfer.replacedReferences) }
+        }
+        return true
     }
 
     /**
@@ -376,10 +527,21 @@ class MainViewModel(
      * read, is kept as it was saved. A catalog that cannot be read is tried again on the next launch.
      */
     private suspend fun refreshSelectedModel() {
-        if (settingsRepository.loadSelectedModel() == null) return
-        if (settingsRepository.loadSelectedModelFromCatalog()) return
+        val savedSelection = settingsRepository.loadSelectedModel() ?: return
+        val selectionIsCurrent = settingsRepository.loadSelectedModelFromCatalog()
+        if (selectionIsCurrent &&
+            (savedSelection.videoGeneration != null || !savedSelection.hasVideoGenerationSignals)
+        ) {
+            return
+        }
         val catalog = try {
-            withContext(storageDispatcher) { modelsRepository.loadModels() }
+            withContext(storageDispatcher) {
+                if (savedSelection.hasVideoGenerationSignals || savedSelection.videoGeneration != null) {
+                    modelsRepository.loadModelsWithVideoCapabilities()
+                } else {
+                    modelsRepository.loadModels()
+                }
+            }
         } catch (error: IOException) {
             return
         } catch (error: SerializationException) {
@@ -399,6 +561,7 @@ class MainViewModel(
                     selectedModel = refreshed,
                     reasoningEnabled = reasoning.enabled,
                     reasoningEffort = reasoning.effort,
+                    videoParameterValues = videoSettingsFor(refreshed),
                 )
             }
         }
@@ -418,6 +581,14 @@ class MainViewModel(
     private fun samplingSettingsFor(model: OpenRouterModel?): ModelSamplingSettings {
         if (model == null) return ModelSamplingSettings()
         return settingsRepository.loadModelSampling(model.id) ?: ModelSamplingSettings()
+    }
+
+    private fun videoSettingsFor(model: OpenRouterModel?): Map<String, String> {
+        if (model == null) return emptyMap()
+        return filterCompatibleVideoParameters(
+            model,
+            settingsRepository.loadModelVideoSettings(model.id).values,
+        )
     }
 
     fun onInputChange(text: String) {
@@ -443,6 +614,76 @@ class MainViewModel(
         _uiState.update { it.copy(pickedMedia = it.pickedMedia - uri) }
     }
 
+    private fun startVideoSend(
+        state: MainUiState,
+        text: String,
+        editingIndex: Int?,
+        model: OpenRouterModel,
+        apiKey: String,
+    ) {
+        if (state.pickedMedia.isNotEmpty()) {
+            _uiState.update { it.copy(replyError = ReplyError.VideoMediaNotSupported) }
+            return
+        }
+        val runner = videoRunner
+        if (runner == null) {
+            _uiState.update { it.copy(replyError = ReplyError.VideoGenerationUnavailable) }
+            return
+        }
+        val request = try {
+            buildVideoGenerationRequest(model, text, state.videoParameterValues)
+        } catch (failure: VideoRequestValidationException) {
+            _uiState.update { it.copy(replyError = ReplyError.VideoGeneration(failure.error)) }
+            return
+        }
+        val chatId = state.currentChatId ?: UUID.randomUUID().toString()
+        val removedMessages = state.messages.drop(editingIndex ?: state.messages.size)
+        val history = state.messages.take(editingIndex ?: state.messages.size) +
+            ChatMessage(ChatRole.USER, text)
+        _uiState.update {
+            it.copy(
+                replying = true,
+                replyError = null,
+                inputText = "",
+                pickedMedia = emptyList(),
+                editingMessageIndex = null,
+                messages = history,
+                currentChatId = chatId,
+            )
+        }
+        viewModelScope.launch {
+            setDraft(state.currentChatId, "")
+            if (!saveChat(chatId, history, model)) {
+                val restoreDraft = _uiState.value.currentChatId == chatId &&
+                    _uiState.value.messages == history && _uiState.value.inputText.isEmpty()
+                if (restoreDraft) {
+                    setDraft(state.currentChatId, text)
+                    _uiState.update {
+                        it.copy(
+                            replying = false,
+                            replyError = ReplyError.ChatSaveFailed,
+                            inputText = text,
+                            editingMessageIndex = state.editingMessageIndex,
+                            messages = state.messages,
+                            currentChatId = state.currentChatId,
+                        )
+                    }
+                } else {
+                    _uiState.update { it.copy(replying = false, replyError = ReplyError.ChatSaveFailed) }
+                }
+                return@launch
+            }
+            deleteGeneratedVideos(removedMessages)
+            settingsRepository.saveOpenChatId(chatId)
+            runner.start(
+                request = request,
+                apiKey = apiKey,
+                owner = VideoGenerationOwner(chatId, history.size),
+                modelName = modelDisplayName(model),
+            )
+        }
+    }
+
     /**
      * Sends the typed text as a user message and streams the reply from the selected model. Blank text, and sends
      * while a reply is streaming in, are ignored. If no model is selected or no key is saved, the text stays in the
@@ -462,6 +703,14 @@ class MainViewModel(
         if (model == null || apiKey.isBlank()) {
             val problem = if (model == null) ReplyError.NoModelSelected else ReplyError.MissingApiKey
             _uiState.update { it.copy(replyError = problem) }
+            return
+        }
+        if (model.supportsVideoGeneration) {
+            if (!model.supportsTextToVideoGeneration) {
+                _uiState.update { it.copy(replyError = ReplyError.VideoMediaNotSupported) }
+                return
+            }
+            startVideoSend(state, text, editingIndex, model, apiKey)
             return
         }
 
@@ -488,6 +737,7 @@ class MainViewModel(
                 val videos = media.filter { it.kind == MediaKind.Video }
                 val audios = media.filter { it.kind == MediaKind.Audio }
                 val files = media.filter { it.kind == MediaKind.File }
+                val removedMessages = state.messages.drop(editingIndex ?: state.messages.size)
                 val history = state.messages.take(editingIndex ?: state.messages.size) + ChatMessage(
                     ChatRole.USER,
                     text,
@@ -516,7 +766,7 @@ class MainViewModel(
                     )
                 }
                 settingsRepository.saveOpenChatId(chatId)
-                saveChat(chatId, history, model)
+                if (saveChat(chatId, history, model)) deleteGeneratedVideos(removedMessages)
                 // Pictures in the request that were not uploaded yet are uploaded now, and their ids are merged into
                 // the full chat. The reply then names them by their ids, so each picture is uploaded once.
                 val requestHistory = state.chatMemory?.let { history.takeLast(it) } ?: history
@@ -554,14 +804,43 @@ class MainViewModel(
      * the reply had ended there. Does nothing when no reply is streaming in.
      */
     fun onStopReply() {
+        if (videoRunner?.state?.value?.isActive == true) {
+            videoRunner.stop()
+            return
+        }
         replyJob?.cancel()
     }
 
     fun onRetryReply() {
         val state = _uiState.value
         val chatId = state.currentChatId
+        if (state.replying || chatId == null) return
+        val videoState = state.videoGeneration
+        val retainedRequest = videoState?.request
+        val retainedOwner = videoState?.owner
+        val lastMessage = state.messages.lastOrNull()
+        val retainedReplyIsCompatible = lastMessage?.role != ChatRole.ASSISTANT ||
+            lastMessage.generatedVideos.isNotEmpty()
+        if (videoRunner != null && retainedRequest != null && retainedOwner?.chatId == chatId &&
+            retainedReplyIsCompatible &&
+            (videoState.resumable || videoState.error != null || videoState.hasOwnedOutput)
+        ) {
+            if (videoState.hasOwnedOutput) {
+                _uiState.update { it.copy(replying = true, replyError = null) }
+                viewModelScope.launch { transferOwnedVideoOutput(videoState) }
+                return
+            }
+            val apiKey = settingsRepository.loadOpenRouterKey()
+            if (apiKey.isBlank()) {
+                _uiState.update { it.copy(replyError = ReplyError.MissingApiKey) }
+                return
+            }
+            _uiState.update { it.copy(replying = true, replyError = null) }
+            videoRunner.start(retainedRequest, apiKey, retainedOwner, videoState.modelName)
+            return
+        }
         val reply = state.messages.lastOrNull()
-        if (state.replying || chatId == null || reply == null || reply.role != ChatRole.ASSISTANT) return
+        if (reply == null || reply.role != ChatRole.ASSISTANT) return
         val history = state.messages.dropLast(1)
         if (history.lastOrNull()?.role != ChatRole.USER) return
         val model = state.selectedModel
@@ -571,7 +850,42 @@ class MainViewModel(
             _uiState.update { it.copy(replyError = problem) }
             return
         }
+        if (model.supportsVideoGeneration && !model.supportsTextToVideoGeneration) {
+            _uiState.update { it.copy(replyError = ReplyError.VideoMediaNotSupported) }
+            return
+        }
+        if (model.supportsTextToVideoGeneration && reply.generatedVideos.isNotEmpty()) {
+            startVideoRetry(state, chatId, history, model, apiKey)
+            return
+        }
         startReply(state, chatId, history, model, apiKey)
+    }
+
+    private fun startVideoRetry(
+        state: MainUiState,
+        chatId: String,
+        history: List<ChatMessage>,
+        model: OpenRouterModel,
+        apiKey: String,
+    ) {
+        val runner = videoRunner
+        if (runner == null) {
+            _uiState.update { it.copy(replyError = ReplyError.VideoGenerationUnavailable) }
+            return
+        }
+        val request = try {
+            buildVideoGenerationRequest(model, history.last().content, state.videoParameterValues)
+        } catch (failure: VideoRequestValidationException) {
+            _uiState.update { it.copy(replyError = ReplyError.VideoGeneration(failure.error)) }
+            return
+        }
+        _uiState.update { it.copy(replying = true, replyError = null) }
+        runner.start(
+            request = request,
+            apiKey = apiKey,
+            owner = VideoGenerationOwner(chatId, state.messages.lastIndex),
+            modelName = modelDisplayName(model),
+        )
     }
 
     private fun startReply(
@@ -611,7 +925,9 @@ class MainViewModel(
         val messages = state.messages.dropLast(1)
         val model = state.selectedModel ?: state.chats.firstOrNull { it.id == chatId }?.model
         _uiState.update { it.copy(messages = messages, replyError = null) }
-        viewModelScope.launch { saveChat(chatId, messages, model) }
+        viewModelScope.launch {
+            if (saveChat(chatId, messages, model)) deleteGeneratedVideos(listOf(reply))
+        }
     }
 
     fun onDeleteMessage(index: Int) {
@@ -800,11 +1116,26 @@ class MainViewModel(
         } finally {
             _uiState.update { state ->
                 // A reply that failed or was stopped before any text arrived leaves no empty message behind.
-                val messages = if (reply.isEmpty()) state.messages.dropLast(1) else state.messages
+                val messages = if (reply.isEmpty() &&
+                    state.messages.lastOrNull()?.generatedVideos?.isNotEmpty() != true
+                ) {
+                    state.messages.dropLast(1)
+                } else {
+                    state.messages
+                }
                 state.copy(messages = messages, replyError = problem)
             }
             // The save runs even when the reply was stopped, which cancels this coroutine.
             withContext(NonCancellable) { saveChat(chatId, _uiState.value.messages, model, namedTitle) }
+        }
+    }
+
+    private suspend fun deleteGeneratedVideos(messages: List<ChatMessage>) {
+        val references = messages.flatMap { it.generatedVideos }
+        if (references.isEmpty()) return
+        try {
+            withContext(storageDispatcher) { attachments.delete(references) }
+        } catch (_: IOException) {
         }
     }
 
@@ -819,15 +1150,16 @@ class MainViewModel(
         messages: List<ChatMessage>,
         model: OpenRouterModel?,
         namedTitle: String? = null,
-    ) {
+    ): Boolean {
         val title = namedTitle ?: _uiState.value.chats.firstOrNull { it.id == chatId }?.title ?: chatTitle(messages)
         val chat = SavedChat(id = chatId, title = title, messages = messages, model = model)
         val chats = try {
             withContext(storageDispatcher) { chatHistoryRepository.saveChat(chat) }
         } catch (failure: IOException) {
-            return
+            return false
         }
         _uiState.update { it.copy(chats = chats) }
+        return true
     }
 
     fun onAddModelOpenChange(open: Boolean) {
@@ -878,6 +1210,17 @@ class MainViewModel(
         val model = _uiState.value.selectedModel
         if (model != null) settingsRepository.saveModelSampling(model.id, sampling)
         _uiState.update { it.copy(sampling = sampling) }
+    }
+
+    fun onVideoParameterChange(name: String, value: String) {
+        val state = _uiState.value
+        val model = state.selectedModel ?: return
+        if (!model.supportsTextToVideoGeneration || name !in model.videoParameters || state.replying) return
+        if (state.videoParameterValues[name].orEmpty() == value) return
+        val values = state.videoParameterValues.toMutableMap()
+        if (value.isBlank()) values.remove(name) else values[name] = value
+        settingsRepository.saveModelVideoSettings(model.id, ModelVideoSettings(values))
+        _uiState.update { it.copy(videoParameterValues = values) }
     }
 
     /** Picks [engine] as the engine that reads PDFs in every request, and saves it. */
@@ -1199,6 +1542,7 @@ class MainViewModel(
             reasoningEnabled = reasoning.enabled,
             reasoningEffort = reasoning.effort,
             sampling = samplingSettingsFor(model),
+            videoParameterValues = videoSettingsFor(model),
             modelProviders = emptyList(),
             providerTag = model?.let { settingsRepository.loadModelProvider(it.id) },
         )
@@ -1207,7 +1551,9 @@ class MainViewModel(
     /** Clears the selected model, so the next send asks for one. */
     fun onModelRemove() {
         settingsRepository.saveSelectedModel(null)
-        _uiState.update { it.copy(selectedModel = null, modelProviders = emptyList()) }
+        _uiState.update {
+            it.copy(selectedModel = null, modelProviders = emptyList(), videoParameterValues = emptyMap())
+        }
     }
 
     /**

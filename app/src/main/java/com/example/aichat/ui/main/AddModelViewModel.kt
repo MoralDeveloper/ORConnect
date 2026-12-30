@@ -101,7 +101,12 @@ class AddModelViewModel(
         _uiState.update { it.copy(catalog = ModelCatalog.Loading) }
         viewModelScope.launch {
             val catalog = try {
-                ModelCatalog.Loaded(modelsRepository.loadModels(output))
+                val models = if (output == OutputModality.All) {
+                    modelsRepository.loadModelsWithVideoCapabilities()
+                } else {
+                    modelsRepository.loadModels(output)
+                }
+                ModelCatalog.Loaded(models)
             } catch (error: IOException) {
                 ModelCatalog.Failed
             } catch (error: SerializationException) {

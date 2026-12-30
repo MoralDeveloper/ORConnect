@@ -322,6 +322,13 @@ class SettingsRepository(
         saveModelEntry(KeyModelSampling, modelId, settings, ModelSamplingSettings.serializer())
     }
 
+    fun loadModelVideoSettings(modelId: String): ModelVideoSettings =
+        loadMap(KeyModelVideoSettings, ModelVideoSettings.serializer())[modelId] ?: ModelVideoSettings()
+
+    fun saveModelVideoSettings(modelId: String, settings: ModelVideoSettings) {
+        saveModelEntry(KeyModelVideoSettings, modelId, settings, ModelVideoSettings.serializer())
+    }
+
     /**
      * Returns the provider tag picked for the model [modelId], or null when none is picked, so OpenRouter chooses the
      * provider. The tag is kept even when the model no longer lists that provider.
@@ -450,6 +457,7 @@ class SettingsRepository(
         // last used with.
         private const val KeyModelReasoning = "model_reasoning"
         private const val KeyModelSampling = "model_sampling"
+        private const val KeyModelVideoSettings = "model_video_settings"
         private const val KeyModelProvider = "model_provider"
         private const val KeyInputDrafts = "input_drafts"
         private const val KeyOpenChatId = "open_chat_id"
@@ -464,6 +472,11 @@ class SettingsRepository(
 data class ModelReasoningSettings(
     val enabled: Boolean,
     val effort: String? = null,
+)
+
+@Serializable
+data class ModelVideoSettings(
+    val values: Map<String, String> = emptyMap(),
 )
 
 /**

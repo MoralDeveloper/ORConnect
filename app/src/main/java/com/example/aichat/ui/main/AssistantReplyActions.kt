@@ -33,18 +33,20 @@ internal fun AssistantReplyActions(
         modifier = modifier.padding(top = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        IconButton(
-            onClick = {
-                scope.launch {
-                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, replyOutputText(text))))
-                }
-            },
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_content_copy),
-                contentDescription = stringResource(R.string.copy_reply),
-                tint = iconTint,
-            )
+        if (text.isNotBlank()) {
+            IconButton(
+                onClick = {
+                    scope.launch {
+                        clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(null, replyOutputText(text))))
+                    }
+                },
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_content_copy),
+                    contentDescription = stringResource(R.string.copy_reply),
+                    tint = iconTint,
+                )
+            }
         }
         IconButton(onClick = onRetryReply) {
             Icon(

@@ -24,7 +24,7 @@ class MainScreenTest {
     private val context = RuntimeEnvironment.getApplication()
 
     @Test
-    fun videoGenerationActionClosesTheModelMenuBeforeNavigating() {
+    fun modelMenuClosesBeforeTheAddModelAction() {
         val state = mutableStateOf(MainUiState())
         val events = mutableListOf<String>()
         composeTestRule.setContent {
@@ -33,7 +33,10 @@ class MainScreenTest {
                     uiState = state.value,
                     onInputChange = {},
                     onSend = {},
-                    onAddModelOpenChange = {},
+                    onAddModelOpenChange = { open ->
+                        events += "add:$open"
+                        state.value = state.value.copy(addModelOpen = open)
+                    },
                     onModelMenuOpenChange = { open ->
                         events += "menu:$open"
                         state.value = state.value.copy(modelMenuOpen = open)
@@ -42,16 +45,15 @@ class MainScreenTest {
                     onChatsOpenChange = {},
                     onNewChat = {},
                     onOpenSettings = {},
-                    onOpenVideoGeneration = { events += "video" },
                 )
             }
         }
 
         composeTestRule.onNodeWithText(context.getString(R.string.select_model)).performClick()
-        composeTestRule.onNodeWithText(context.getString(R.string.video_generation)).performClick()
+        composeTestRule.onNodeWithText(context.getString(R.string.add_model)).performClick()
         composeTestRule.waitForIdle()
 
-        assertEquals(listOf("menu:true", "menu:false", "video"), events)
+        assertEquals(listOf("menu:true", "menu:false", "add:true"), events)
         assertFalse(state.value.modelMenuOpen)
     }
 }

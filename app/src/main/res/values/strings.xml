@@ -195,6 +195,8 @@
     <string name="video_status_detail_generating">The provider is generating frames</string>
     <string name="video_status_detail_finalizing">Finalizing the video</string>
     <string name="video_downloading">Downloading…</string>
+    <string name="video_generation_paused">Generation paused</string>
+    <string name="video_generation_ready">Video ready</string>
     <string name="generated_video_description">Generated video</string>
     <string name="download_video">Download</string>
     <string name="video_downloaded">Video saved to Downloads</string>
@@ -271,6 +273,9 @@
     <string name="reply_error_files_not_supported">This model can\'t read files. Pick another model or remove the files.</string>
     <string name="reply_error_file_too_large">Files over %1$d MB can\'t be sent. Remove the larger files.</string>
     <string name="reply_error_unsupported_image">Only JPEG, PNG, WebP, and GIF images, MP4, MPEG, MOV, and WebM videos, WAV and MP3 audio, and PDF, Word, Excel, PowerPoint, text, Markdown, CSV, JSON, and HTML files can be sent. Remove the other files.</string>
+    <string name="reply_error_video_media_not_supported">Video generation accepts text only. Remove the picked attachments.</string>
+    <string name="reply_error_video_generation_unavailable">Video generation is unavailable.</string>
+    <string name="reply_error_chat_save_failed">Couldn\'t save the chat. Try again.</string>
     <string-array name="intro_subtitles">
         <item>Any new ideas to explore?</item>
         <item>What should we build today?</item>

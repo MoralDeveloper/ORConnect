@@ -353,6 +353,60 @@ class ModelsRepositoryTest {
     }
 
     @Test
+    fun theMainCatalogMergesDedicatedVideoCapabilitiesWithoutReplacingChatModels() {
+        val transport = FakeTransport { url, _ ->
+            when {
+                url == VIDEO_MODELS_URL -> """{"data":[
+                    {"id":"a/video","output_modalities":[{"type":"video","supported_parameters":{
+                        "duration":{"type":"enum","values":[4,8],"default":4}
+                    }}]},
+                    {"id":"a/required","required_input_modalities":["text","image"],
+                        "output_modalities":[{"type":"video","supported_parameters":{}}]}
+                ]}"""
+                url.contains("output_modalities=all") && url.contains("offset=0") -> """{"data":[
+                    {"id":"a/chat","name":"Chat"},
+                    {"id":"a/video","name":"Video","architecture":{"output_modalities":["video"]},
+                        "endpoints":["/api/v1/videos"]}
+                ]}"""
+                url.contains("output_modalities=video") && url.contains("offset=0") -> """{"data":[
+                    {"id":"a/video","name":"Video","architecture":{"output_modalities":["video"]},
+                        "endpoints":["/api/v1/videos"]},
+                    {"id":"a/required","name":"Required","architecture":{"output_modalities":["video"]},
+                        "endpoints":["/api/v1/videos"]}
+                ]}"""
+                else -> catalogJson()
+            }
+        }
+
+        val models = runBlocking {
+            ModelsRepository(settings, transport).loadModelsWithVideoCapabilities()
+        }
+
+        assertEquals(listOf("a/chat", "a/video"), models.map { it.id })
+        assertEquals(false, models.first().supportsVideoGeneration)
+        assertEquals(true, models.last().supportsVideoGeneration)
+        assertEquals(true, models.last().supportsTextToVideoGeneration)
+        assertEquals(JsonPrimitive(4), models.last().videoParameters["duration"]?.default)
+    }
+
+    @Test
+    fun aVideoCapabilityFailureDoesNotHideOrdinaryChatModels() {
+        val transport = FakeTransport { url, _ ->
+            when {
+                url.contains("output_modalities=all") -> firstPage(url, "a/chat")
+                url.contains("output_modalities=video") -> throw IOException("offline")
+                else -> catalogJson()
+            }
+        }
+
+        val models = runBlocking {
+            ModelsRepository(settings, transport).loadModelsWithVideoCapabilities()
+        }
+
+        assertEquals(listOf("a/chat"), models.map { it.id })
+    }
+
+    @Test
     fun videoCatalogAcceptsAFlatOnlyDedicatedEntry() {
         val transport = FakeTransport { url, _ ->
             when {
@@ -454,6 +508,7 @@ class ModelsRepositoryTest {
         val capabilities = requireNotNull(model.videoGeneration)
 
         assertEquals(listOf("text", "image"), capabilities.requiredInputModalities)
+        assertEquals(false, model.supportsTextToVideoGeneration)
         assertEquals(listOf("text", "image"), capabilities.inputModalities.map { it.type })
         assertEquals(listOf("text", "video"), capabilities.outputModalities.map { it.type })
         assertEquals(

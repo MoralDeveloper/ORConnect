@@ -1499,6 +1499,32 @@ class OpenRouterChatServiceTest {
     }
 
     @Test
+    fun generatedVideosAreNotSentBackToTheModel() {
+        enqueueStream(event("[DONE]"))
+
+        runBlocking {
+            service.streamReply(
+                apiKey = "sk-test",
+                model = "openai/gpt-4o",
+                messages = listOf(
+                    ChatMessage(ChatRole.USER, "Draw a dog"),
+                    ChatMessage(
+                        ChatRole.ASSISTANT,
+                        "",
+                        generatedVideos = listOf("generated-video.mp4"),
+                    ),
+                    ChatMessage(ChatRole.USER, "Thanks"),
+                ),
+            ).collect {}
+        }
+
+        val request = server.takeRequest()
+        assertFalse(requireNotNull(request.body).utf8().contains("generated-video.mp4"))
+        val input = bodyOf(request)["input"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(false, input.any { it["type"]?.jsonPrimitive?.contentOrNull == "input_video" })
+    }
+
+    @Test
     fun aStreamedRequestHasReasoningOffAndNoProviderPreferenceByDefault() {
         enqueueStream(event("[DONE]"))
 

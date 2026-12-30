@@ -18,6 +18,9 @@ import com.example.aichat.data.chat.ChatMessage
 import com.example.aichat.data.chat.ChatRole
 import com.example.aichat.ui.reply.SampleImageUrl
 import com.example.aichat.ui.theme.AIChatTheme
+import com.example.aichat.ui.video.VideoGenerationOwner
+import com.example.aichat.ui.video.VideoGenerationPhase
+import com.example.aichat.ui.video.VideoGenerationRunnerState
 import kotlin.io.path.createTempDirectory
 
 // The sample attachments are written to a temporary folder, and the sample messages hold their references, as the app
@@ -859,11 +862,19 @@ fun MainScreenFilesNotSupportedPortrait() {
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
-fun MainScreenVideoGenerationMenuPortrait() {
+fun MainScreenGeneratedVideoPortrait() {
     SampleTheme {
         MainContent(
             uiState = MainUiState(
-                modelMenuOpen = true,
+                messages = listOf(
+                    ChatMessage(ChatRole.USER, "Generate a short film of a fox in the snow."),
+                    ChatMessage(
+                        ChatRole.ASSISTANT,
+                        "",
+                        generatedVideos = listOf("generated-video.mp4"),
+                    ),
+                ),
+                currentChatId = "generated-video",
                 selectedModel = AddModelSamples.models.first(),
             ),
             onInputChange = {},
@@ -874,7 +885,6 @@ fun MainScreenVideoGenerationMenuPortrait() {
             onChatsOpenChange = {},
             onNewChat = {},
             onOpenSettings = {},
-            onOpenVideoGeneration = {},
         )
     }
 }
@@ -882,11 +892,19 @@ fun MainScreenVideoGenerationMenuPortrait() {
 @PreviewTest
 @Preview(showBackground = true, widthDp = 891, heightDp = 411)
 @Composable
-fun MainScreenVideoGenerationMenuLandscape() {
+fun MainScreenGeneratedVideoLandscape() {
     SampleTheme {
         MainContent(
             uiState = MainUiState(
-                modelMenuOpen = true,
+                messages = listOf(
+                    ChatMessage(ChatRole.USER, "Generate a short film of a fox in the snow."),
+                    ChatMessage(
+                        ChatRole.ASSISTANT,
+                        "",
+                        generatedVideos = listOf("generated-video.mp4"),
+                    ),
+                ),
+                currentChatId = "generated-video",
                 selectedModel = AddModelSamples.models.first(),
             ),
             onInputChange = {},
@@ -897,7 +915,62 @@ fun MainScreenVideoGenerationMenuLandscape() {
             onChatsOpenChange = {},
             onNewChat = {},
             onOpenSettings = {},
-            onOpenVideoGeneration = {},
+        )
+    }
+}
+
+private val SampleVideoProgress = VideoGenerationRunnerState(
+    phase = VideoGenerationPhase.Polling,
+    owner = VideoGenerationOwner("generated-video", 1),
+    progress = 0.45f,
+)
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun MainScreenVideoProgressPortrait() {
+    SampleTheme {
+        MainContent(
+            uiState = MainUiState(
+                messages = listOf(ChatMessage(ChatRole.USER, "Generate a short film of a fox in the snow.")),
+                currentChatId = "generated-video",
+                selectedModel = AddModelSamples.models.first(),
+                replying = true,
+                videoGeneration = SampleVideoProgress,
+            ),
+            onInputChange = {},
+            onSend = {},
+            onAddModelOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelRemove = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
+            onOpenSettings = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun MainScreenVideoProgressLandscape() {
+    SampleTheme {
+        MainContent(
+            uiState = MainUiState(
+                messages = listOf(ChatMessage(ChatRole.USER, "Generate a short film of a fox in the snow.")),
+                currentChatId = "generated-video",
+                selectedModel = AddModelSamples.models.first(),
+                replying = true,
+                videoGeneration = SampleVideoProgress,
+            ),
+            onInputChange = {},
+            onSend = {},
+            onAddModelOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelRemove = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
+            onOpenSettings = {},
         )
     }
 }

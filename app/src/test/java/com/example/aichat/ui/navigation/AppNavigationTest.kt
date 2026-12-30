@@ -11,20 +11,22 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextInput
 import com.example.aichat.R
 import com.example.aichat.data.chat.ChatAttachments
 import com.example.aichat.data.chat.ChatHistoryRepository
 import com.example.aichat.data.chat.OpenRouterChatService
+import com.example.aichat.data.models.ModelArchitecture
+import com.example.aichat.data.models.ModalityDescriptor
 import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.models.ModelsTransport
+import com.example.aichat.data.models.OpenRouterModel
+import com.example.aichat.data.models.ParameterDescriptor
+import com.example.aichat.data.models.VideoGenerationCapabilities
 import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.data.settings.testSecretCipher
-import com.example.aichat.data.video.VideoGenerationRequest
-import com.example.aichat.data.video.VideoGenerationService
-import com.example.aichat.data.video.VideoJob
-import com.example.aichat.data.video.VideoJobStatus
 import com.example.aichat.ui.theme.AIChatTheme
+import java.io.File
+import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -33,11 +35,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
-import java.io.File
-import java.io.OutputStream
-import java.util.concurrent.CopyOnWriteArrayList
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp")
 class AppNavigationTest {
 
     @get:Rule
@@ -79,63 +80,62 @@ class AppNavigationTest {
     }
 
     @Test
-    fun videoRouteRetainsTheActivityViewModelAcrossBackNavigation() {
-        val transport = FakeModelsTransport { url, _ -> navigationCatalog(url) }
-        val videoService = FakeVideoGenerationService()
-        val repository = setNavigation(transport = transport, videoService = videoService)
-        val videoCatalogUrl = VideoCatalogUrl
-        assertEquals(0, transport.requests.count { it == videoCatalogUrl })
+    fun videoParametersAreEditedInTheMainScreenModelSettingsSheet() {
+        val model = navigationVideoModel()
+        val repository = setNavigation(selectedModel = model)
+        openModelSettingsSheet()
+        val resolution = context.getString(R.string.video_parameter_resolution)
+        val automatic = context.getString(R.string.video_parameter_automatic)
+        val automaticTrigger = context.getString(R.string.video_parameter_value, resolution, automatic)
 
-        openVideoRoute()
-        composeTestRule.waitUntil(5_000) {
-            composeTestRule.onAllNodesWithText("vendor/video").fetchSemanticsNodes().isNotEmpty()
-        }
-        composeTestRule.onNode(hasSetTextAction()).performTextInput("Persistent prompt")
-        repository.saveOpenRouterKey("sk-navigation-test")
-        composeTestRule.onNodeWithText(context.getString(R.string.video_generate)).performClick()
-        composeTestRule.waitUntil(5_000) { videoService.statusCalls == 1 }
-        composeTestRule.onNodeWithText(context.getString(R.string.stop)).assertIsDisplayed()
-        val catalogLoads = transport.requests.count { it == videoCatalogUrl }
-        assertEquals(1, catalogLoads)
-
-        composeTestRule.onNodeWithContentDescription(context.getString(R.string.back)).performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText(context.getString(R.string.select_model)).assertIsDisplayed()
-        openVideoRoute()
+        composeTestRule.onNodeWithText(automaticTrigger).assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithText("1080p").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithText("Persistent prompt").assertIsDisplayed()
-        composeTestRule.onNodeWithText(context.getString(R.string.stop)).assertIsDisplayed()
-        assertEquals(1, videoService.submitCalls)
-        assertEquals(1, videoService.statusCalls)
-        assertEquals(catalogLoads, transport.requests.count { it == videoCatalogUrl })
-        composeTestRule.onNodeWithText(context.getString(R.string.stop)).performClick()
+        assertEquals(
+            mapOf("resolution" to "1080p"),
+            repository.loadModelVideoSettings(model.id).values,
+        )
+        closeModelSettingsSheet()
+        openModelSettingsSheet()
+
+        val selectedTrigger = context.getString(R.string.video_parameter_value, resolution, "1080p")
+        composeTestRule.onNodeWithText(selectedTrigger).assertIsDisplayed()
     }
 
-    private fun openVideoRoute() {
-        composeTestRule.onNodeWithText(context.getString(R.string.select_model)).performClick()
-        composeTestRule.onNodeWithText(context.getString(R.string.video_generation)).performClick()
+    private fun openModelSettingsSheet() {
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.model_settings)).performClick()
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText(context.getString(R.string.model_settings_streaming)).assertIsDisplayed()
+    }
+
+    private fun closeModelSettingsSheet() {
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.close)).performClick()
+        composeTestRule.waitForIdle()
+        val streaming = context.getString(R.string.model_settings_streaming)
+        assertTrue(composeTestRule.onAllNodesWithText(streaming).fetchSemanticsNodes().isEmpty())
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.settings)).assertIsDisplayed()
     }
 
     private fun setNavigation(
         keyboard: SoftwareKeyboardController = FakeKeyboardController(),
-        transport: ModelsTransport = FakeModelsTransport { _, _ -> EmptyCatalog },
-        videoService: VideoGenerationService = FakeVideoGenerationService(),
+        selectedModel: OpenRouterModel? = null,
     ): SettingsRepository {
         val preferences = context.getSharedPreferences(SettingsRepository.PreferencesName, Context.MODE_PRIVATE)
+        preferences.edit().clear().commit()
         val repository = SettingsRepository(preferences, testSecretCipher())
+        repository.saveSelectedModel(selectedModel)
         val attachments = ChatAttachments(File(context.filesDir, "attachments"))
         composeTestRule.setContent {
             CompositionLocalProvider(LocalSoftwareKeyboardController provides keyboard) {
                 AIChatTheme {
                     AppNavigation(
                         settingsRepository = repository,
-                        modelsRepository = ModelsRepository(repository, transport),
+                        modelsRepository = ModelsRepository(repository, EmptyModelsTransport),
                         chatService = OpenRouterChatService(client = OkHttpClient(), attachments = attachments),
                         chatHistoryRepository = ChatHistoryRepository(File(context.filesDir, "chats"), attachments),
                         chatAttachments = attachments,
-                        videoService = videoService,
                     )
                 }
             }
@@ -143,72 +143,8 @@ class AppNavigationTest {
         return repository
     }
 
-    private class FakeModelsTransport(
-        private val respond: suspend (String, String?) -> String,
-    ) : ModelsTransport {
-        val requests = CopyOnWriteArrayList<String>()
-
-        override suspend fun get(url: String, bearerToken: String?): String {
-            requests += url
-            return respond(url, bearerToken)
-        }
-    }
-
-    private class FakeVideoGenerationService : VideoGenerationService {
-        @Volatile
-        var submitCalls = 0
-            private set
-
-        @Volatile
-        var statusCalls = 0
-            private set
-
-        override suspend fun submit(
-            apiKey: String,
-            request: VideoGenerationRequest,
-            idempotencyKey: String,
-        ): VideoJob {
-            submitCalls++
-            return videoJob()
-        }
-
-        override suspend fun status(apiKey: String, pollingUrl: String): VideoJob {
-            statusCalls++
-            return videoJob()
-        }
-
-        override suspend fun download(apiKey: String, contentUrl: String, output: OutputStream) {
-            output.write(1)
-        }
-
-        private fun videoJob() = VideoJob(
-            id = "navigation-job",
-            pollingUrl = "https://openrouter.ai/api/v1/videos/navigation-job",
-            status = VideoJobStatus.in_progress,
-            unsignedUrls = listOf("https://openrouter.ai/unsigned/navigation"),
-        )
-    }
-
-    private companion object {
-        const val EmptyCatalog = """{"data":[]}"""
-        const val VideoCatalogUrl = "https://openrouter.ai/api/v1/videos/models"
-
-        fun navigationCatalog(url: String): String = when {
-            url == VideoCatalogUrl -> """
-                {"data":[
-                    {"id":"vendor/video","required_input_modalities":["text"],
-                    "output_modalities":[{"type":"video","supported_parameters":{}}]}
-                ]}
-            """.trimIndent()
-            url.contains("output_modalities=video") && url.contains("offset=0") -> """
-                {"data":[
-                    {"id":"vendor/video","name":"vendor/video",
-                    "architecture":{"input_modalities":["text"],"output_modalities":["video"]},
-                    "endpoints":["/api/v1/videos"]}
-                ]}
-            """.trimIndent()
-            else -> EmptyCatalog
-        }
+    private object EmptyModelsTransport : ModelsTransport {
+        override suspend fun get(url: String, bearerToken: String?): String = EmptyCatalog
     }
 
     private class FakeKeyboardController : SoftwareKeyboardController {
@@ -220,5 +156,34 @@ class AppNavigationTest {
         override fun hide() {
             hides++
         }
+    }
+
+    private companion object {
+        const val EmptyCatalog = """{"data":[]}"""
+
+        fun navigationVideoModel() = OpenRouterModel(
+            id = "vendor/video",
+            name = "vendor/video",
+            architecture = ModelArchitecture(
+                inputModalities = listOf("text"),
+                outputModalities = listOf("video"),
+            ),
+            endpoints = listOf("/api/v1/videos"),
+            videoGeneration = VideoGenerationCapabilities(
+                requiredInputModalities = listOf("text"),
+                outputModalities = listOf(
+                    ModalityDescriptor(
+                        type = "video",
+                        supportedParameters = mapOf(
+                            "resolution" to ParameterDescriptor(
+                                type = "enum",
+                                values = listOf(JsonPrimitive("720p"), JsonPrimitive("1080p")),
+                                default = JsonPrimitive("720p"),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
     }
 }

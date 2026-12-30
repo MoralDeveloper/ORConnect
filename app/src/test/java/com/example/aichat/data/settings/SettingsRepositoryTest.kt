@@ -402,6 +402,22 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun videoSettingsAreKeptPerModelAcrossRepositories() {
+        val video = ModelVideoSettings(mapOf("duration" to "8", "generate_audio" to "false"))
+        repository.saveModelVideoSettings("google/veo-3.1", video)
+        repository.saveModelVideoSettings("openai/sora", ModelVideoSettings(mapOf("resolution" to "720p")))
+
+        val nextLaunch = SettingsRepository(preferences, testSecretCipher())
+
+        assertEquals(video, nextLaunch.loadModelVideoSettings("google/veo-3.1"))
+        assertEquals(
+            ModelVideoSettings(mapOf("resolution" to "720p")),
+            nextLaunch.loadModelVideoSettings("openai/sora"),
+        )
+        assertEquals(ModelVideoSettings(), nextLaunch.loadModelVideoSettings("openai/gpt-5.2"))
+    }
+
+    @Test
     fun aModelHasNoProviderUntilOneIsPicked() {
         assertNull(repository.loadModelProvider("openai/gpt-5.2"))
     }
