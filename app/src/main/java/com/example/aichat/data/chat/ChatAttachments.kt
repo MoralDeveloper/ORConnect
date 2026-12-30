@@ -6,8 +6,14 @@ import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.Base64
 import java.util.UUID
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /**
  * The files of the pictures, videos, audio files, and documents sent with chat messages, kept in one directory apart
@@ -18,12 +24,49 @@ import java.util.UUID
 class ChatAttachments(private val directory: File) {
 
     /** Writes [bytes] as a new file labelled [label], such as `image/png`, and returns its reference. */
-    fun save(label: String, bytes: ByteArray): String {
+    fun save(label: String, bytes: ByteArray): String = write(label) { output -> output.write(bytes) }
+
+    fun write(label: String, block: (OutputStream) -> Unit): String {
         require(LabelPattern.matches(label)) { "Not a MIME label: $label" }
-        directory.mkdirs()
+        if (!directory.isDirectory && !directory.mkdirs()) throw IOException("Couldn't create the attachment directory")
         val reference = "${UUID.randomUUID()}.${label.replace('/', '_')}"
-        File(directory, reference).writeBytes(bytes)
-        return reference
+        val file = File(directory, reference)
+        val temporary = File.createTempFile(".$reference.", ".tmp", directory)
+        var complete = false
+        try {
+            temporary.outputStream().buffered().use(block)
+            try {
+                Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+            complete = true
+            return reference
+        } finally {
+            if (!complete) temporary.delete()
+        }
+    }
+
+    suspend fun writeStreaming(label: String, block: suspend (OutputStream) -> Unit): String {
+        require(LabelPattern.matches(label)) { "Not a MIME label: $label" }
+        if (!directory.isDirectory && !directory.mkdirs()) throw IOException("Couldn't create the attachment directory")
+        val reference = "${UUID.randomUUID()}.${label.replace('/', '_')}"
+        val file = File(directory, reference)
+        val temporary = File.createTempFile(".$reference.", ".tmp", directory)
+        var complete = false
+        try {
+            temporary.outputStream().buffered().use { output -> block(output) }
+            currentCoroutineContext().ensureActive()
+            try {
+                Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+            complete = true
+            return reference
+        } finally {
+            if (!complete) temporary.delete()
+        }
     }
 
     /**
@@ -42,6 +85,17 @@ class ChatAttachments(private val directory: File) {
             return null
         }
         return save(label, bytes)
+    }
+
+    fun openInput(reference: String): InputStream? {
+        val file = fileOf(reference)?.takeIf { it.isFile } ?: return null
+        return try {
+            file.inputStream()
+        } catch (_: IOException) {
+            null
+        } catch (_: SecurityException) {
+            null
+        }
     }
 
     /** The bytes of the file [reference], or null when it is missing, cannot be read, or is not a reference. */
@@ -70,11 +124,7 @@ class ChatAttachments(private val directory: File) {
      */
     fun openDataUrl(reference: String): DataUrlFile? {
         val label = labelOf(reference) ?: return null
-        val input = try {
-            fileOf(reference)?.inputStream()
-        } catch (error: IOException) {
-            null
-        } ?: return null
+        val input = openInput(reference) ?: return null
         return DataUrlFile(label, input)
     }
 

@@ -1,7 +1,10 @@
 package com.example.aichat.ui.navigation
 
 import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.net.Uri
+import androidx.activity.ComponentActivity
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.slideInHorizontally
@@ -19,6 +22,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.IntOffset
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.entryProvider
@@ -32,10 +37,16 @@ import com.example.aichat.data.chat.MediaRead
 import com.example.aichat.data.chat.readMedia
 import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.settings.SettingsRepository
+import com.example.aichat.data.video.OpenRouterVideoGenerationService
+import com.example.aichat.data.video.VideoGenerationService
 import com.example.aichat.ui.main.MainScreen
 import com.example.aichat.ui.settings.SettingsScreen
 import com.example.aichat.ui.settings.SettingsViewModel
+import com.example.aichat.ui.video.VideoGenerationScreen
+import com.example.aichat.ui.video.VideoGenerationViewModel
 import kotlinx.coroutines.flow.drop
+import okhttp3.OkHttpClient
+import kotlin.time.Duration.Companion.seconds
 
 @Composable
 fun AppNavigation(
@@ -44,6 +55,9 @@ fun AppNavigation(
     chatService: ChatService,
     chatHistoryRepository: ChatHistoryRepository,
     chatAttachments: ChatAttachments,
+    videoService: VideoGenerationService = OpenRouterVideoGenerationService(
+        OkHttpClient.Builder().readTimeout(120.seconds).build(),
+    ),
 ) {
     val context = LocalContext.current
     val readMedia: (Uri) -> MediaRead = remember(context) { { uri -> context.contentResolver.readMedia(uri) } }
@@ -91,6 +105,7 @@ fun AppNavigation(
                         chatAttachments = chatAttachments,
                         readMedia = readMedia,
                         onOpenSettings = { backStack.add(SettingsRoute) },
+                        onOpenVideoGeneration = { backStack.add(VideoRoute) },
                     )
                 }
                 entry<SettingsRoute> {
@@ -101,8 +116,35 @@ fun AppNavigation(
                         onNavigateUp = onBack,
                     )
                 }
+                entry<VideoRoute> {
+                    val owner = context.componentActivity()
+                        ?: LocalViewModelStoreOwner.current
+                        ?: error("No ViewModelStoreOwner available")
+                    VideoGenerationScreen(
+                        viewModel = viewModel(viewModelStoreOwner = owner) {
+                            VideoGenerationViewModel(
+                                modelsRepository,
+                                settingsRepository,
+                                videoService,
+                                chatAttachments,
+                                savedStateHandle = createSavedStateHandle(),
+                            )
+                        },
+                        chatAttachments = chatAttachments,
+                        onNavigateUp = onBack,
+                    )
+                }
             },
         )
+    }
+}
+
+private fun Context.componentActivity(): ComponentActivity? {
+    var current = this
+    while (true) {
+        if (current is ComponentActivity) return current
+        if (current !is ContextWrapper) return null
+        current = current.baseContext
     }
 }
 

@@ -855,3 +855,49 @@ fun MainScreenFilesNotSupportedPortrait() {
         )
     }
 }
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun MainScreenVideoGenerationMenuPortrait() {
+    SampleTheme {
+        MainContent(
+            uiState = MainUiState(
+                modelMenuOpen = true,
+                selectedModel = AddModelSamples.models.first(),
+            ),
+            onInputChange = {},
+            onSend = {},
+            onAddModelOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelRemove = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
+            onOpenSettings = {},
+            onOpenVideoGeneration = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun MainScreenVideoGenerationMenuLandscape() {
+    SampleTheme {
+        MainContent(
+            uiState = MainUiState(
+                modelMenuOpen = true,
+                selectedModel = AddModelSamples.models.first(),
+            ),
+            onInputChange = {},
+            onSend = {},
+            onAddModelOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelRemove = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
+            onOpenSettings = {},
+            onOpenVideoGeneration = {},
+        )
+    }
+}

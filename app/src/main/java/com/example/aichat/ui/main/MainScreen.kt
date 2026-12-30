@@ -159,6 +159,7 @@ fun MainScreen(
     chatAttachments: ChatAttachments,
     readMedia: (Uri) -> MediaRead,
     onOpenSettings: () -> Unit,
+    onOpenVideoGeneration: () -> Unit = {},
     viewModel: MainViewModel = viewModel {
         MainViewModel(
             settingsRepository,
@@ -191,6 +192,7 @@ fun MainScreen(
             onModelSettingsOpenChange = viewModel::onModelSettingsOpenChange,
             onNewChat = viewModel::onNewChat,
             onOpenSettings = onOpenSettings,
+            onOpenVideoGeneration = onOpenVideoGeneration,
         )
     }
     if (uiState.addModelOpen) {
@@ -324,6 +326,7 @@ fun MainContent(
     onDeleteReply: () -> Unit = {},
     onEditMessage: (Int) -> Unit = {},
     onDeleteMessage: (Int) -> Unit = {},
+    onOpenVideoGeneration: () -> Unit = {},
 ) {
     val density = LocalDensity.current
     var headerHeight by remember { mutableStateOf(0.dp) }
@@ -383,12 +386,10 @@ fun MainContent(
                     onMenuClick = { onChatsOpenChange(true) },
                     onModelMenuOpenChange = onModelMenuOpenChange,
                     onModelRemove = onModelRemove,
-                    onAddModelClick = {
-                        onModelMenuOpenChange(false)
-                        onAddModelOpenChange(true)
-                    },
+                    onAddModelClick = { onAddModelOpenChange(true) },
                     onNewChatClick = onNewChat,
                     onOpenSettings = onOpenSettings,
+                    onOpenVideoGeneration = onOpenVideoGeneration,
                 )
             }
             Box(
@@ -918,6 +919,7 @@ private fun MainHeader(
     onAddModelClick: () -> Unit,
     onNewChatClick: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenVideoGeneration: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -943,6 +945,7 @@ private fun MainHeader(
             onExpandedChange = onModelMenuOpenChange,
             onModelRemove = onModelRemove,
             onAddModelClick = onAddModelClick,
+            onOpenVideoGeneration = onOpenVideoGeneration,
             modifier = Modifier.weight(1f),
         )
         Spacer(Modifier.width(HeaderModelGap))
@@ -984,9 +987,8 @@ private fun headerButtonColors(): IconButtonColors = IconButtonDefaults.iconButt
 
 /**
  * Model button in the header. It shows the selected model's name, or a prompt when none is selected. Its Material 3
- * Expressive menu lists the selected model as a checked item, which deselects it when tapped. Below it, the last
- * item is "Remove Model" while a model is selected, and "Add model" otherwise, which opens the add model sheet. The
- * two sections are separate groups.
+ * Expressive menu lists the selected model as a checked item, which deselects it when tapped. The action group opens
+ * model selection or removes the selected model, and also opens video generation.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -996,6 +998,7 @@ private fun ModelMenu(
     onExpandedChange: (Boolean) -> Unit,
     onModelRemove: () -> Unit,
     onAddModelClick: () -> Unit,
+    onOpenVideoGeneration: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier) {
@@ -1007,33 +1010,44 @@ private fun ModelMenu(
             )
             DropdownMenuPopup(expanded = expanded, onDismissRequest = { onExpandedChange(false) }) {
                 val groupCount = if (selectedModel == null) 1 else 2
+                val actions = listOf(
+                    ModelMenuAction(
+                        icon = if (selectedModel == null) R.drawable.ic_add else R.drawable.ic_close,
+                        label = if (selectedModel == null) R.string.add_model else R.string.remove_model,
+                        onClick = if (selectedModel == null) onAddModelClick else onModelRemove,
+                    ),
+                    ModelMenuAction(
+                        icon = R.drawable.ic_videocam,
+                        label = R.string.video_generation,
+                        onClick = onOpenVideoGeneration,
+                    ),
+                )
                 if (selectedModel != null) {
                     DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, groupCount)) {
                         CheckableDropdownMenuItem(
                             text = { Text(modelDisplayName(selectedModel)) },
                             checked = true,
-                            onCheckedChange = { onModelRemove() },
+                            onCheckedChange = {
+                                onExpandedChange(false)
+                                onModelRemove()
+                            },
                             shapes = MenuDefaults.itemShape(0, 1),
                         )
                     }
                     Spacer(Modifier.height(MenuDefaults.GroupSpacing))
                 }
                 DropdownMenuGroup(shapes = MenuDefaults.groupShape(groupCount - 1, groupCount)) {
-                    if (selectedModel == null) {
+                    actions.forEachIndexed { index, action ->
                         DropdownMenuItem(
-                            text = { Text(stringResource(R.string.add_model)) },
-                            onClick = onAddModelClick,
-                            leadingIcon = {
-                                Icon(painter = painterResource(R.drawable.ic_add), contentDescription = null)
+                            text = { Text(stringResource(action.label)) },
+                            onClick = {
+                                onExpandedChange(false)
+                                action.onClick()
                             },
-                        )
-                    } else {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.remove_model)) },
-                            onClick = onModelRemove,
                             leadingIcon = {
-                                Icon(painter = painterResource(R.drawable.ic_close), contentDescription = null)
+                                Icon(painter = painterResource(action.icon), contentDescription = null)
                             },
+                            shape = MenuDefaults.itemShape(index, actions.size).shape,
                         )
                     }
                 }
@@ -1041,6 +1055,12 @@ private fun ModelMenu(
         }
     }
 }
+
+private class ModelMenuAction(
+    @DrawableRes val icon: Int,
+    @StringRes val label: Int,
+    val onClick: () -> Unit,
+)
 
 @Composable
 private fun ModelMenuButton(label: String, onClick: () -> Unit) {

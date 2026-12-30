@@ -9,6 +9,7 @@ import com.example.aichat.data.settings.testSecretCipher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -208,6 +209,285 @@ class ModelsRepositoryTest {
         val models = runBlocking { ModelsRepository(settings, transport).loadModels() }
 
         assertEquals(listOf(true, false, false), models.map { it.supportsVideoInput })
+    }
+
+    @Test
+    fun videoGenerationRequiresBothCatalogSignals() {
+        val videoArchitecture = ModelArchitecture(outputModalities = listOf("video"))
+        val models = listOf(
+            OpenRouterModel(
+                "a/both",
+                architecture = videoArchitecture,
+                endpoints = listOf("/api/v1/videos"),
+            ),
+            OpenRouterModel("a/no-endpoint", architecture = videoArchitecture),
+            OpenRouterModel(
+                "a/no-output",
+                architecture = ModelArchitecture(outputModalities = listOf("text")),
+                endpoints = listOf("/api/v1/videos"),
+            ),
+        )
+
+        assertEquals(listOf(true, false, false), models.map { it.hasVideoGenerationSignals })
+        assertEquals(listOf(false, false, false), models.map { it.supportsVideoGeneration })
+        assertEquals(
+            true,
+            models.first().copy(videoGeneration = VideoGenerationCapabilities()).supportsVideoGeneration,
+        )
+    }
+
+    @Test
+    fun videoUnderstandingWithTextOutputIsNotVideoGeneration() {
+        val model = OpenRouterModel(
+            "a/understanding",
+            architecture = ModelArchitecture(
+                inputModalities = listOf("text", "video"),
+                outputModalities = listOf("text"),
+            ),
+            endpoints = listOf("/api/v1/videos"),
+        )
+
+        assertEquals(true, model.supportsVideoInput)
+        assertEquals(false, model.supportsVideoGeneration)
+    }
+
+    @Test
+    fun videoParametersComeFromTheDedicatedVideoOutputModality() {
+        val duration = ParameterDescriptor(
+            type = "enum",
+            values = listOf(JsonPrimitive(4), JsonPrimitive(8)),
+            default = JsonPrimitive(4),
+        )
+        val model = OpenRouterModel(
+            "a/video",
+            videoGeneration = VideoGenerationCapabilities(
+                outputModalities = listOf(
+                    ModalityDescriptor(
+                        type = "text",
+                        supportedParameters = mapOf("ignored" to ParameterDescriptor(type = "string")),
+                    ),
+                    ModalityDescriptor(type = "video", supportedParameters = mapOf("duration" to duration)),
+                ),
+            ),
+        )
+
+        assertEquals(mapOf("duration" to duration), model.videoParameters)
+        assertEquals(emptyMap<String, ParameterDescriptor>(), OpenRouterModel("a/plain").videoParameters)
+    }
+
+    @Test
+    fun theVideoCatalogAsksForVideoOutputsAndReadsTheDedicatedCatalogOnce() {
+        val transport = FakeTransport { url, _ ->
+            if (url == VIDEO_MODELS_URL) """{"data":[]}""" else catalogJson()
+        }
+
+        val models = runBlocking { ModelsRepository(settings, transport).loadModels(OutputModality.Video) }
+
+        assertEquals(emptyList<OpenRouterModel>(), models)
+        assertEquals(
+            listOf(
+                "$PUBLIC_URL?output_modalities=video&limit=1000&offset=0",
+                VIDEO_MODELS_URL,
+            ),
+            transport.requests.map { it.url },
+        )
+        assertEquals(listOf(null, null), transport.requests.map { it.bearerToken })
+    }
+
+    @Test
+    fun videoCatalogMergesOnlyGeneralModelsWithBothSignalsAndDedicatedVideoCapabilities() {
+        val transport = FakeTransport { url, _ ->
+            when {
+                url == VIDEO_MODELS_URL -> """{"data":[
+                    {"id":"a/video","name":"Dedicated name","supported_durations":[4,8],
+                        "pricing_skus":{"duration_seconds":"0.20"},"output_modalities":[
+                            {"type":"text"},
+                            {"type":"video","supported_parameters":{"duration":{
+                                "type":"enum","values":[4,8],"default":4
+                            }}}
+                        ]},
+                    {"id":"a/understanding","output_modalities":[{"type":"video"}]},
+                    {"id":"a/no-endpoint","output_modalities":[{"type":"video"}]}
+                ]}"""
+                url.contains("offset=0") -> """{"data":[
+                    {"id":"a/video","name":"General video","supported_parameters":["duration","seed"],
+                        "architecture":{"input_modalities":["text","video"],"output_modalities":["video"]},
+                        "endpoints":["/api/v1/videos"]},
+                    {"id":"a/understanding","architecture":{
+                        "input_modalities":["video"],"output_modalities":["text"]},
+                        "endpoints":["/api/v1/videos"]},
+                    {"id":"a/missing","architecture":{"output_modalities":["video"]},
+                        "endpoints":["/api/v1/videos"]},
+                    {"id":"a/no-endpoint","architecture":{"output_modalities":["video"]},
+                        "endpoints":["/api/v1/chat"]}
+                ]}"""
+                else -> catalogJson()
+            }
+        }
+
+        val models = runBlocking { ModelsRepository(settings, transport).loadModels(OutputModality.Video) }
+
+        assertEquals(listOf("a/video"), models.map { it.id })
+        val model = models.single()
+        assertEquals("General video", model.name)
+        assertEquals(listOf("duration", "seed"), model.supportedParameters)
+        assertEquals(
+            ModelArchitecture(
+                inputModalities = listOf("text", "video"),
+                outputModalities = listOf("video"),
+            ),
+            model.architecture,
+        )
+        assertEquals(listOf("/api/v1/videos"), model.endpoints)
+        assertEquals(listOf(4, 8), model.videoGeneration?.supportedDurations)
+        assertEquals(
+            mapOf("duration_seconds" to "0.20"),
+            model.videoGeneration?.pricingSkus,
+        )
+        assertEquals(JsonPrimitive(4), model.videoParameters["duration"]?.default)
+        assertEquals(
+            listOf(0, 4),
+            transport.requests.filter { it.url.startsWith("$PUBLIC_URL?") }.map { offsetOf(it.url) },
+        )
+        assertEquals(1, transport.requests.count { it.url == VIDEO_MODELS_URL })
+    }
+
+    @Test
+    fun videoCatalogAcceptsAFlatOnlyDedicatedEntry() {
+        val transport = FakeTransport { url, _ ->
+            when {
+                url == VIDEO_MODELS_URL -> """{"data":[{
+                    "id":"a/video","supported_durations":[4,8],"supported_resolutions":["720p"]
+                }]}"""
+                url.contains("offset=0") -> """{"data":[{
+                    "id":"a/video","architecture":{"output_modalities":["video"]},
+                    "endpoints":["/api/v1/videos"]}
+                ]}"""
+                else -> catalogJson()
+            }
+        }
+
+        val model = runBlocking {
+            ModelsRepository(settings, transport).loadModels(OutputModality.Video).single()
+        }
+
+        assertEquals(true, model.supportsVideoGeneration)
+        assertEquals(listOf(4, 8), model.videoGeneration?.supportedDurations)
+        assertEquals(listOf("720p"), model.videoGeneration?.supportedResolutions)
+        assertEquals(emptyMap<String, ParameterDescriptor>(), model.videoParameters)
+    }
+
+    @Test
+    fun aRejectedKeyFallsBackToThePublicVideoCatalogBeforeMergingDedicatedCapabilities() {
+        settings.saveOpenRouterKey("sk-or-v1-invalid")
+        val transport = FakeTransport { url, _ ->
+            when {
+                url.startsWith(USER_URL) -> throw HttpStatusException(401)
+                url == VIDEO_MODELS_URL -> """{"data":[
+                    {"id":"a/video","output_modalities":[{"type":"video"}]}
+                ]}"""
+                url.contains("offset=0") -> """{"data":[
+                    {"id":"a/video","architecture":{"output_modalities":["video"]},
+                        "endpoints":["/api/v1/videos"]}
+                ]}"""
+                else -> catalogJson()
+            }
+        }
+
+        val models = runBlocking { ModelsRepository(settings, transport).loadModels(OutputModality.Video) }
+
+        assertEquals(listOf("a/video"), models.map { it.id })
+        assertEquals("$USER_URL?output_modalities=video&limit=1000&offset=0", transport.requests.first().url)
+        assertEquals("$PUBLIC_URL?output_modalities=video&limit=1000&offset=0", transport.requests[1].url)
+        assertEquals(1, transport.requests.count { it.url == VIDEO_MODELS_URL })
+    }
+
+    @Test
+    fun dedicatedVideoCapabilitiesPreserveDescriptorsDefaultsRangesAndPricing() {
+        val transport = FakeTransport { url, _ ->
+            when {
+                url == VIDEO_MODELS_URL -> """{"data":[{
+                    "id":"a/video",
+                    "required_input_modalities":["text","image"],
+                    "input_modalities":[
+                        {"type":"text"},
+                        {"type":"image","supported_inputs":{"role":{
+                            "type":"enum","values":["first_frame","last_frame"]
+                        }}}
+                    ],
+                    "output_modalities":[
+                        {"type":"text","supported_parameters":{}},
+                        {"type":"video","supported_parameters":{
+                            "resolution":{"type":"enum","values":["720p","1080p"],"default":"720p",
+                                "future_field":true},
+                            "duration":{"type":"enum","values":[4,6,8]},
+                            "upscale_factor":{"type":"range","min":1.5,"max":4},
+                            "generate_audio":{"type":"boolean","default":true}
+                        },"future_field":true}
+                    ],
+                    "pricing_skus":{"duration_seconds_720p":"0.14","duration_seconds_1080p":"0.28"},
+                    "allowed_passthrough_parameters":["negativePrompt","enhancePrompt"],
+                    "supported_durations":[4,6,8],
+                    "supported_resolutions":["720p","1080p"],
+                    "supported_aspect_ratios":["16:9","9:16"],
+                    "supported_sizes":["1280x720","1920x1080"],
+                    "supported_frame_images":["first_frame","last_frame"],
+                    "supported_qualities":["low","high"],
+                    "supported_tasks":["generate","edit"],
+                    "generate_audio":true,
+                    "seed":false,
+                    "creativity":[1,2,3],
+                    "upscale_factor":{"min":1.0,"max":4.0},
+                    "future_field":{"ignored":true}
+                }],"future_field":true}"""
+                url.contains("offset=0") -> """{"data":[
+                    {"id":"a/video","architecture":{"output_modalities":["video"]},
+                        "endpoints":["/api/v1/videos"]}
+                ]}"""
+                else -> catalogJson()
+            }
+        }
+
+        val model = runBlocking {
+            ModelsRepository(settings, transport).loadModels(OutputModality.Video)
+        }.single()
+        val capabilities = requireNotNull(model.videoGeneration)
+
+        assertEquals(listOf("text", "image"), capabilities.requiredInputModalities)
+        assertEquals(listOf("text", "image"), capabilities.inputModalities.map { it.type })
+        assertEquals(listOf("text", "video"), capabilities.outputModalities.map { it.type })
+        assertEquals(
+            mapOf("duration_seconds_720p" to "0.14", "duration_seconds_1080p" to "0.28"),
+            capabilities.pricingSkus,
+        )
+        assertEquals(listOf("negativePrompt", "enhancePrompt"), capabilities.allowedPassthroughParameters)
+        assertEquals(listOf(4, 6, 8), capabilities.supportedDurations)
+        assertEquals(listOf("720p", "1080p"), capabilities.supportedResolutions)
+        assertEquals(listOf("16:9", "9:16"), capabilities.supportedAspectRatios)
+        assertEquals(listOf("1280x720", "1920x1080"), capabilities.supportedSizes)
+        assertEquals(listOf("first_frame", "last_frame"), capabilities.supportedFrameImages)
+        assertEquals(listOf("low", "high"), capabilities.supportedQualities)
+        assertEquals(listOf("generate", "edit"), capabilities.supportedTasks)
+        assertEquals(true, capabilities.generateAudio)
+        assertEquals(false, capabilities.seed)
+        assertEquals(listOf(1, 2, 3), capabilities.creativity)
+        assertEquals(UpscaleFactor(min = 1.0, max = 4.0), capabilities.upscaleFactor)
+
+        val resolution = requireNotNull(model.videoParameters["resolution"])
+        assertEquals("enum", resolution.type)
+        assertEquals(listOf(JsonPrimitive("720p"), JsonPrimitive("1080p")), resolution.values)
+        assertEquals(JsonPrimitive("720p"), resolution.default)
+        assertEquals(null, resolution.min)
+        assertEquals(null, resolution.max)
+        assertEquals(
+            listOf(JsonPrimitive(4), JsonPrimitive(6), JsonPrimitive(8)),
+            model.videoParameters["duration"]?.values,
+        )
+        val range = requireNotNull(model.videoParameters["upscale_factor"])
+        assertEquals("range", range.type)
+        assertEquals(1.5, range.min)
+        assertEquals(4.0, range.max)
+        assertEquals(JsonPrimitive(true), model.videoParameters["generate_audio"]?.default)
     }
 
     @Test
@@ -648,6 +928,7 @@ class ModelsRepositoryTest {
         const val PUBLIC_URL = "https://openrouter.ai/api/v1/models"
         const val USER_URL = "https://openrouter.ai/api/v1/models/user"
         const val BASE_URL = "https://openrouter.ai/api/v1"
+        const val VIDEO_MODELS_URL = "https://openrouter.ai/api/v1/videos/models"
         const val WEB_SEARCH_MODES_URL = "https://openrouter.ai/api/v1/tools/openrouter:web_search"
         const val WEB_SEARCH_MODES_JSON =
             """{"data":{"engines":[{"id":"exa","default_mode":"auto","pricing":[{"mode":"auto"}]}]}}"""

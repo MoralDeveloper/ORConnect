@@ -5,11 +5,17 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
+import kotlinx.coroutines.runBlocking
 
 class ChatAttachmentsTest {
 
@@ -107,5 +113,79 @@ class ChatAttachmentsTest {
 
         assertNull(attachments.openDataUrl(reference))
         assertNull(attachments.openDataUrl("not-a-reference"))
+    }
+
+    @Test
+    fun chunkedWriteReturnsAReferenceToTheCompletedFile() {
+        val reference = attachments.write("video/mp4") { output ->
+            output.write(byteArrayOf(1, 2))
+            output.write(byteArrayOf(3, 4))
+        }
+
+        assertEquals(listOf<Byte>(1, 2, 3, 4), attachments.read(reference)!!.toList())
+        assertEquals(listOf(reference), directory.list()!!.toList())
+    }
+
+    @Test
+    fun failedChunkedWriteDeletesTemporaryAndFinalOutput() {
+        assertThrows(IOException::class.java) {
+            attachments.write("video/mp4") { output ->
+                output.write(byteArrayOf(1, 2, 3))
+                throw IOException("Failed write")
+            }
+        }
+
+        assertEquals(emptyList<String>(), directory.list()!!.toList())
+    }
+
+    @Test
+    fun suspendingChunkedWriteReturnsOnlyTheCompletedFile() = runBlocking {
+        val reference = attachments.writeStreaming("video/mp4") { output ->
+            output.write(byteArrayOf(1, 2))
+            output.write(byteArrayOf(3, 4))
+        }
+
+        assertEquals(listOf<Byte>(1, 2, 3, 4), attachments.read(reference)!!.toList())
+        assertEquals(listOf(reference), directory.list()!!.toList())
+    }
+
+    @Test
+    fun failedSuspendingChunkedWriteDeletesTemporaryOutput() {
+        assertThrows(IOException::class.java) {
+            runBlocking {
+                attachments.writeStreaming("video/mp4") { output ->
+                    output.write(byteArrayOf(1, 2, 3))
+                    throw IOException("Failed write")
+                }
+            }
+        }
+
+        assertEquals(emptyList<String>(), directory.list()!!.toList())
+    }
+
+    @Test
+    fun cancelledSuspendingWriteDoesNotCommitTheFile() {
+        assertThrows(CancellationException::class.java) {
+            runBlocking {
+                attachments.writeStreaming("video/mp4") {
+                    currentCoroutineContext().job.cancel()
+                }
+            }
+        }
+
+        assertEquals(emptyList<String>(), directory.list()!!.toList())
+    }
+
+    @Test
+    fun openInputStreamsTheFileAndRejectsInvalidOrMissingReferences() {
+        val reference = attachments.save("video/mp4", byteArrayOf(4, 5, 6))
+
+        attachments.openInput(reference)!!.use { input ->
+            assertEquals(listOf<Byte>(4, 5, 6), input.readBytes().toList())
+        }
+        assertNull(attachments.openInput("../chats.json"))
+        assertNull(attachments.openInput("not-a-reference"))
+        File(directory, reference).delete()
+        assertNull(attachments.openInput(reference))
     }
 }

@@ -132,13 +132,19 @@ private fun SentImage(reference: String, size: PictureSize?) {
 }
 
 /**
- * A video sent with a user message, shown by its [preview], the reference of the thumbnail the input showed for it,
- * with a play button over it. The preview is drawn at its own proportions like a picture. While it is decoded, an
- * empty tile is drawn: of the preview's final size when [size] is known, and otherwise 16:9. The tile stays when there
- * is no preview or it cannot be decoded.
+ * A video shown by its [preview], the reference of the thumbnail the input showed for it, with a play button over it.
+ * The preview is drawn at its own proportions like a picture. While it is decoded, an empty tile is drawn: of the
+ * preview's final size when [size] is known, and otherwise 16:9. The tile stays when there is no preview or it cannot
+ * be decoded.
  */
 @Composable
-internal fun SentVideo(reference: String, preview: String?, size: PictureSize?, modifier: Modifier = Modifier) {
+internal fun SentVideo(
+    reference: String,
+    preview: String?,
+    size: PictureSize?,
+    modifier: Modifier = Modifier,
+    contentDescription: String? = null,
+) {
     val attachments = LocalChatAttachments.current
     val videoUri = attachments?.playableUri(reference)
     val frame by produceState<ImageBitmap?>(initialValue = preview?.let { SentImageCache[it] }, preview, attachments) {
@@ -149,7 +155,7 @@ internal fun SentVideo(reference: String, preview: String?, size: PictureSize?, 
         }
     }
     val image = frame
-    val description = stringResource(R.string.sent_video_description)
+    val description = contentDescription ?: stringResource(R.string.sent_video_description)
     var viewing by rememberSaveable(reference) { mutableStateOf(false) }
     val (width, height) = when {
         image != null -> fittedSize(image.width, image.height, SentImageMaxWidth, SentImageMaxHeight)
@@ -161,7 +167,7 @@ internal fun SentVideo(reference: String, preview: String?, size: PictureSize?, 
             .size(width, height)
             .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .semantics { contentDescription = description }
+            .semantics { this.contentDescription = description }
             .then(
                 if (videoUri != null) {
                     Modifier.clickable(onClickLabel = stringResource(R.string.view_video)) { viewing = true }

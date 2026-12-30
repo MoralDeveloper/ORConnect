@@ -135,6 +135,23 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun videoFavoritesAndRecentsAreKeptApartFromOtherOutputModes() {
+        repository.saveFavoriteModelIds(listOf("openai/gpt-4o"))
+        repository.saveRecentModelIds(listOf("openai/gpt-4o"))
+        repository.saveFavoriteModelIds(listOf("google/veo-3.1"), OutputModality.Video)
+        repository.saveRecentModelIds(listOf("google/veo-3.1"), OutputModality.Video)
+
+        val next = SettingsRepository(preferences, testSecretCipher())
+
+        assertEquals(listOf("openai/gpt-4o"), next.loadFavoriteModelIds())
+        assertEquals(listOf("openai/gpt-4o"), next.loadRecentModelIds())
+        assertEquals(listOf("google/veo-3.1"), next.loadFavoriteModelIds(OutputModality.Video))
+        assertEquals(listOf("google/veo-3.1"), next.loadRecentModelIds(OutputModality.Video))
+        assertEquals(emptyList<String>(), next.loadFavoriteModelIds(OutputModality.Transcription))
+        assertEquals(emptyList<String>(), next.loadRecentModelIds(OutputModality.Transcription))
+    }
+
+    @Test
     fun unreadableStoredModelIdsLoadAsEmpty() {
         preferences.edit().putString("favorite_model_ids", "not a list").commit()
 
@@ -192,6 +209,24 @@ class SettingsRepositoryTest {
 
         assertEquals(emptyList<String>(), loaded?.supportedParameters)
         assertEquals(false, loaded?.supportsTools)
+    }
+
+    @Test
+    fun aSelectedModelSavedBeforeVideoCapabilitiesLoadsWithDefaults() {
+        preferences.edit()
+            .putString(
+                "selected_models",
+                """[{"id":"openai/gpt-4o","name":"OpenAI: GPT-4o",
+                    "architecture":{"input_modalities":["text","image"]}}]""",
+            )
+            .commit()
+
+        val loaded = repository.loadSelectedModel()
+
+        assertEquals(emptyList<String>(), loaded?.endpoints)
+        assertEquals(emptyList<String>(), loaded?.architecture?.outputModalities)
+        assertNull(loaded?.videoGeneration)
+        assertEquals(false, loaded?.supportsVideoGeneration)
     }
 
     @Test

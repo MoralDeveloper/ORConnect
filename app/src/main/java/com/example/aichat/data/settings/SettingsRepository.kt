@@ -90,11 +90,13 @@ class SettingsRepository(
     private fun favoriteKey(output: OutputModality): String = when (output) {
         OutputModality.All -> KeyFavoriteModelIds
         OutputModality.Transcription -> KeyFavoriteTranscriptionModelIds
+        OutputModality.Video -> KeyFavoriteVideoModelIds
     }
 
     private fun recentKey(output: OutputModality): String = when (output) {
         OutputModality.All -> KeyRecentModelIds
         OutputModality.Transcription -> KeyRecentTranscriptionModelIds
+        OutputModality.Video -> KeyRecentVideoModelIds
     }
 
     /** Returns the model the user selected, or null when none is selected. */
@@ -419,6 +421,8 @@ class SettingsRepository(
         private const val KeyRecentModelIds = "recent_model_ids"
         private const val KeyFavoriteTranscriptionModelIds = "favorite_transcription_model_ids"
         private const val KeyRecentTranscriptionModelIds = "recent_transcription_model_ids"
+        private const val KeyFavoriteVideoModelIds = "favorite_video_model_ids"
+        private const val KeyRecentVideoModelIds = "recent_video_model_ids"
         // Stored as a list that holds at most one model. The key is unchanged, so a saved selection is kept after
         // an update. A list saved by an earlier build loads its first model.
         private const val KeySelectedModel = "selected_models"

@@ -24,6 +24,8 @@ data class OpenRouterModel(
     @SerialName("supported_parameters") val supportedParameters: List<String> = emptyList(),
     val architecture: ModelArchitecture = ModelArchitecture(),
     val reasoning: ModelReasoning? = null,
+    val endpoints: List<String> = emptyList(),
+    @SerialName("video_generation") val videoGeneration: VideoGenerationCapabilities? = null,
 ) {
     /** True when the model accepts the `tools` parameter, which lets it call the functions the app offers. */
     val supportsTools: Boolean get() = TOOLS_PARAMETER in supportedParameters
@@ -63,6 +65,18 @@ data class OpenRouterModel(
 
     /** True when the model accepts video as input. */
     val supportsVideoInput: Boolean get() = VideoModality in architecture.inputModalities
+
+    val hasVideoGenerationSignals: Boolean
+        get() = VideoModality in architecture.outputModalities && VideoGenerationEndpoint in endpoints
+
+    val supportsVideoGeneration: Boolean
+        get() = hasVideoGenerationSignals && videoGeneration != null
+
+    val videoParameters: Map<String, ParameterDescriptor>
+        get() = videoGeneration?.outputModalities
+            ?.firstOrNull { it.type == VideoModality }
+            ?.supportedParameters
+            .orEmpty()
 }
 
 /**
@@ -75,6 +89,7 @@ data class ModelProvider(val name: String, val tag: String)
 @Serializable
 data class ModelArchitecture(
     @SerialName("input_modalities") val inputModalities: List<String> = emptyList(),
+    @SerialName("output_modalities") val outputModalities: List<String> = emptyList(),
 )
 
 /**
@@ -91,6 +106,47 @@ data class ModelReasoning(
     @SerialName("default_effort") val defaultEffort: String? = null,
 )
 
+@Serializable
+data class VideoGenerationCapabilities(
+    @SerialName("required_input_modalities") val requiredInputModalities: List<String> = emptyList(),
+    @SerialName("input_modalities") val inputModalities: List<ModalityDescriptor> = emptyList(),
+    @SerialName("output_modalities") val outputModalities: List<ModalityDescriptor> = emptyList(),
+    @SerialName("pricing_skus") val pricingSkus: Map<String, String>? = null,
+    @SerialName("allowed_passthrough_parameters") val allowedPassthroughParameters: List<String> = emptyList(),
+    @SerialName("supported_durations") val supportedDurations: List<Int>? = null,
+    @SerialName("supported_resolutions") val supportedResolutions: List<String>? = null,
+    @SerialName("supported_aspect_ratios") val supportedAspectRatios: List<String>? = null,
+    @SerialName("supported_sizes") val supportedSizes: List<String>? = null,
+    @SerialName("supported_frame_images") val supportedFrameImages: List<String>? = null,
+    @SerialName("supported_qualities") val supportedQualities: List<String>? = null,
+    @SerialName("supported_tasks") val supportedTasks: List<String>? = null,
+    @SerialName("generate_audio") val generateAudio: Boolean? = null,
+    val seed: Boolean? = null,
+    val creativity: List<Int>? = null,
+    @SerialName("upscale_factor") val upscaleFactor: UpscaleFactor? = null,
+)
+
+@Serializable
+data class ModalityDescriptor(
+    val type: String = "",
+    @SerialName("supported_parameters") val supportedParameters: Map<String, ParameterDescriptor> = emptyMap(),
+)
+
+@Serializable
+data class ParameterDescriptor(
+    val type: String = "",
+    val values: List<JsonElement> = emptyList(),
+    val default: JsonElement? = null,
+    val min: Double? = null,
+    val max: Double? = null,
+)
+
+@Serializable
+data class UpscaleFactor(
+    val min: Double? = null,
+    val max: Double? = null,
+)
+
 private const val NoReasoningEffort = "none"
 
 private const val TOOLS_PARAMETER = "tools"
@@ -98,6 +154,7 @@ private const val AudioModality = "audio"
 private const val ImageModality = "image"
 private const val FileModality = "file"
 private const val VideoModality = "video"
+private const val VideoGenerationEndpoint = "/api/v1/videos"
 
 /** The `native_tools` key that marks an endpoint which runs web search itself. */
 private const val NativeWebSearchTool = "openrouter:web_search"
@@ -108,6 +165,16 @@ private const val NativeWebFetchTool = "openrouter:web_fetch"
 @Serializable
 private class ModelsPage(
     val data: List<OpenRouterModel> = emptyList(),
+)
+
+@Serializable
+private class VideoModelsPage(
+    val data: List<JsonElement> = emptyList(),
+)
+
+@Serializable
+private class VideoGenerationModelId(
+    val id: String,
 )
 
 @Serializable
@@ -156,6 +223,7 @@ private class WebSearchModePricing(
 enum class OutputModality(val queryValue: String) {
     All("all"),
     Transcription("transcription"),
+    Video("video"),
 }
 
 /**
@@ -196,10 +264,19 @@ class ModelsRepository(
     /** Returns the catalog of [output] models. Throws [IOException] when neither endpoint can be read. */
     suspend fun loadModels(output: OutputModality = OutputModality.All): List<OpenRouterModel> {
         val apiKey = settings.loadOpenRouterKey()
-        if (apiKey.isNotBlank()) {
-            fetchOrNull(UserModelsPath, apiKey, output)?.let { return it }
+        val models = if (apiKey.isNotBlank()) {
+            fetchOrNull(UserModelsPath, apiKey, output) ?: fetchAll(PublicModelsPath, bearerToken = null, output)
+        } else {
+            fetchAll(PublicModelsPath, bearerToken = null, output)
         }
-        return fetchAll(PublicModelsPath, bearerToken = null, output)
+        if (output != OutputModality.Video) return models
+
+        val dedicatedModels = fetchVideoGenerationCapabilities()
+        return models.mapNotNull { model ->
+            if (!model.hasVideoGenerationSignals) return@mapNotNull null
+            val capabilities = dedicatedModels[model.id] ?: return@mapNotNull null
+            model.copy(videoGeneration = capabilities)
+        }
     }
 
     /**
@@ -257,6 +334,15 @@ class ModelsRepository(
         return json.decodeFromString<EndpointsPage>(body).data.endpoints
     }
 
+    private suspend fun fetchVideoGenerationCapabilities(): Map<String, VideoGenerationCapabilities> {
+        val body = transport.get(VideoModelsUrl, bearerToken = null)
+        val page = json.decodeFromString<VideoModelsPage>(body)
+        return page.data.associate { element ->
+            val id = json.decodeFromJsonElement(VideoGenerationModelId.serializer(), element).id
+            id to json.decodeFromJsonElement(VideoGenerationCapabilities.serializer(), element)
+        }
+    }
+
     /** Like [fetchAll], but returns null when the endpoint fails, so the caller can fall back. */
     private suspend fun fetchOrNull(
         path: String,
@@ -299,6 +385,7 @@ class ModelsRepository(
         const val UserModelsPath = "/models/user"
         const val PublicModelsPath = "/models"
         const val WebSearchModesUrl = "https://openrouter.ai/api/v1/tools/openrouter:web_search"
+        const val VideoModelsUrl = "https://openrouter.ai/api/v1/videos/models"
 
         const val PageSize = 1000
         const val MaxPages = 10
