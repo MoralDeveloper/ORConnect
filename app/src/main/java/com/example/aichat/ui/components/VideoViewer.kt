@@ -75,6 +75,38 @@ private val VideoViewerButtonInset = 16.dp
 internal fun shouldUseSoftwareDecoder(errorCode: Int, alreadyUsingSoftware: Boolean): Boolean =
     !alreadyUsingSoftware && errorCode in decoderErrorCodes
 
+internal fun <T> emulatorDecodersLast(decoders: List<T>, name: (T) -> String): List<T> =
+    decoders.sortedBy { decoder -> if (isEmulatorDecoder(name(decoder))) 1 else 0 }
+
+private fun isEmulatorDecoder(name: String): Boolean =
+    name.contains("goldfish", ignoreCase = true) || name.contains("ranchu", ignoreCase = true)
+
+@androidx.annotation.OptIn(UnstableApi::class)
+internal data class VideoDecoderConfiguration(
+    val codecSelector: MediaCodecSelector,
+    val enableDecoderFallback: Boolean,
+)
+
+@androidx.annotation.OptIn(UnstableApi::class)
+internal fun videoDecoderConfiguration(
+    useSoftwareDecoder: Boolean,
+    defaultSelector: MediaCodecSelector = MediaCodecSelector.DEFAULT,
+): VideoDecoderConfiguration {
+    val codecSelector = if (useSoftwareDecoder) {
+        MediaCodecSelector.PREFER_SOFTWARE
+    } else {
+        MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
+            val decoders = defaultSelector.getDecoderInfos(
+                mimeType,
+                requiresSecureDecoder,
+                requiresTunnelingDecoder,
+            )
+            emulatorDecodersLast(decoders) { it.name }
+        }
+    }
+    return VideoDecoderConfiguration(codecSelector, enableDecoderFallback = true)
+}
+
 private val decoderErrorCodes = setOf(
     PlaybackException.ERROR_CODE_DECODER_INIT_FAILED,
     PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED,
@@ -102,10 +134,10 @@ fun VideoViewer(
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         val player = remember(uri, mimeType, useSoftwareDecoder) {
+            val decoderConfiguration = videoDecoderConfiguration(useSoftwareDecoder)
             val renderersFactory = DefaultRenderersFactory(context)
-                .setMediaCodecSelector(
-                    if (useSoftwareDecoder) MediaCodecSelector.PREFER_SOFTWARE else MediaCodecSelector.DEFAULT,
-                )
+                .setMediaCodecSelector(decoderConfiguration.codecSelector)
+                .setEnableDecoderFallback(decoderConfiguration.enableDecoderFallback)
             ExoPlayer.Builder(context, renderersFactory).build().apply {
                 addListener(object : Player.Listener {
                     override fun onPlayerError(error: PlaybackException) {

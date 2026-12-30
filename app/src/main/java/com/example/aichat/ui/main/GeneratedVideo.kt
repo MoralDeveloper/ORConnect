@@ -13,13 +13,18 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -39,6 +45,7 @@ import androidx.core.content.ContextCompat
 import com.example.aichat.R
 import com.example.aichat.data.chat.ChatAttachments
 import com.example.aichat.data.video.downloadGeneratedVideo
+import com.example.aichat.data.video.generatedVideoShareIntent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -50,14 +57,25 @@ internal fun GeneratedVideo(
     chatAttachments: ChatAttachments? = LocalChatAttachments.current,
 ) {
     val context = LocalContext.current
+    var menuExpanded by rememberSaveable(reference) { mutableStateOf(false) }
     if (chatAttachments == null) {
-        GeneratedVideoContent(reference = reference, onDownload = {}, modifier = modifier)
+        GeneratedVideoContent(
+            reference = reference,
+            onDownload = {},
+            onShare = {},
+            menuExpanded = menuExpanded,
+            onMenuExpandedChange = { menuExpanded = it },
+            modifier = modifier,
+        )
         return
     }
     val activity = remember(context) { context.findVideoActivity() }
     val scope = rememberCoroutineScope()
     val downloadedMessage = stringResource(R.string.video_downloaded)
     val downloadErrorMessage = stringResource(R.string.video_download_error)
+    val shareTitle = stringResource(R.string.share_video)
+    val shareErrorMessage = stringResource(R.string.video_share_error)
+    val videoLabel = stringResource(R.string.generated_video_description)
     var pendingDownloadReference by rememberSaveable { mutableStateOf<String?>(null) }
     var permissionDialog by rememberSaveable { mutableStateOf<VideoDownloadPermissionDialog?>(null) }
 
@@ -118,10 +136,36 @@ internal fun GeneratedVideo(
         }
     }
 
+    fun shareVideo() {
+        scope.launch {
+            val shareIntent = withContext(Dispatchers.IO) {
+                generatedVideoShareIntent(context, chatAttachments, reference, videoLabel)
+            }
+            if (shareIntent == null) {
+                Toast.makeText(context, shareErrorMessage, Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            val chooser = Intent.createChooser(shareIntent, shareTitle)
+            val started = try {
+                activity?.startActivity(chooser)
+                    ?: context.startActivity(chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                true
+            } catch (_: ActivityNotFoundException) {
+                false
+            } catch (_: SecurityException) {
+                false
+            }
+            if (!started) Toast.makeText(context, shareErrorMessage, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     CompositionLocalProvider(LocalChatAttachments provides chatAttachments) {
         GeneratedVideoContent(
             reference = reference,
             onDownload = { downloadVideo() },
+            onShare = { shareVideo() },
+            menuExpanded = menuExpanded,
+            onMenuExpandedChange = { menuExpanded = it },
             modifier = modifier,
         )
     }
@@ -156,26 +200,63 @@ internal fun GeneratedVideo(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun GeneratedVideoContent(
     reference: String,
     onDownload: (String) -> Unit,
+    onShare: (String) -> Unit = {},
+    menuExpanded: Boolean = false,
+    onMenuExpandedChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier) {
+    Box(modifier = modifier) {
         SentVideo(
             reference = reference,
             preview = null,
             size = null,
-            contentDescription = stringResource(R.string.generated_video_description),
-        )
-        OutlinedButton(
-            onClick = { onDownload(reference) },
             modifier = Modifier.fillMaxWidth(),
-        ) {
-            Icon(painterResource(R.drawable.ic_download), contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.download_video))
+            contentDescription = stringResource(R.string.generated_video_description),
+            fillAvailableWidth = true,
+        )
+        Box(modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
+            FilledTonalIconButton(onClick = { onMenuExpandedChange(true) }) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_more_horiz),
+                    contentDescription = stringResource(R.string.video_options),
+                )
+            }
+            DropdownMenuPopup(
+                expanded = menuExpanded,
+                onDismissRequest = { onMenuExpandedChange(false) },
+            ) {
+                DisableSelection {
+                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.download_video)) },
+                            onClick = {
+                                onMenuExpandedChange(false)
+                                onDownload(reference)
+                            },
+                            leadingIcon = {
+                                Icon(painterResource(R.drawable.ic_download), contentDescription = null)
+                            },
+                            shape = MenuDefaults.itemShape(0, 2).shape,
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.share_video)) },
+                            onClick = {
+                                onMenuExpandedChange(false)
+                                onShare(reference)
+                            },
+                            leadingIcon = {
+                                Icon(painterResource(R.drawable.ic_share), contentDescription = null)
+                            },
+                            shape = MenuDefaults.itemShape(1, 2).shape,
+                        )
+                    }
+                }
+            }
         }
     }
 }

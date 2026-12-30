@@ -4,11 +4,13 @@ import android.content.ContentProvider
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.database.Cursor
 import android.net.Uri
 import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
+import androidx.core.content.FileProvider
 import androidx.test.core.app.ApplicationProvider
 import com.example.aichat.data.chat.ChatAttachments
 import java.io.File
@@ -19,7 +21,9 @@ import java.io.OutputStream
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -38,6 +42,12 @@ class VideoExportTest {
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val attachments get() = ChatAttachments(File(folder.root, "attachments"))
+
+    @Before
+    fun resetFileProviderCache() {
+        val field = FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }
+        (field.get(null) as MutableMap<*, *>).clear()
+    }
 
     @Test
     @Config(sdk = [29, 35])
@@ -110,6 +120,41 @@ class VideoExportTest {
         assertFalse(downloadGeneratedVideo(context, attachments, "../chats.json"))
         assertFalse(downloadGeneratedVideo(context, attachments, image))
         assertFalse(downloadGeneratedVideo(context, attachments, missing))
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun shareIntentGrantsReadAccessToTheOriginalMp4() {
+        val bytes = ByteArray(40_000) { (it * 13 % 256).toByte() }
+        val reference = attachments.save("video/mp4", bytes)
+
+        val share = requireNotNull(generatedVideoShareIntent(context, attachments, reference, "Generated video"))
+
+        assertEquals(Intent.ACTION_SEND, share.action)
+        assertEquals("video/mp4", share.type)
+        assertEquals(
+            Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            share.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION,
+        )
+        val clip = requireNotNull(share.clipData)
+        assertEquals("Generated video", clip.description.label)
+        assertEquals("video/mp4", clip.description.getMimeType(0))
+        val uri = clip.getItemAt(0).uri
+        assertEquals(uri, share.getParcelableExtra(Intent.EXTRA_STREAM))
+        requireNotNull(context.contentResolver.openInputStream(uri)).use { input ->
+            assertArrayEquals(bytes, input.readBytes())
+        }
+    }
+
+    @Test
+    fun invalidMissingAndNonVideoAttachmentsHaveNoShareIntent() {
+        val image = attachments.save("image/png", byteArrayOf(1, 2, 3))
+        val missing = attachments.save("video/mp4", byteArrayOf(4, 5, 6))
+        File(folder.root, "attachments/$missing").delete()
+
+        assertNull(generatedVideoShareIntent(context, attachments, "../chats.json", "Generated video"))
+        assertNull(generatedVideoShareIntent(context, attachments, image, "Generated video"))
+        assertNull(generatedVideoShareIntent(context, attachments, missing, "Generated video"))
     }
 
     private fun exportContext(provider: FakeDownloadsProvider): Context {

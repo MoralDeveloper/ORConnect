@@ -1,10 +1,13 @@
 package com.example.aichat.ui.main
 
 import android.content.ClipboardManager
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -24,6 +27,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
@@ -37,6 +41,7 @@ import com.example.aichat.data.chat.ChatRole
 import com.example.aichat.data.chat.MaxAudioMegabytes
 import com.example.aichat.data.chat.MaxVideoMegabytes
 import com.example.aichat.data.models.OpenRouterModel
+import com.example.aichat.ui.components.pngBytes
 import com.example.aichat.ui.theme.AIChatTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -45,6 +50,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
@@ -580,6 +586,109 @@ class MainContentTest {
     }
 
     @Test
+    fun generatedVideoMenuIsAtTheTopEndAndOmitsCopyAndTheLargeDownloadButton() {
+        val expanded = mutableStateOf(false)
+        setGeneratedVideoMenu(expanded)
+
+        val video = composeTestRule.onNodeWithContentDescription(
+            context.getString(R.string.generated_video_description),
+        ).fetchSemanticsNode().boundsInRoot
+        val menu = composeTestRule.onNodeWithContentDescription(
+            context.getString(R.string.video_options),
+        ).fetchSemanticsNode().boundsInRoot
+        assertTrue(menu.center.x > video.center.x)
+        assertTrue(menu.center.y < video.center.y)
+        composeTestRule.onAllNodesWithText(context.getString(R.string.download_video)).assertCountEquals(0)
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.video_options)).performClick()
+
+        composeTestRule.onNodeWithText(context.getString(R.string.download_video)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.share_video)).assertIsDisplayed()
+        composeTestRule.onAllNodesWithText(context.getString(R.string.copy_message)).assertCountEquals(0)
+    }
+
+    @Test
+    fun generatedVideoDownloadMenuItemRunsItsActionAndClosesTheMenu() {
+        val expanded = mutableStateOf(false)
+        var downloaded: String? = null
+        setGeneratedVideoMenu(expanded, onDownload = { downloaded = it })
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.video_options)).performClick()
+        composeTestRule.onNodeWithText(context.getString(R.string.download_video)).performClick()
+
+        assertEquals("generated-video", downloaded)
+        assertEquals(false, expanded.value)
+        composeTestRule.onAllNodesWithText(context.getString(R.string.download_video)).assertCountEquals(0)
+    }
+
+    @Test
+    fun generatedVideoShareMenuItemRunsItsActionAndClosesTheMenu() {
+        val expanded = mutableStateOf(false)
+        var shared: String? = null
+        setGeneratedVideoMenu(expanded, onShare = { shared = it })
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.video_options)).performClick()
+        composeTestRule.onNodeWithText(context.getString(R.string.share_video)).performClick()
+
+        assertEquals("generated-video", shared)
+        assertEquals(false, expanded.value)
+        composeTestRule.onAllNodesWithText(context.getString(R.string.share_video)).assertCountEquals(0)
+    }
+
+    @Test
+    fun aGeneratedVideoFillsTheConversationWidthInsideItsPadding() {
+        setMain(
+            MainUiState(
+                messages = listOf(
+                    ChatMessage(ChatRole.USER, "Generate a dog"),
+                    ChatMessage(
+                        ChatRole.ASSISTANT,
+                        "",
+                        generatedVideos = listOf(sampleVideoReference),
+                    ),
+                ),
+                currentChatId = "generated-video-width",
+            ),
+        )
+
+        val root = composeTestRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val video = composeTestRule.onNodeWithContentDescription(
+            context.getString(R.string.generated_video_description),
+        ).fetchSemanticsNode().boundsInRoot
+        val horizontalPadding = with(composeTestRule.density) { 18.dp.toPx() }
+
+        assertEquals(root.left + horizontalPadding, video.left, 1f)
+        assertEquals(root.right - horizontalPadding, video.right, 1f)
+    }
+
+    @Test
+    fun aWideLoadedVideoFillsTheWidthAndKeepsItsAspectRatio() {
+        setLoadedVideo("wide-video-preview", pixelWidth = 1280, pixelHeight = 704)
+
+        val root = composeTestRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val video = composeTestRule.onNodeWithContentDescription(
+            context.getString(R.string.generated_video_description),
+        ).fetchSemanticsNode().boundsInRoot
+
+        assertEquals(root.width, video.width, 1f)
+        assertEquals(video.width * 704f / 1280f, video.height, 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun aTallLoadedVideoFillsTheWidthAndKeepsItsAspectRatio() {
+        setLoadedVideo("tall-video-preview", pixelWidth = 704, pixelHeight = 1280)
+
+        val root = composeTestRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val video = composeTestRule.onNodeWithContentDescription(
+            context.getString(R.string.generated_video_description),
+        ).fetchSemanticsNode().boundsInRoot
+
+        assertEquals(root.width, video.width, 1f)
+        assertEquals(video.width * 1280f / 704f, video.height, 1f)
+    }
+
+    @Test
     fun audioSentToAModelThatCannotReadItIsReported() {
         setMain(MainUiState(replyError = ReplyError.AudioNotSupported))
 
@@ -929,6 +1038,42 @@ class MainContentTest {
 
     private fun finishCrossfade() {
         composeTestRule.mainClock.autoAdvance = true
+        composeTestRule.waitForIdle()
+    }
+
+    private fun setGeneratedVideoMenu(
+        expanded: MutableState<Boolean>,
+        onDownload: (String) -> Unit = {},
+        onShare: (String) -> Unit = {},
+    ) {
+        composeTestRule.setContent {
+            AIChatTheme {
+                GeneratedVideoContent(
+                    reference = "generated-video",
+                    onDownload = onDownload,
+                    onShare = onShare,
+                    menuExpanded = expanded.value,
+                    onMenuExpandedChange = { expanded.value = it },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+
+    private fun setLoadedVideo(reference: String, pixelWidth: Int, pixelHeight: Int) {
+        requireNotNull(prewarmSentImage(reference, pngBytes(pixelWidth, pixelHeight)))
+        composeTestRule.setContent {
+            AIChatTheme {
+                SentVideo(
+                    reference = reference,
+                    preview = null,
+                    size = null,
+                    modifier = Modifier.fillMaxWidth(),
+                    contentDescription = context.getString(R.string.generated_video_description),
+                    fillAvailableWidth = true,
+                )
+            }
+        }
         composeTestRule.waitForIdle()
     }
 

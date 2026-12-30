@@ -198,9 +198,12 @@
     <string name="video_generation_paused">Generation paused</string>
     <string name="video_generation_ready">Video ready</string>
     <string name="generated_video_description">Generated video</string>
+    <string name="video_options">Video options</string>
     <string name="download_video">Download</string>
+    <string name="share_video">Share</string>
     <string name="video_downloaded">Video saved to Downloads</string>
     <string name="video_download_error">Couldn\'t save the video</string>
+    <string name="video_share_error">Couldn\'t share the video</string>
     <string name="video_download_permission_rationale">Allow storage access to save this video to Downloads.</string>
     <string name="video_download_permission_denied">Allow storage access when prompted, or enable it in Settings to save videos to Downloads.</string>
     <string name="video_parameter_duration">Duration</string>

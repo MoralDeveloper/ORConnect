@@ -1,12 +1,16 @@
 package com.example.aichat.data.video
 
+import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.core.content.FileProvider
 import com.example.aichat.data.chat.ChatAttachments
 import java.io.File
 import java.io.FileOutputStream
@@ -57,6 +61,50 @@ fun downloadGeneratedVideo(context: Context, attachments: ChatAttachments, refer
     } catch (_: RuntimeException) {
         cleanupFailedExport(context, pendingUri, temporary)
         false
+    }
+}
+
+fun generatedVideoShareIntent(
+    context: Context,
+    attachments: ChatAttachments,
+    reference: String,
+    label: String,
+): Intent? {
+    if (attachments.labelOf(reference) != VideoMimeType || attachments.sizeOf(reference) == null) return null
+    var temporary: File? = null
+    return try {
+        val directory = File(context.cacheDir, "generated_videos")
+        if (!directory.isDirectory && !directory.mkdirs()) return null
+        val file = File(directory, "${reference.substringBeforeLast('.')}.mp4")
+        if (!file.isFile) {
+            val input = attachments.openInput(reference) ?: return null
+            val temporaryFile = File.createTempFile(".${file.name}.", ".tmp", directory)
+            temporary = temporaryFile
+            input.use { source ->
+                FileOutputStream(temporaryFile).buffered().use { output ->
+                    source.copyTo(output, CopyBufferBytes)
+                }
+            }
+            moveIntoPlace(temporaryFile, file)
+            temporary = null
+        }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val clip = ClipData(ClipDescription(label, arrayOf(VideoMimeType)), ClipData.Item(uri))
+        Intent(Intent.ACTION_SEND).apply {
+            type = VideoMimeType
+            putExtra(Intent.EXTRA_STREAM, uri)
+            this.clipData = clip
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    } catch (_: IOException) {
+        null
+    } catch (_: RuntimeException) {
+        null
+    } finally {
+        try {
+            temporary?.delete()
+        } catch (_: RuntimeException) {
+        }
     }
 }
 

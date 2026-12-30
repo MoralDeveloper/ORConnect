@@ -2,6 +2,7 @@ package com.example.aichat.ui.main
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -29,6 +30,8 @@ private val SampleAttachments = ChatAttachments(createTempDirectory("sample-atta
 private val SampleImageReference = SampleAttachments.saveDataUrl(SampleImageUrl)!!
 private val SampleTallImageReference = SampleAttachments.saveDataUrl(SampleTallImageUrl)!!
 private val SampleVideoReference = SampleAttachments.save("video/mp4", ByteArray(4))
+private val SampleGeneratedVideoReference = SampleAttachments.save("video/mp4", ByteArray(4))
+private val SampleGeneratedVideoWithoutPreviewReference = SampleAttachments.save("video/mp4", ByteArray(4))
 private val SampleAudioReference = SampleAttachments.save("audio/wav", ByteArray(4))
 private val SampleDocumentReference = SampleAttachments.save("application/pdf", ByteArray(4))
 
@@ -72,6 +75,13 @@ private fun UserMessageMenuSample(expanded: Boolean, actionsEnabled: Boolean = t
 /** Decodes the sample picture [reference] into the cache, as the app does before a message is drawn. */
 private fun prewarmSample(reference: String) {
     prewarmSentImage(reference, requireNotNull(SampleAttachments.read(reference)))
+}
+
+private fun prewarmGeneratedVideoSample() {
+    prewarmSentImage(
+        SampleGeneratedVideoReference,
+        requireNotNull(SampleAttachments.read(SampleImageReference)),
+    )
 }
 
 private val SampleConversation = listOf(
@@ -859,21 +869,30 @@ fun MainScreenFilesNotSupportedPortrait() {
     }
 }
 
-@PreviewTest
-@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+private val GeneratedVideoConversation = listOf(
+    ChatMessage(ChatRole.USER, "Generate a short film of a fox in the snow."),
+    ChatMessage(
+        ChatRole.ASSISTANT,
+        "",
+        generatedVideos = listOf(SampleGeneratedVideoReference),
+    ),
+)
+
+private val GeneratedVideoWithoutPreviewConversation = listOf(
+    ChatMessage(ChatRole.USER, "Generate a short film of a fox in the snow."),
+    ChatMessage(
+        ChatRole.ASSISTANT,
+        "",
+        generatedVideos = listOf(SampleGeneratedVideoWithoutPreviewReference),
+    ),
+)
+
 @Composable
-fun MainScreenGeneratedVideoPortrait() {
+private fun GeneratedVideoSample(conversation: List<ChatMessage>) {
     SampleTheme {
         MainContent(
             uiState = MainUiState(
-                messages = listOf(
-                    ChatMessage(ChatRole.USER, "Generate a short film of a fox in the snow."),
-                    ChatMessage(
-                        ChatRole.ASSISTANT,
-                        "",
-                        generatedVideos = listOf("generated-video.mp4"),
-                    ),
-                ),
+                messages = conversation,
                 currentChatId = "generated-video",
                 selectedModel = AddModelSamples.models.first(),
             ),
@@ -890,32 +909,64 @@ fun MainScreenGeneratedVideoPortrait() {
 }
 
 @PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun MainScreenGeneratedVideoPortrait() {
+    prewarmGeneratedVideoSample()
+    GeneratedVideoSample(GeneratedVideoConversation)
+}
+
+@PreviewTest
 @Preview(showBackground = true, widthDp = 891, heightDp = 411)
 @Composable
 fun MainScreenGeneratedVideoLandscape() {
+    prewarmGeneratedVideoSample()
+    GeneratedVideoSample(GeneratedVideoConversation)
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun MainScreenGeneratedVideoPreviewUnavailablePortrait() {
+    GeneratedVideoSample(GeneratedVideoWithoutPreviewConversation)
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun MainScreenGeneratedVideoPreviewUnavailableLandscape() {
+    GeneratedVideoSample(GeneratedVideoWithoutPreviewConversation)
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun GeneratedVideoMenuOpenPortrait() {
+    GeneratedVideoMenuOpenSample()
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun GeneratedVideoMenuOpenLandscape() {
+    GeneratedVideoMenuOpenSample()
+}
+
+@Composable
+private fun GeneratedVideoMenuOpenSample() {
+    prewarmGeneratedVideoSample()
     SampleTheme {
-        MainContent(
-            uiState = MainUiState(
-                messages = listOf(
-                    ChatMessage(ChatRole.USER, "Generate a short film of a fox in the snow."),
-                    ChatMessage(
-                        ChatRole.ASSISTANT,
-                        "",
-                        generatedVideos = listOf("generated-video.mp4"),
-                    ),
-                ),
-                currentChatId = "generated-video",
-                selectedModel = AddModelSamples.models.first(),
-            ),
-            onInputChange = {},
-            onSend = {},
-            onAddModelOpenChange = {},
-            onModelMenuOpenChange = {},
-            onModelRemove = {},
-            onChatsOpenChange = {},
-            onNewChat = {},
-            onOpenSettings = {},
-        )
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            Box(modifier = Modifier.fillMaxSize().padding(18.dp)) {
+                GeneratedVideoContent(
+                    reference = SampleGeneratedVideoReference,
+                    onDownload = {},
+                    onShare = {},
+                    menuExpanded = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
     }
 }
 

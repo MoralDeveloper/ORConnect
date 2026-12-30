@@ -6,4 +6,7 @@
     <cache-path
         name="generated_images"
         path="generated_images/" />
+    <cache-path
+        name="generated_videos"
+        path="generated_videos/" />
 </paths>

@@ -18,6 +18,8 @@ private const val PreviewHeightPixels = 450
 // A JPEG keeps a preview small, because a saved chat stores each preview with its message.
 private const val PreviewJpegQuality = 90
 
+private const val VideoPreviewMaxDimensionPixels = 1350
+
 /**
  * The preview the system gives the picked item at [uri], which is the preview the input shows before the item is sent.
  * Call it off the main thread. Returns null when the system has no preview for the item.
@@ -30,6 +32,37 @@ internal fun ContentResolver.loadMediaPreview(uri: Uri): Bitmap? = try {
     }
 } catch (e: Exception) {
     null
+}
+
+internal fun ContentResolver.loadVideoPreview(uri: Uri): Bitmap? =
+    loadMediaPreview(uri) ?: runCatching { videoFrame(uri) }.getOrNull()
+
+private fun ContentResolver.videoFrame(uri: Uri): Bitmap? {
+    val retriever = MediaMetadataRetriever()
+    return try {
+        if (uri.scheme == "file") {
+            retriever.setDataSource(uri.path)
+        } else {
+            openFileDescriptor(uri, "r")?.use { retriever.setDataSource(it.fileDescriptor) }
+        }
+        retriever.getFrameAtTime(0L, MediaMetadataRetriever.OPTION_CLOSEST)?.toVideoPreview()
+    } finally {
+        retriever.release()
+    }
+}
+
+private fun Bitmap.toVideoPreview(): Bitmap {
+    val largestDimension = maxOf(width, height)
+    if (largestDimension <= VideoPreviewMaxDimensionPixels) return this
+    val scale = VideoPreviewMaxDimensionPixels / largestDimension.toFloat()
+    val scaled = Bitmap.createScaledBitmap(
+        this,
+        (width * scale).toInt().coerceAtLeast(1),
+        (height * scale).toInt().coerceAtLeast(1),
+        true,
+    )
+    recycle()
+    return scaled
 }
 
 // Before API 29 there is no loadThumbnail. A video gives one frame, and an image is decoded at a reduced sample size

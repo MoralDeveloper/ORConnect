@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -37,7 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.example.aichat.R
 import com.example.aichat.data.chat.ChatAttachments
 import com.example.aichat.data.chat.PictureSize
-import com.example.aichat.data.chat.loadMediaPreview
+import com.example.aichat.data.chat.loadVideoPreview
 import com.example.aichat.ui.components.ImageViewer
 import com.example.aichat.ui.components.VideoViewer
 import com.example.aichat.ui.components.decodeDownsampledImage
@@ -147,25 +148,30 @@ internal fun SentVideo(
     size: PictureSize?,
     modifier: Modifier = Modifier,
     contentDescription: String? = null,
+    fillAvailableWidth: Boolean = false,
 ) {
     val attachments = LocalChatAttachments.current
     val videoUri = attachments?.playableUri(reference)
     val context = LocalContext.current
+    val frameReference = preview ?: reference
     val frame by produceState<ImageBitmap?>(
-        initialValue = preview?.let { SentImageCache[it] },
+        initialValue = SentImageCache[frameReference],
+        frameReference,
         preview,
         attachments,
         videoUri,
     ) {
-        value = if (preview != null) {
-            SentImageCache[preview] ?: withContext(Dispatchers.Default) {
+        value = SentImageCache[frameReference] ?: if (preview != null) {
+            withContext(Dispatchers.Default) {
                 decodeSentImageFile(attachments, preview)
             }
         } else {
             withContext(Dispatchers.IO) {
                 videoUri?.let {
                     runCatching {
-                        context.contentResolver.loadMediaPreview(it)?.asImageBitmap()
+                        context.contentResolver.loadVideoPreview(it)?.asImageBitmap()?.also { frame ->
+                            SentImageCache.put(reference, frame)
+                        }
                     }.getOrNull()
                 }
             }
@@ -174,45 +180,50 @@ internal fun SentVideo(
     val image = frame
     val description = contentDescription ?: stringResource(R.string.sent_video_description)
     var viewing by rememberSaveable(reference) { mutableStateOf(false) }
-    val (width, height) = when {
-        image != null -> fittedSize(image.width, image.height, SentImageMaxWidth, SentImageMaxHeight)
-        size != null -> fittedSize(size.width, size.height, SentImageMaxWidth, SentImageMaxHeight)
-        else -> SentImageMaxWidth to SentVideoPlaceholderHeight
-    }
-    Box(
-        modifier = modifier
-            .size(width, height)
-            .clip(MaterialTheme.shapes.medium)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .semantics { this.contentDescription = description }
-            .then(
-                if (videoUri != null) {
-                    Modifier.clickable(onClickLabel = stringResource(R.string.view_video)) { viewing = true }
-                } else {
-                    Modifier
-                },
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (image != null) {
-            Image(
-                bitmap = image,
-                contentDescription = null,
-                contentScale = ContentScale.FillBounds,
-                modifier = Modifier.fillMaxSize(),
-            )
+    BoxWithConstraints(modifier = modifier) {
+        val availableWidth = if (fillAvailableWidth) maxWidth else SentImageMaxWidth
+        val availableHeight = if (fillAvailableWidth) Dp.Infinity else SentImageMaxHeight
+        val (width, height) = when {
+            image != null -> fittedSize(image.width, image.height, availableWidth, availableHeight)
+            size != null -> fittedSize(size.width, size.height, availableWidth, availableHeight)
+            fillAvailableWidth -> availableWidth to availableWidth * (9f / 16f)
+            else -> SentImageMaxWidth to SentVideoPlaceholderHeight
         }
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(SentVideoButtonSize),
+        Box(
+            modifier = Modifier
+                .size(width, height)
+                .clip(MaterialTheme.shapes.medium)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .semantics { this.contentDescription = description }
+                .then(
+                    if (videoUri != null) {
+                        Modifier.clickable(onClickLabel = stringResource(R.string.view_video)) { viewing = true }
+                    } else {
+                        Modifier
+                    },
+                ),
+            contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_play_arrow),
-                contentDescription = null,
-                modifier = Modifier.padding((SentVideoButtonSize - SentVideoIconSize) / 2).size(SentVideoIconSize),
-            )
+            if (image != null) {
+                Image(
+                    bitmap = image,
+                    contentDescription = null,
+                    contentScale = ContentScale.FillBounds,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(SentVideoButtonSize),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_play_arrow),
+                    contentDescription = null,
+                    modifier = Modifier.padding((SentVideoButtonSize - SentVideoIconSize) / 2).size(SentVideoIconSize),
+                )
+            }
         }
     }
     if (viewing && videoUri != null) {

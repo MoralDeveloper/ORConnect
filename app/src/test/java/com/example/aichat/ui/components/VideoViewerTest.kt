@@ -9,10 +9,14 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import com.example.aichat.R
 import com.example.aichat.ui.theme.AIChatTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -21,6 +25,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
+@androidx.annotation.OptIn(UnstableApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w411dp-h891dp")
 class VideoViewerTest {
@@ -96,6 +101,48 @@ class VideoViewerTest {
     fun softwareDecoderFailureDoesNotRetry() {
         assertFalse(shouldUseSoftwareDecoder(PlaybackException.ERROR_CODE_DECODING_FAILED, true))
     }
+
+    @Test
+    fun playerConfigurationMovesEmulatorDecodersBehindAlternativesAndEnablesFallback() {
+        val defaultSelector = MediaCodecSelector { _, _, _ ->
+            listOf(
+                codec("c2.goldfish.h264.decoder"),
+                codec("c2.ranchu.h264.decoder"),
+                codec("c2.android.avc.decoder"),
+            )
+        }
+
+        val configuration = videoDecoderConfiguration(useSoftwareDecoder = false, defaultSelector = defaultSelector)
+        val selected = configuration.codecSelector.getDecoderInfos("video/avc", false, false)
+
+        assertEquals(
+            listOf("c2.android.avc.decoder", "c2.goldfish.h264.decoder", "c2.ranchu.h264.decoder"),
+            selected.map { it.name },
+        )
+        assertTrue(configuration.enableDecoderFallback)
+    }
+
+    @Test
+    fun playerSoftwareFallbackUsesTheSoftwareSelectorAndEnablesDecoderFallback() {
+        val defaultSelector = MediaCodecSelector { _, _, _ ->
+            throw AssertionError("The default selector should not be used for software fallback")
+        }
+
+        val configuration = videoDecoderConfiguration(useSoftwareDecoder = true, defaultSelector = defaultSelector)
+
+        assertSame(MediaCodecSelector.PREFER_SOFTWARE, configuration.codecSelector)
+        assertTrue(configuration.enableDecoderFallback)
+    }
+
+    @Test
+    fun anEmulatorDecoderRemainsAvailableWhenItIsTheOnlyChoice() {
+        val decoders = listOf("c2.goldfish.h264.decoder")
+
+        assertEquals(decoders, emulatorDecodersLast(decoders) { it })
+    }
+
+    private fun codec(name: String): MediaCodecInfo =
+        MediaCodecInfo.newInstance(name, "video/avc", "video/avc", null, false, true, false, false, false)
 
     private fun setContent(
         onClose: () -> Unit,
