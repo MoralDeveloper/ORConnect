@@ -24,8 +24,9 @@ private const val MarkdownAndCode = "# Result\n\nUse **bold**, *italic* and `inl
 private const val MathAndCode = "Euler's identity is \$e^{i\\pi} + 1 = 0\$.\n\n" +
     "```sh\necho \"\$HOME\" costs \$5\n```\n\nThat is all."
 
-private const val TablesAndAlerts = "| Module | Purpose |\n|---|---|\n" +
-    "| `-m2` | Material 2 defaults |\n| `-m3` | Material 3 defaults |\n\n" +
+private const val TablesAndAlerts = "| Module | Purpose and compatibility details |\n|---|---|\n" +
+    "| `-m2` | Material 2 defaults with the original component styling |\n" +
+    "| `-m3` | Material 3 defaults with enough detail to wrap onto multiple lines |\n\n" +
     "> [!NOTE]\n> GitHub alerts render with an accent bar, an icon and a title.\n\n" +
     "> [!WARNING]\n> Every color and dimension is configurable."
 
@@ -47,7 +48,7 @@ fun AssistantReplyMathAndCode() {
 }
 
 @PreviewTest
-@Preview(showBackground = true, widthDp = 360, heightDp = 560)
+@Preview(showBackground = true, widthDp = 360, heightDp = 640)
 @Composable
 fun AssistantReplyTablesAndAlerts() {
     AIChatTheme { ReplyPreview(TablesAndAlerts) }

@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import com.example.aichat.data.chat.ChatTitleInfo
 import com.example.aichat.data.chat.ServerItemInfo
@@ -26,8 +27,12 @@ import com.example.aichat.ui.math.formulaKeysOf
 import com.example.aichat.ui.math.parseMathSegments
 import com.example.aichat.ui.math.prewarmFormulas
 import com.mikepenz.markdown.compose.LocalMarkdownAlertIcons
+import com.mikepenz.markdown.compose.components.MarkdownComponent
 import com.mikepenz.markdown.compose.components.MarkdownComponents
 import com.mikepenz.markdown.compose.components.markdownComponents
+import com.mikepenz.markdown.compose.elements.MarkdownTable
+import com.mikepenz.markdown.compose.elements.MarkdownTableHeader
+import com.mikepenz.markdown.compose.elements.MarkdownTableRow
 import com.mikepenz.markdown.compose.extendedspans.ExtendedSpans
 import com.mikepenz.markdown.compose.extendedspans.RoundedCornerSpanPainter
 import com.mikepenz.markdown.m3.Markdown
@@ -42,11 +47,40 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.withContext
 import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
 
+private val ReplyTable: MarkdownComponent = { model ->
+    MarkdownTable(
+        content = model.content,
+        node = model.node,
+        style = model.typography.table,
+        headerBlock = { content, header, tableWidth, style ->
+            MarkdownTableHeader(
+                content = content,
+                header = header,
+                tableWidth = tableWidth,
+                style = style,
+                maxLines = Int.MAX_VALUE,
+                overflow = TextOverflow.Clip,
+            )
+        },
+        rowBlock = { content, row, tableWidth, style ->
+            MarkdownTableRow(
+                content = content,
+                header = row,
+                tableWidth = tableWidth,
+                style = style,
+                maxLines = Int.MAX_VALUE,
+                overflow = TextOverflow.Clip,
+            )
+        },
+    )
+}
+
 private val ReplyComponents: MarkdownComponents = markdownComponents(
     checkbox = { MarkdownCheckBox(it.content, it.node, it.typography.text) },
     alert = ReplyAlert,
     codeBlock = ReplyIndentedCode,
     codeFence = ReplyCodeFence,
+    table = ReplyTable,
 )
 
 /** Gives inline code the rounded background of GitHub's code spans. */
