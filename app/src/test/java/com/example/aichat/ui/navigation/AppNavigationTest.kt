@@ -15,6 +15,7 @@ import com.example.aichat.R
 import com.example.aichat.data.chat.ChatAttachments
 import com.example.aichat.data.chat.ChatHistoryRepository
 import com.example.aichat.data.chat.OpenRouterChatService
+import com.example.aichat.data.models.ImageGenerationCapabilities
 import com.example.aichat.data.models.ModelArchitecture
 import com.example.aichat.data.models.ModalityDescriptor
 import com.example.aichat.data.models.ModelsRepository
@@ -100,6 +101,27 @@ class AppNavigationTest {
         composeTestRule.onNodeWithText("1080p").assertIsDisplayed()
     }
 
+    @Test
+    fun imageParametersAreEditedInTheMainScreenModelSettingsSheet() {
+        val model = navigationImageModel()
+        val repository = setNavigation(selectedModel = model)
+        openModelSettingsSheet()
+        val resolution = context.getString(R.string.video_parameter_resolution)
+
+        composeTestRule.onNodeWithText(resolution).assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithText("2K").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(
+            mapOf("resolution" to "2K"),
+            repository.loadModelImageSettings(model.id).values,
+        )
+        closeModelSettingsSheet()
+        openModelSettingsSheet()
+
+        composeTestRule.onNodeWithText("2K").assertIsDisplayed()
+    }
+
     private fun openModelSettingsSheet() {
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.model_settings)).performClick()
@@ -157,6 +179,31 @@ class AppNavigationTest {
 
     private companion object {
         const val EmptyCatalog = """{"data":[]}"""
+
+        fun navigationImageModel() = OpenRouterModel(
+            id = "vendor/image",
+            name = "vendor/image",
+            architecture = ModelArchitecture(
+                inputModalities = listOf("text"),
+                outputModalities = listOf("image"),
+            ),
+            endpoints = listOf("/api/v1/images"),
+            imageGeneration = ImageGenerationCapabilities(
+                inputModalities = listOf(ModalityDescriptor(type = "text")),
+                outputModalities = listOf(
+                    ModalityDescriptor(
+                        type = "image",
+                        supportedParameters = mapOf(
+                            "resolution" to ParameterDescriptor(
+                                type = "enum",
+                                values = listOf(JsonPrimitive("1K"), JsonPrimitive("2K")),
+                                default = JsonPrimitive("1K"),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
 
         fun navigationVideoModel() = OpenRouterModel(
             id = "vendor/video",

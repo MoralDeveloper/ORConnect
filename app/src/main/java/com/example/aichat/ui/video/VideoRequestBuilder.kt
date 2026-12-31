@@ -3,6 +3,9 @@ package com.example.aichat.ui.video
 import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.data.models.ParameterDescriptor
 import com.example.aichat.data.video.VideoGenerationRequest
+import com.example.aichat.ui.generation.GenerationParameterErrorReason
+import com.example.aichat.ui.generation.GenerationParameterValidationException
+import com.example.aichat.ui.generation.parseGenerationParameter
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -62,74 +65,21 @@ private fun parseVideoParameter(
         if (raw != GenerateTask || !advertised) throw invalidChoice(name)
         return JsonPrimitive(raw)
     }
-    if (descriptor.type.equals(BooleanParameterType, ignoreCase = true)) {
-        return when (raw) {
-            TrueParameterValue -> JsonPrimitive(true)
-            FalseParameterValue -> JsonPrimitive(false)
-            else -> throw invalidChoice(name)
-        }
-    }
-    if (descriptor.values.isNotEmpty() ||
-        descriptor.type.equals(EnumParameterType, ignoreCase = true)
-    ) {
-        return descriptor.values.firstOrNull { videoParameterRawValue(it) == raw }
-            ?: throw invalidChoice(name)
-    }
-    return when (descriptor.type.lowercase()) {
-        "integer" -> parseInteger(name, descriptor, raw)
-        "number", "range", "float", "double" -> parseNumber(name, descriptor, raw)
-        "string", "text" -> JsonPrimitive(raw)
-        else -> throw VideoRequestValidationException(
-            VideoGenerationError.InvalidParameter(
-                name,
-                VideoParameterErrorReason.UnsupportedType,
-            ),
-        )
-    }
-}
-
-private fun parseInteger(
-    name: String,
-    descriptor: ParameterDescriptor,
-    raw: String,
-): JsonPrimitive {
-    if (!IntegerSyntax.matches(raw)) {
-        throw VideoRequestValidationException(
-            VideoGenerationError.InvalidParameter(name, VideoParameterErrorReason.Integer),
-        )
-    }
-    val value = raw.toLongOrNull() ?: throw VideoRequestValidationException(
-        VideoGenerationError.InvalidParameter(name, VideoParameterErrorReason.Integer),
-    )
-    validateRange(name, descriptor, value.toDouble())
-    return JsonPrimitive(value)
-}
-
-private fun parseNumber(
-    name: String,
-    descriptor: ParameterDescriptor,
-    raw: String,
-): JsonPrimitive {
-    val value = if (NumberSyntax.matches(raw)) raw.toDoubleOrNull() else null
-    if (value == null || !value.isFinite()) {
-        throw VideoRequestValidationException(
-            VideoGenerationError.InvalidParameter(name, VideoParameterErrorReason.Number),
-        )
-    }
-    validateRange(name, descriptor, value)
-    return JsonPrimitive(value)
-}
-
-private fun validateRange(name: String, descriptor: ParameterDescriptor, value: Double) {
-    if ((descriptor.min != null && value < descriptor.min) ||
-        (descriptor.max != null && value > descriptor.max)
-    ) {
+    try {
+        return parseGenerationParameter(name, descriptor, raw)
+    } catch (failure: GenerationParameterValidationException) {
         throw VideoRequestValidationException(
             VideoGenerationError.InvalidParameter(
-                name,
-                VideoParameterErrorReason.Range,
-                descriptor.min,
-                descriptor.max,
+                failure.parameter,
+                when (failure.reason) {
+                    GenerationParameterErrorReason.Choice -> VideoParameterErrorReason.Choice
+                    GenerationParameterErrorReason.Integer -> VideoParameterErrorReason.Integer
+                    GenerationParameterErrorReason.Number -> VideoParameterErrorReason.Number
+                    GenerationParameterErrorReason.Range -> VideoParameterErrorReason.Range
+                    GenerationParameterErrorReason.UnsupportedType -> VideoParameterErrorReason.UnsupportedType
+                },
+                failure.min,
+                failure.max,
             ),
         )
     }
@@ -138,6 +88,3 @@ private fun validateRange(name: String, descriptor: ParameterDescriptor, value: 
 private fun invalidChoice(name: String) = VideoRequestValidationException(
     VideoGenerationError.InvalidParameter(name, VideoParameterErrorReason.Choice),
 )
-
-private val IntegerSyntax = Regex("[+-]?[0-9]+")
-private val NumberSyntax = Regex("[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?")

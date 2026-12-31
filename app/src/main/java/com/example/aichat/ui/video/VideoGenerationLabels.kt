@@ -24,6 +24,12 @@ internal fun videoParameterLabel(name: String): String = when (name) {
     "frame_images" -> stringResource(R.string.video_parameter_frame_images)
     "upscale_factor" -> stringResource(R.string.video_parameter_upscale_factor)
     "creativity" -> stringResource(R.string.video_parameter_creativity)
+    "n" -> stringResource(R.string.image_parameter_count)
+    "output_format" -> stringResource(R.string.image_parameter_output_format)
+    "output_compression" -> stringResource(R.string.image_parameter_output_compression)
+    "background" -> stringResource(R.string.image_parameter_background)
+    "frame_count" -> stringResource(R.string.video_parameter_frames)
+    "frame_duration_ms" -> stringResource(R.string.image_parameter_frame_duration)
     else -> name
 }
 

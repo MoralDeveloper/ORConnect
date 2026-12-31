@@ -103,11 +103,13 @@ import com.example.aichat.data.chat.MaxAudioMegabytes
 import com.example.aichat.data.chat.MaxFileMegabytes
 import com.example.aichat.data.chat.MaxVideoMegabytes
 import com.example.aichat.data.chat.MediaRead
+import com.example.aichat.data.image.ImageGenerationService
 import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.data.video.VideoGenerationService
 import com.example.aichat.ui.components.AdaptiveContent
+import com.example.aichat.ui.image.imageGenerationErrorText
 import com.example.aichat.ui.reply.AssistantReply
 import com.example.aichat.ui.reply.prewarmReply
 import com.example.aichat.ui.theme.AIChatTheme
@@ -173,6 +175,7 @@ fun MainScreen(
     recordingDirectory: File? = null,
     microphonePermissionGranted: () -> Boolean = { true },
     videoService: VideoGenerationService? = null,
+    imageService: ImageGenerationService? = null,
     viewModel: MainViewModel = viewModel {
         MainViewModel(
             settingsRepository,
@@ -182,6 +185,7 @@ fun MainScreen(
             readMedia,
             chatAttachments,
             videoService = videoService,
+            imageService = imageService,
             savedStateHandle = createSavedStateHandle(),
             transcriptionService = transcriptionService,
             recordingDirectory = recordingDirectory,
@@ -277,6 +281,13 @@ fun MainScreen(
             videoParameterValues = uiState.videoParameterValues,
             onVideoParameterChange = viewModel::onVideoParameterChange,
             videoParametersEnabled = !uiState.replying,
+            imageParameters = uiState.selectedModel
+                ?.takeIf { it.supportsTextToImageGeneration }
+                ?.imageParameters
+                .orEmpty(),
+            imageParameterValues = uiState.imageParameterValues,
+            onImageParameterChange = viewModel::onImageParameterChange,
+            imageParametersEnabled = !uiState.replying,
         )
     }
     if (uiState.webSearchSettingsOpen) {
@@ -937,8 +948,11 @@ private fun ReplyError.message(): String = when (this) {
     ReplyError.UnreadableImage -> stringResource(R.string.reply_error_unsupported_image)
     ReplyError.VideoMediaNotSupported -> stringResource(R.string.reply_error_video_media_not_supported)
     ReplyError.VideoGenerationUnavailable -> stringResource(R.string.reply_error_video_generation_unavailable)
+    ReplyError.ImageMediaNotSupported -> stringResource(R.string.reply_error_image_media_not_supported)
+    ReplyError.ImageGenerationUnavailable -> stringResource(R.string.reply_error_image_generation_unavailable)
     ReplyError.ChatSaveFailed -> stringResource(R.string.reply_error_chat_save_failed)
     is ReplyError.VideoGeneration -> videoGenerationErrorText(error)
+    is ReplyError.ImageGeneration -> imageGenerationErrorText(error)
 }
 
 /** True when the intro shows instead of the conversation: no message and no send problem to report. */

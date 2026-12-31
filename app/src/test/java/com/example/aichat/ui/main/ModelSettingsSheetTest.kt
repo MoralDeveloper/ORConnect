@@ -564,6 +564,15 @@ class ModelSettingsSheetTest {
         assertEquals(expected, text)
     }
 
+    private fun imageField(name: String) = composeTestRule.onNode(
+        hasTestTag(imageParameterFieldTestTag(name)),
+    )
+
+    private fun assertImageFieldText(name: String, expected: String) {
+        val text = imageField(name).fetchSemanticsNode().config[SemanticsProperties.EditableText].text
+        assertEquals(expected, text)
+    }
+
     /** The bounds of the text node [text], in the unmerged tree, so a row's clickable area does not hide it. */
     private fun textBounds(text: String) = composeTestRule.onNodeWithText(text, useUnmergedTree = true)
         .fetchSemanticsNode().boundsInRoot
@@ -637,6 +646,122 @@ class ModelSettingsSheetTest {
         assertEquals("seed" to "42", changes.last())
     }
 
+    @Test
+    fun anImageChoiceUsesTheStandardRowAndSendsTheSelectedRawValue() {
+        val changes = mutableListOf<Pair<String, String>>()
+        val aspectRatio = ParameterDescriptor(
+            type = "enum",
+            values = listOf(JsonPrimitive("1:1"), JsonPrimitive("16:9")),
+            default = JsonPrimitive("1:1"),
+        )
+        setSheet(
+            imageParameters = mapOf("aspect_ratio" to aspectRatio),
+            imageParameterValues = mapOf("aspect_ratio" to "1:1"),
+            onImageParameterChange = { name, value -> changes += name to value },
+        )
+        val headline = context.getString(R.string.video_parameter_aspect_ratio)
+
+        composeTestRule.onNodeWithText(headline).assertIsDisplayed().assertIsEnabled()
+        composeTestRule.onNodeWithText("1:1").assertIsDisplayed()
+
+        composeTestRule.onNodeWithText(headline).performClick()
+        composeTestRule.onNodeWithText("16:9").performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(listOf("aspect_ratio" to "16:9"), changes)
+        composeTestRule.onNodeWithText("1:1").assertDoesNotExist()
+        composeTestRule.onNodeWithText("16:9").assertIsDisplayed()
+    }
+
+    @Test
+    fun anImageNumberSendsTheTypedRawValue() {
+        val changes = mutableListOf<Pair<String, String>>()
+        setSheet(
+            imageParameters = mapOf("seed" to ParameterDescriptor(type = "integer")),
+            onImageParameterChange = { name, value -> changes += name to value },
+        )
+
+        imageField("seed").performTextInput("42")
+
+        assertEquals("seed" to "42", changes.last())
+    }
+
+    @Test
+    fun anImageTextFieldHasAnExternalLabelAndNoInsideDefaultOrPlaceholder() {
+        setSheet(
+            imageParameters = mapOf(
+                "seed" to ParameterDescriptor(type = "integer", default = JsonPrimitive(7)),
+            ),
+        )
+        val label = context.getString(R.string.video_parameter_seed)
+        val field = imageField("seed")
+
+        assertImageFieldText("seed", "")
+        field.assertHeightIsAtLeast(48.dp)
+        composeTestRule.onNodeWithText(label).assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.video_parameter_default, "7"))
+            .assertDoesNotExist()
+        composeTestRule.onNode(hasSetTextAction() and hasText(label)).assertDoesNotExist()
+        assertTrue(textBounds(label).right <= field.fetchSemanticsNode().boundsInRoot.left)
+        assertEquals(
+            120.0 * context.resources.displayMetrics.density,
+            field.fetchSemanticsNode().boundsInRoot.width.toDouble(),
+            0.5,
+        )
+
+        field.performTextInput("42")
+
+        assertImageFieldText("seed", "42")
+    }
+
+    @Test
+    fun disabledImageControlsAreNotEnabledAndDoNotOpen() {
+        val changes = mutableListOf<Pair<String, String>>()
+        val quality = ParameterDescriptor(
+            type = "enum",
+            values = listOf(JsonPrimitive("standard"), JsonPrimitive("hd")),
+        )
+        setSheet(
+            imageParameters = mapOf(
+                "quality" to quality,
+                "seed" to ParameterDescriptor(type = "integer"),
+            ),
+            imageParameterValues = mapOf("quality" to "standard", "seed" to "42"),
+            onImageParameterChange = { name, value -> changes += name to value },
+            imageParametersEnabled = false,
+        )
+        val headline = context.getString(R.string.video_parameter_quality)
+
+        composeTestRule.onNodeWithText(headline).assertIsNotEnabled().performClick()
+        composeTestRule.onNodeWithText("42").assertIsNotEnabled()
+
+        composeTestRule.onNodeWithText("hd").assertDoesNotExist()
+        assertEquals(emptyList<Pair<String, String>>(), changes)
+    }
+
+    @Test
+    fun openingAnImageMenuDoesNotOpenTheVideoMenu() {
+        val duration = ParameterDescriptor(
+            type = "enum",
+            values = listOf(JsonPrimitive(4), JsonPrimitive(8)),
+        )
+        val resolution = ParameterDescriptor(
+            type = "enum",
+            values = listOf(JsonPrimitive("1024x1024"), JsonPrimitive("1792x1024")),
+        )
+        setSheet(
+            videoParameters = mapOf("duration" to duration),
+            videoParameterValues = mapOf("duration" to "4"),
+            imageParameters = mapOf("resolution" to resolution),
+            imageParameterValues = mapOf("resolution" to "1024x1024"),
+        )
+
+        composeTestRule.onNodeWithText(context.getString(R.string.video_parameter_resolution)).performClick()
+
+        composeTestRule.onNodeWithText("1792x1024").assertIsDisplayed()
+        composeTestRule.onNodeWithText("8").assertDoesNotExist()
+    }
+
     private fun reasoningSwitch() = composeTestRule.onNode(
         isToggleable() and hasContentDescription(context.getString(R.string.model_settings_reasoning)),
     )
@@ -666,10 +791,15 @@ class ModelSettingsSheetTest {
         videoParameterValues: Map<String, String> = emptyMap(),
         onVideoParameterChange: (String, String) -> Unit = { _, _ -> },
         videoParametersEnabled: Boolean = true,
+        imageParameters: Map<String, ParameterDescriptor> = emptyMap(),
+        imageParameterValues: Map<String, String> = emptyMap(),
+        onImageParameterChange: (String, String) -> Unit = { _, _ -> },
+        imageParametersEnabled: Boolean = true,
     ) {
         composeTestRule.setContent {
             // The sampling value is kept as the sheet keeps it, so a change shows in the field.
             var currentSampling by remember { mutableStateOf(sampling) }
+            var currentImageParameterValues by remember { mutableStateOf(imageParameterValues) }
             AIChatTheme {
                 ModelSettingsSheet(
                     zeroDataRetentionEnabled = zeroDataRetentionEnabled,
@@ -699,6 +829,15 @@ class ModelSettingsSheetTest {
                     videoParameterValues = videoParameterValues,
                     onVideoParameterChange = onVideoParameterChange,
                     videoParametersEnabled = videoParametersEnabled,
+                    imageParameters = imageParameters,
+                    imageParameterValues = currentImageParameterValues,
+                    onImageParameterChange = { name, value ->
+                        val updated = currentImageParameterValues.toMutableMap()
+                        if (value.isBlank()) updated.remove(name) else updated[name] = value
+                        currentImageParameterValues = updated
+                        onImageParameterChange(name, value)
+                    },
+                    imageParametersEnabled = imageParametersEnabled,
                 )
             }
         }

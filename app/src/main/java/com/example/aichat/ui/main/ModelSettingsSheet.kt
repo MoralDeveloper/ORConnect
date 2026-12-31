@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CheckableDropdownMenuItem
 import androidx.compose.material3.DropdownMenuGroup
@@ -26,6 +27,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorPosition
 import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,8 +39,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -85,6 +92,10 @@ fun ModelSettingsSheet(
     videoParameterValues: Map<String, String> = emptyMap(),
     onVideoParameterChange: (String, String) -> Unit = { _, _ -> },
     videoParametersEnabled: Boolean = true,
+    imageParameters: Map<String, ParameterDescriptor> = emptyMap(),
+    imageParameterValues: Map<String, String> = emptyMap(),
+    onImageParameterChange: (String, String) -> Unit = { _, _ -> },
+    imageParametersEnabled: Boolean = true,
 ) {
     // Whether the provider, reasoning effort, and file parser menus are open. They are kept across rotation, as the
     // menus belong to this sheet.
@@ -92,6 +103,7 @@ fun ModelSettingsSheet(
     var effortMenuOpen by rememberSaveable { mutableStateOf(false) }
     var fileParserMenuOpen by rememberSaveable { mutableStateOf(false) }
     var openVideoParameter by rememberSaveable { mutableStateOf<String?>(null) }
+    var openImageParameter by rememberSaveable { mutableStateOf<String?>(null) }
     ModalSideSheet(
         headline = stringResource(R.string.model_settings),
         onDismissRequest = onDismissRequest,
@@ -128,6 +140,12 @@ fun ModelSettingsSheet(
             videoParametersEnabled = videoParametersEnabled,
             openVideoParameter = openVideoParameter,
             onOpenVideoParameterChange = { openVideoParameter = it },
+            imageParameters = imageParameters,
+            imageParameterValues = imageParameterValues,
+            onImageParameterChange = onImageParameterChange,
+            imageParametersEnabled = imageParametersEnabled,
+            openImageParameter = openImageParameter,
+            onOpenImageParameterChange = { openImageParameter = it },
         )
     }
 }
@@ -175,6 +193,12 @@ internal fun ColumnScope.ModelSettingsContent(
     videoParametersEnabled: Boolean = true,
     openVideoParameter: String? = null,
     onOpenVideoParameterChange: (String?) -> Unit = {},
+    imageParameters: Map<String, ParameterDescriptor> = emptyMap(),
+    imageParameterValues: Map<String, String> = emptyMap(),
+    onImageParameterChange: (String, String) -> Unit = { _, _ -> },
+    imageParametersEnabled: Boolean = true,
+    openImageParameter: String? = null,
+    onOpenImageParameterChange: (String?) -> Unit = {},
 ) {
     // The rows scroll as a group, because the sampling rows can make them taller than the sheet.
     Column(
@@ -245,7 +269,7 @@ internal fun ColumnScope.ModelSettingsContent(
             sampling = sampling,
             onSamplingChange = onSamplingChange,
         )
-        VideoParameterSection(
+        GenerationParameterSection(
             parameters = videoParameters,
             values = videoParameterValues,
             enabled = videoParametersEnabled,
@@ -253,17 +277,27 @@ internal fun ColumnScope.ModelSettingsContent(
             openParameter = openVideoParameter,
             onOpenParameterChange = onOpenVideoParameterChange,
         )
+        GenerationParameterSection(
+            parameters = imageParameters,
+            values = imageParameterValues,
+            enabled = imageParametersEnabled,
+            onValueChange = onImageParameterChange,
+            openParameter = openImageParameter,
+            onOpenParameterChange = onOpenImageParameterChange,
+            trailingTextFields = true,
+        )
     }
 }
 
 @Composable
-internal fun VideoParameterSection(
+internal fun GenerationParameterSection(
     parameters: Map<String, ParameterDescriptor>,
     values: Map<String, String>,
     enabled: Boolean,
     onValueChange: (String, String) -> Unit,
     openParameter: String? = null,
     onOpenParameterChange: (String?) -> Unit = {},
+    trailingTextFields: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
@@ -283,6 +317,17 @@ internal fun VideoParameterSection(
                     onMenuOpenChange = { open -> onOpenParameterChange(if (open) name else null) },
                     onSelect = { option -> onValueChange(name, option.rawValue.orEmpty()) },
                 )
+            } else if (trailingTextFields) {
+                ImageParameterInput(
+                    name = name,
+                    descriptor = descriptor,
+                    value = values[name].orEmpty(),
+                    enabled = enabled,
+                    onValueChange = { value -> onValueChange(name, value) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = ServerToolsRowStartPadding, vertical = 8.dp),
+                )
             } else {
                 Box(
                     modifier = Modifier
@@ -301,6 +346,49 @@ internal fun VideoParameterSection(
         }
     }
 }
+
+@Composable
+private fun ImageParameterInput(
+    name: String,
+    descriptor: ParameterDescriptor,
+    value: String,
+    enabled: Boolean,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val label = videoParameterLabel(name)
+    val type = descriptor.type.lowercase()
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = label,
+            modifier = Modifier.weight(1f).padding(end = ServerToolsRowTrailingGap),
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            enabled = enabled,
+            modifier = Modifier
+                .width(ImageParameterFieldWidth)
+                .testTag(imageParameterFieldTestTag(name))
+                .semantics { contentDescription = label },
+            textStyle = MaterialTheme.typography.bodyLarge.copy(textAlign = TextAlign.End),
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = when (type) {
+                    "integer" -> KeyboardType.Number
+                    "number", "range", "float", "double" -> KeyboardType.Decimal
+                    else -> KeyboardType.Text
+                },
+            ),
+            shape = OutlinedTextFieldDefaults.roundedShape,
+        )
+    }
+}
+
+internal fun imageParameterFieldTestTag(name: String): String = "image_parameter_field_$name"
+
+private val ImageParameterFieldWidth = 120.dp
 
 // The most of a dropdown row's text width that its value can take. The headline keeps the rest.
 private const val ValueMaxWidthFraction = 0.6f

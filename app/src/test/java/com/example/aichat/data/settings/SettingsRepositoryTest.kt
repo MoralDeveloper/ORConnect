@@ -2,6 +2,7 @@ package com.example.aichat.data.settings
 
 import android.content.Context
 import androidx.core.content.edit
+import com.example.aichat.data.models.ImageGenerationCapabilities
 import com.example.aichat.data.models.ModelArchitecture
 import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.data.models.OutputModality
@@ -152,6 +153,35 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun imageFavoritesAndRecentsAreKeptApartFromOtherOutputModes() {
+        repository.saveFavoriteModelIds(listOf("openai/gpt-4o"))
+        repository.saveRecentModelIds(listOf("openai/gpt-4o"))
+        repository.saveFavoriteModelIds(listOf("openai/whisper-1"), OutputModality.Transcription)
+        repository.saveRecentModelIds(listOf("openai/whisper-1"), OutputModality.Transcription)
+        repository.saveFavoriteModelIds(listOf("google/veo-3.1"), OutputModality.Video)
+        repository.saveRecentModelIds(listOf("google/veo-3.1"), OutputModality.Video)
+        repository.saveFavoriteModelIds(listOf("google/gemini-3-pro-image"), OutputModality.Image)
+        repository.saveRecentModelIds(listOf("black-forest-labs/flux.2"), OutputModality.Image)
+
+        val next = SettingsRepository(preferences, testSecretCipher())
+
+        assertEquals(listOf("openai/gpt-4o"), next.loadFavoriteModelIds())
+        assertEquals(listOf("openai/gpt-4o"), next.loadRecentModelIds())
+        assertEquals(
+            listOf("openai/whisper-1"),
+            next.loadFavoriteModelIds(OutputModality.Transcription),
+        )
+        assertEquals(listOf("openai/whisper-1"), next.loadRecentModelIds(OutputModality.Transcription))
+        assertEquals(listOf("google/veo-3.1"), next.loadFavoriteModelIds(OutputModality.Video))
+        assertEquals(listOf("google/veo-3.1"), next.loadRecentModelIds(OutputModality.Video))
+        assertEquals(
+            listOf("google/gemini-3-pro-image"),
+            next.loadFavoriteModelIds(OutputModality.Image),
+        )
+        assertEquals(listOf("black-forest-labs/flux.2"), next.loadRecentModelIds(OutputModality.Image))
+    }
+
+    @Test
     fun unreadableStoredModelIdsLoadAsEmpty() {
         preferences.edit().putString("favorite_model_ids", "not a list").commit()
 
@@ -169,6 +199,20 @@ class SettingsRepositoryTest {
         repository.saveSelectedModel(model)
 
         assertEquals(model, SettingsRepository(preferences, testSecretCipher()).loadSelectedModel())
+    }
+
+    @Test
+    fun runtimeSingleImageEndpointStateIsNotPersisted() {
+        val model = OpenRouterModel(
+            "a/image",
+            imageGeneration = ImageGenerationCapabilities(singleImageOnly = true),
+        )
+        repository.saveSelectedModel(model)
+
+        val loaded = SettingsRepository(preferences, testSecretCipher()).loadSelectedModel()
+
+        assertNotNull(loaded?.imageGeneration)
+        assertNull(loaded?.imageGeneration?.singleImageOnly)
     }
 
     @Test
@@ -415,6 +459,52 @@ class SettingsRepositoryTest {
             nextLaunch.loadModelVideoSettings("openai/sora"),
         )
         assertEquals(ModelVideoSettings(), nextLaunch.loadModelVideoSettings("openai/gpt-5.2"))
+    }
+
+    @Test
+    fun imageSettingsAreEmptyByDefault() {
+        assertEquals(ModelImageSettings(), repository.loadModelImageSettings("google/gemini-3-pro-image"))
+    }
+
+    @Test
+    fun imageSettingsRoundTripAcrossRepositories() {
+        val settings = ModelImageSettings(mapOf("aspect_ratio" to "16:9", "resolution" to "2K"))
+        repository.saveModelImageSettings("google/gemini-3-pro-image", settings)
+
+        val nextLaunch = SettingsRepository(preferences, testSecretCipher())
+
+        assertEquals(settings, nextLaunch.loadModelImageSettings("google/gemini-3-pro-image"))
+        assertNotNull(preferences.getString("model_image_settings", null))
+    }
+
+    @Test
+    fun imageSettingsAreIsolatedPerModel() {
+        val gemini = ModelImageSettings(mapOf("aspect_ratio" to "16:9"))
+        val flux = ModelImageSettings(mapOf("width" to "1024", "height" to "1024"))
+        repository.saveModelImageSettings("google/gemini-3-pro-image", gemini)
+        repository.saveModelImageSettings("black-forest-labs/flux.2", flux)
+
+        assertEquals(gemini, repository.loadModelImageSettings("google/gemini-3-pro-image"))
+        assertEquals(flux, repository.loadModelImageSettings("black-forest-labs/flux.2"))
+        assertEquals(ModelImageSettings(), repository.loadModelImageSettings("openai/gpt-image-1.5"))
+    }
+
+    @Test
+    fun savingImageSettingsPreservesOtherModels() {
+        val flux = ModelImageSettings(mapOf("width" to "1024"))
+        repository.saveModelImageSettings("google/gemini-3-pro-image", ModelImageSettings(mapOf("resolution" to "1K")))
+        repository.saveModelImageSettings("black-forest-labs/flux.2", flux)
+
+        repository.saveModelImageSettings(
+            "google/gemini-3-pro-image",
+            ModelImageSettings(mapOf("resolution" to "2K")),
+        )
+
+        assertEquals(
+            ModelImageSettings(mapOf("resolution" to "2K")),
+            repository.loadModelImageSettings("google/gemini-3-pro-image"),
+        )
+        assertEquals(flux, repository.loadModelImageSettings("black-forest-labs/flux.2"))
     }
 
     @Test

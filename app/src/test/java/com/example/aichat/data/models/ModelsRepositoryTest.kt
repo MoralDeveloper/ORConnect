@@ -546,6 +546,438 @@ class ModelsRepositoryTest {
     }
 
     @Test
+    fun imageGenerationRequiresImageOutputAndGeneralOrDedicatedSignals() {
+        val capabilities = ImageGenerationCapabilities(
+            inputModalities = listOf(ModalityDescriptor(type = "text")),
+            outputModalities = listOf(ModalityDescriptor(type = "image")),
+        )
+        val imageArchitecture = ModelArchitecture(outputModalities = listOf("image"))
+        val models = listOf(
+            OpenRouterModel(
+                "a/general",
+                architecture = imageArchitecture,
+                endpoints = listOf("/api/v1/images"),
+            ),
+            OpenRouterModel(
+                "a/dedicated",
+                architecture = imageArchitecture,
+                imageGeneration = capabilities,
+            ),
+            OpenRouterModel(
+                "a/no-output",
+                architecture = ModelArchitecture(outputModalities = listOf("text")),
+                endpoints = listOf("/api/v1/images"),
+                imageGeneration = capabilities,
+            ),
+            OpenRouterModel(
+                "a/responses",
+                architecture = imageArchitecture,
+                endpoints = listOf("/api/v1/responses"),
+            ),
+        )
+
+        assertEquals(listOf(true, true, false, false), models.map { it.hasImageGenerationSignals })
+        assertEquals(listOf(false, true, false, false), models.map { it.supportsImageGeneration })
+    }
+
+    @Test
+    fun textToImageRequiresTextInputAndNoRequiredReferenceImages() {
+        fun model(inputType: String = "text", references: ParameterDescriptor? = null) = OpenRouterModel(
+            "a/image",
+            architecture = ModelArchitecture(outputModalities = listOf("image")),
+            imageGeneration = ImageGenerationCapabilities(
+                inputModalities = listOf(ModalityDescriptor(type = inputType)),
+                outputModalities = listOf(ModalityDescriptor(type = "image")),
+                supportedParameters = references?.let { mapOf("input_references" to it) }.orEmpty(),
+            ),
+        )
+
+        assertEquals(true, model().supportsTextToImageGeneration)
+        assertEquals(true, model(references = ParameterDescriptor()).supportsTextToImageGeneration)
+        assertEquals(true, model(references = ParameterDescriptor(min = 0.0)).supportsTextToImageGeneration)
+        assertEquals(true, model(references = ParameterDescriptor(min = -1.0)).supportsTextToImageGeneration)
+        assertEquals(true, model(references = ParameterDescriptor(min = 0.5)).supportsTextToImageGeneration)
+        assertEquals(false, model(references = ParameterDescriptor(min = 1.0)).supportsTextToImageGeneration)
+        assertEquals(false, model(inputType = "image").supportsTextToImageGeneration)
+    }
+
+    @Test
+    fun imageParametersComeFromImageOutputAndExcludeClientManagedKeys() {
+        val resolution = ParameterDescriptor(type = "enum", values = listOf(JsonPrimitive("1K")))
+        val model = OpenRouterModel(
+            "a/image",
+            imageGeneration = ImageGenerationCapabilities(
+                supportedParameters = mapOf("top_level" to ParameterDescriptor(type = "string")),
+                outputModalities = listOf(
+                    ModalityDescriptor(
+                        type = "text",
+                        supportedParameters = mapOf("ignored" to ParameterDescriptor(type = "string")),
+                    ),
+                    ModalityDescriptor(
+                        type = "image",
+                        supportedParameters = mapOf(
+                            "resolution" to resolution,
+                            "response_format" to ParameterDescriptor(),
+                            "stream" to ParameterDescriptor(),
+                            "input_references" to ParameterDescriptor(),
+                            "image_edit_details" to ParameterDescriptor(),
+                            "markup" to ParameterDescriptor(),
+                            "provider" to ParameterDescriptor(),
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        assertEquals(mapOf("resolution" to resolution), model.imageParameters)
+        assertEquals(emptyMap<String, ParameterDescriptor>(), OpenRouterModel("a/plain").imageParameters)
+    }
+
+    @Test
+    fun imageCountIsHiddenOnlyWhenEndpointsReportSingleImageSupport() {
+        val count = ParameterDescriptor(type = "integer", min = 1.0, max = 10.0)
+        val capabilities = ImageGenerationCapabilities(
+            outputModalities = listOf(
+                ModalityDescriptor(
+                    type = "image",
+                    supportedParameters = mapOf(
+                        "n" to count,
+                        "seed" to ParameterDescriptor(type = "integer"),
+                    ),
+                ),
+            ),
+        )
+        val model = OpenRouterModel("a/image", imageGeneration = capabilities)
+        val single = model.copy(imageGeneration = capabilities.copy(singleImageOnly = true))
+        val multiple = model.copy(imageGeneration = capabilities.copy(singleImageOnly = false))
+
+        assertEquals(listOf("n", "seed"), model.imageParameters.keys.toList())
+        assertEquals(listOf("seed"), single.imageParameters.keys.toList())
+        assertEquals(listOf("n", "seed"), multiple.imageParameters.keys.toList())
+        assertEquals(count, multiple.imageParameters["n"])
+    }
+
+    @Test
+    fun imageCountEndpointReportsSingleOnlyWhenEveryProviderAllowsJustOne() {
+        settings.saveOpenRouterKey("sk-or-v1-valid")
+        val url = "$IMAGE_MODELS_URL/a/image/endpoints"
+        val transport = FakeTransport { requestedUrl, _ ->
+            if (requestedUrl == url) {
+                """{"id":"a/image","endpoints":[
+                    {"provider_slug":"one","supported_parameters":{"n":{"type":"range","min":1,"max":1}}},
+                    {"provider_slug":"two","supported_parameters":{"n":{"type":"range","min":1,"max":1}}}
+                ]}"""
+            } else {
+                error("Unexpected request: $requestedUrl")
+            }
+        }
+
+        val single = runBlocking { ModelsRepository(settings, transport).loadSingleImageOnly("a/image") }
+
+        assertEquals(true, single)
+        assertEquals(listOf(url), transport.requests.map { it.url })
+        assertEquals(listOf(null), transport.requests.map { it.bearerToken })
+    }
+
+    @Test
+    fun imageCountEndpointReportsFalseWhenAnyProviderAllowsMultiple() {
+        val transport = FakeTransport { _, _ ->
+            """{"endpoints":[
+                {"supported_parameters":{"n":{"type":"range","min":1,"max":1}}},
+                {"supported_parameters":{"n":{"type":"range","min":1,"max":4}}}
+            ]}"""
+        }
+
+        val single = runBlocking { ModelsRepository(settings, transport).loadSingleImageOnly("a/image") }
+
+        assertEquals(false, single)
+    }
+
+    @Test
+    fun imageCountEndpointWithIncompleteMetadataReturnsNull() {
+        val transport = FakeTransport { _, _ ->
+            """{"endpoints":[
+                {"supported_parameters":{"n":{"type":"range","min":1,"max":1}}},
+                {"supported_parameters":{}}
+            ]}"""
+        }
+
+        val single = runBlocking { ModelsRepository(settings, transport).loadSingleImageOnly("a/image") }
+
+        assertNull(single)
+    }
+
+    @Test
+    fun imageCountEndpointWithoutEndpointsReturnsNull() {
+        val transport = FakeTransport { _, _ -> """{"endpoints":[]}""" }
+
+        val single = runBlocking { ModelsRepository(settings, transport).loadSingleImageOnly("a/image") }
+
+        assertNull(single)
+    }
+
+    @Test
+    fun imageCatalogReadsDedicatedDescriptorsAndPreservesGeneralMetadata() {
+        val transport = FakeTransport { url, _ ->
+            when {
+                url == IMAGE_MODELS_URL -> """{"data":[{
+                    "id":"a/image","name":"Dedicated name",
+                    "architecture":{"input_modalities":["text"],"output_modalities":["image"]},
+                    "input_modalities":[{"type":"text"},{"type":"image","supported_inputs":{
+                        "references":{"type":"integer","min":0,"max":4}
+                    }}],
+                    "output_modalities":[{"type":"image","supported_parameters":{
+                        "resolution":{"type":"enum","values":["1K","2K"],"default":"1K","future_field":true},
+                        "stream":{"type":"boolean","default":false}
+                    },"future_field":true}],
+                    "supported_parameters":{
+                        "input_references":{"type":"range","min":0,"max":4},
+                        "resolution":{"type":"enum","values":["1K","2K"]}
+                    },
+                    "allowed_passthrough_parameters":["negative_prompt"],
+                    "supports_streaming":true,
+                    "endpoints":"/api/v1/images/models/a/image/endpoints",
+                    "future_field":{"ignored":true}
+                }],"future_field":true}"""
+                url.contains("output_modalities=image") && url.contains("offset=0") -> """{"data":[{
+                    "id":"a/image","name":"General image","supported_parameters":["tools"],
+                    "architecture":{"input_modalities":["text"],"output_modalities":["image"]},
+                    "endpoints":["/api/v1/images"],"reasoning":{"mandatory":true}
+                }]}"""
+                else -> catalogJson()
+            }
+        }
+
+        val model = runBlocking {
+            ModelsRepository(settings, transport).loadModels(OutputModality.Image)
+        }.single()
+        val capabilities = requireNotNull(model.imageGeneration)
+
+        assertEquals("General image", model.name)
+        assertEquals(listOf("tools"), model.supportedParameters)
+        assertEquals(ModelArchitecture(listOf("text"), listOf("image")), model.architecture)
+        assertEquals(listOf("/api/v1/images"), model.endpoints)
+        assertEquals(true, model.reasoningMandatory)
+        assertEquals(true, model.supportsImageGeneration)
+        assertEquals(true, model.supportsTextToImageGeneration)
+        assertEquals(listOf("text", "image"), capabilities.inputModalities.map { it.type })
+        assertEquals(listOf("image"), capabilities.outputModalities.map { it.type })
+        assertEquals(listOf("negative_prompt"), capabilities.allowedPassthroughParameters)
+        assertEquals(true, capabilities.supportsStreaming)
+        assertEquals(0.0, capabilities.supportedParameters["input_references"]?.min)
+        assertEquals(4.0, capabilities.supportedParameters["input_references"]?.max)
+        assertEquals(listOf("resolution"), model.imageParameters.keys.toList())
+        assertEquals(JsonPrimitive("1K"), model.imageParameters["resolution"]?.default)
+        assertEquals(
+            listOf(
+                "$PUBLIC_URL?output_modalities=image&limit=1000&offset=0",
+                "$PUBLIC_URL?output_modalities=image&limit=1000&offset=1",
+                IMAGE_MODELS_URL,
+            ),
+            transport.requests.map { it.url },
+        )
+        assertEquals(listOf(null, null, null), transport.requests.map { it.bearerToken })
+    }
+
+    @Test
+    fun imageCatalogSupportsDedicatedOnlyEntriesWithStringEndpoints() {
+        val transport = FakeTransport { url, _ ->
+            if (url == IMAGE_MODELS_URL) {
+                """{"data":[{
+                    "id":"a/dedicated","name":"Dedicated only",
+                    "input_modalities":[{"type":"text"}],
+                    "output_modalities":[{"type":"image","supported_parameters":{
+                        "resolution":{"type":"enum","values":["1K"],"default":"1K"}
+                    }}],
+                    "supported_parameters":{"input_references":{"type":"range","min":0}},
+                    "endpoints":"/api/v1/images/models/a/dedicated/endpoints"
+                }]}"""
+            } else {
+                catalogJson()
+            }
+        }
+
+        val model = runBlocking {
+            ModelsRepository(settings, transport).loadModels(OutputModality.Image)
+        }.single()
+
+        assertEquals("Dedicated only", model.name)
+        assertEquals(ModelArchitecture(listOf("text"), listOf("image")), model.architecture)
+        assertEquals(emptyList<String>(), model.endpoints)
+        assertEquals(true, model.supportsImageGeneration)
+        assertEquals(true, model.supportsTextToImageGeneration)
+        assertEquals(JsonPrimitive("1K"), model.imageParameters["resolution"]?.default)
+    }
+
+    @Test
+    fun authenticatedImageCatalogDoesNotReaddExcludedDedicatedModels() {
+        settings.saveOpenRouterKey("sk-or-v1-valid")
+        val transport = FakeTransport { url, token ->
+            when {
+                url == IMAGE_MODELS_URL -> """{"data":[
+                    {"id":"a/allowed","name":"Allowed","input_modalities":[{"type":"text"}],
+                        "output_modalities":[{"type":"image"}]},
+                    {"id":"a/excluded","name":"Excluded","input_modalities":[{"type":"text"}],
+                        "output_modalities":[{"type":"image"}]}
+                ]}"""
+                url.startsWith(USER_URL) && url.contains("output_modalities=image") &&
+                    url.contains("offset=0") && token == "sk-or-v1-valid" -> """{"data":[{
+                    "id":"a/allowed","architecture":{"input_modalities":["text"],"output_modalities":["image"]},
+                    "endpoints":["/api/v1/images"]
+                }]}"""
+                url.startsWith(USER_URL) -> catalogJson()
+                else -> error("Unexpected public catalog request: $url")
+            }
+        }
+
+        val models = runBlocking {
+            ModelsRepository(settings, transport).loadModels(OutputModality.Image)
+        }
+
+        assertEquals(listOf("a/allowed"), models.map { it.id })
+        assertEquals(true, models.single().supportsTextToImageGeneration)
+    }
+
+    @Test
+    fun authenticatedGenerationMergeDoesNotReaddDedicatedModelsExcludedFromAllModels() {
+        settings.saveOpenRouterKey("sk-or-v1-valid")
+        val transport = FakeTransport { url, _ ->
+            when {
+                url == IMAGE_MODELS_URL -> """{"data":[{
+                    "id":"a/excluded","name":"Excluded","input_modalities":[{"type":"text"}],
+                    "output_modalities":[{"type":"image"}]
+                }]}"""
+                url == VIDEO_MODELS_URL -> """{"data":[]}"""
+                url.startsWith(USER_URL) && url.contains("output_modalities=image") ->
+                    throw IOException("image catalog unavailable")
+                url.startsWith(USER_URL) && url.contains("output_modalities=all") ->
+                    firstPage(url, "a/chat")
+                url.startsWith(USER_URL) -> catalogJson()
+                url.startsWith(PUBLIC_URL) -> catalogJson()
+                else -> error("Unexpected request: $url")
+            }
+        }
+
+        val models = runBlocking {
+            ModelsRepository(settings, transport).loadModelsWithGenerationCapabilities()
+        }
+
+        assertEquals(listOf("a/chat"), models.map { it.id })
+    }
+
+    @Test
+    fun generationCapabilitiesMergeDedicatedOnlyAndSimultaneousModelsWithoutReplacingChat() {
+        val transport = FakeTransport { url, _ ->
+            when {
+                url == IMAGE_MODELS_URL -> """{"data":[
+                    {"id":"a/shared","name":"Dedicated image",
+                        "input_modalities":[{"type":"text"}],
+                        "output_modalities":[{"type":"image","supported_parameters":{
+                            "resolution":{"type":"enum","values":["1K"],"default":"1K"}
+                        }}],
+                        "supported_parameters":{"input_references":{"min":0}},
+                        "endpoints":"/api/v1/images/models/a/shared/endpoints"},
+                    {"id":"a/image-only","name":"Image only",
+                        "input_modalities":[{"type":"text"}],
+                        "output_modalities":[{"type":"image"}],
+                        "endpoints":"/api/v1/images/models/a/image-only/endpoints"}
+                ]}"""
+                url == VIDEO_MODELS_URL -> """{"data":[
+                    {"id":"a/shared","required_input_modalities":["text"],
+                        "output_modalities":[{"type":"video","supported_parameters":{
+                            "duration":{"type":"enum","values":[4,8],"default":4}
+                        }}]},
+                    {"id":"a/video","required_input_modalities":["text"],
+                        "output_modalities":[{"type":"video"}]}
+                ]}"""
+                url.contains("output_modalities=all") && url.contains("offset=0") -> """{"data":[
+                    {"id":"a/chat","name":"Chat","supported_parameters":["tools"],
+                        "architecture":{"input_modalities":["text"],"output_modalities":["text"]},
+                        "endpoints":["/api/v1/chat"]},
+                    {"id":"a/shared","name":"Shared general","supported_parameters":["tools"],
+                        "architecture":{"input_modalities":["text"],"output_modalities":["text"]},
+                        "endpoints":["/api/v1/chat"],"reasoning":{"mandatory":true}}
+                ]}"""
+                url.contains("output_modalities=image") && url.contains("offset=0") -> """{"data":[{
+                    "id":"a/shared","name":"Image general","supported_parameters":["resolution"],
+                    "architecture":{"input_modalities":["text","image"],"output_modalities":["image"]},
+                    "endpoints":["/api/v1/images"]}
+                ]}"""
+                url.contains("output_modalities=video") && url.contains("offset=0") -> """{"data":[
+                    {"id":"a/shared","name":"Video general","supported_parameters":["duration"],
+                        "architecture":{"input_modalities":["text"],"output_modalities":["video"]},
+                        "endpoints":["/api/v1/videos"]},
+                    {"id":"a/video","name":"Video","architecture":{"output_modalities":["video"]},
+                        "endpoints":["/api/v1/videos"]}
+                ]}"""
+                else -> catalogJson()
+            }
+        }
+
+        val models = runBlocking {
+            ModelsRepository(settings, transport).loadModelsWithGenerationCapabilities()
+        }
+
+        assertEquals(listOf("a/chat", "a/shared", "a/image-only", "a/video"), models.map { it.id })
+        val chat = models[0]
+        assertEquals(true, chat.supportsTools)
+        assertEquals(ModelArchitecture(listOf("text"), listOf("text")), chat.architecture)
+        assertEquals(listOf("/api/v1/chat"), chat.endpoints)
+        assertNull(chat.imageGeneration)
+        assertNull(chat.videoGeneration)
+
+        val shared = models[1]
+        assertEquals("Shared general", shared.name)
+        assertEquals(true, shared.supportsTools)
+        assertEquals(true, shared.reasoningMandatory)
+        assertEquals(ModelArchitecture(listOf("text", "image"), listOf("text", "image", "video")), shared.architecture)
+        assertEquals(listOf("/api/v1/chat", "/api/v1/images", "/api/v1/videos"), shared.endpoints)
+        assertEquals(true, shared.supportsTextToImageGeneration)
+        assertEquals(true, shared.supportsTextToVideoGeneration)
+        assertEquals(JsonPrimitive("1K"), shared.imageParameters["resolution"]?.default)
+        assertEquals(JsonPrimitive(4), shared.videoParameters["duration"]?.default)
+        assertEquals(true, models[2].supportsTextToImageGeneration)
+        assertEquals(false, models[2].supportsVideoGeneration)
+        assertEquals(true, models[3].supportsTextToVideoGeneration)
+        assertEquals(false, models[3].supportsImageGeneration)
+    }
+
+    @Test
+    fun dedicatedGenerationFailuresPreserveOrdinaryModelsWithoutReroutingResponsesImages() {
+        val transport = FakeTransport { url, _ ->
+            when {
+                url == IMAGE_MODELS_URL -> throw IOException("offline")
+                url == VIDEO_MODELS_URL -> "not json"
+                url.contains("output_modalities=all") && url.contains("offset=0") -> """{"data":[
+                    {"id":"a/chat","supported_parameters":["tools"]},
+                    {"id":"a/responses","architecture":{"output_modalities":["image"]},
+                        "endpoints":["/api/v1/responses"]}
+                ]}"""
+                url.contains("output_modalities=image") && url.contains("offset=0") -> """{"data":[{
+                    "id":"a/image","architecture":{"output_modalities":["image"]},
+                    "endpoints":["/api/v1/images"]}
+                ]}"""
+                url.contains("output_modalities=video") && url.contains("offset=0") -> """{"data":[{
+                    "id":"a/video","architecture":{"output_modalities":["video"]},
+                    "endpoints":["/api/v1/videos"]}
+                ]}"""
+                else -> catalogJson()
+            }
+        }
+
+        val models = runBlocking {
+            ModelsRepository(settings, transport).loadModelsWithGenerationCapabilities()
+        }
+
+        assertEquals(listOf("a/chat", "a/responses"), models.map { it.id })
+        assertEquals(true, models[0].supportsTools)
+        assertEquals(false, models[1].supportsImageGeneration)
+        assertNull(models[1].imageGeneration)
+        assertEquals(1, transport.requests.count { it.url == IMAGE_MODELS_URL })
+        assertEquals(1, transport.requests.count { it.url == VIDEO_MODELS_URL })
+    }
+
+    @Test
     fun aModelReasonsOnEveryRequestWhenTheCatalogSaysReasoningIsMandatory() {
         val transport = FakeTransport { url, _ ->
             if (url.contains("offset=0")) {
@@ -983,6 +1415,7 @@ class ModelsRepositoryTest {
         const val PUBLIC_URL = "https://openrouter.ai/api/v1/models"
         const val USER_URL = "https://openrouter.ai/api/v1/models/user"
         const val BASE_URL = "https://openrouter.ai/api/v1"
+        const val IMAGE_MODELS_URL = "https://openrouter.ai/api/v1/images/models"
         const val VIDEO_MODELS_URL = "https://openrouter.ai/api/v1/videos/models"
         const val WEB_SEARCH_MODES_URL = "https://openrouter.ai/api/v1/tools/openrouter:web_search"
         const val WEB_SEARCH_MODES_JSON =

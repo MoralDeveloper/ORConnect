@@ -1,0 +1,108 @@
+package com.example.aichat.ui.image
+
+import com.example.aichat.data.image.ImageGenerationRequest
+import com.example.aichat.data.models.OpenRouterModel
+import com.example.aichat.data.models.ParameterDescriptor
+import com.example.aichat.ui.generation.GenerationParameterErrorReason
+import com.example.aichat.ui.generation.GenerationParameterValidationException
+import com.example.aichat.ui.generation.parseGenerationParameter
+import com.example.aichat.ui.video.AspectRatioParameter
+import com.example.aichat.ui.video.ResolutionParameter
+import com.example.aichat.ui.video.SizeParameter
+import kotlinx.serialization.json.JsonElement
+
+sealed interface ImageGenerationError {
+    data object SizeConflict : ImageGenerationError
+    data class InvalidParameter(
+        val parameter: String,
+        val reason: GenerationParameterErrorReason,
+        val min: Double? = null,
+        val max: Double? = null,
+    ) : ImageGenerationError
+}
+
+internal class ImageRequestValidationException(
+    val error: ImageGenerationError,
+) : IllegalArgumentException()
+
+internal fun buildImageGenerationRequest(
+    model: OpenRouterModel,
+    prompt: String,
+    rawValues: Map<String, String>,
+): ImageGenerationRequest {
+    val parameters = linkedMapOf<String, JsonElement>()
+    model.imageParameters.forEach { (name, descriptor) ->
+        val raw = rawValues[name]?.trim().orEmpty()
+        if (raw.isNotEmpty()) parameters[name] = parseImageParameter(name, descriptor, raw)
+    }
+    if (SizeParameter in parameters) {
+        val size = rawValues[SizeParameter]?.trim().orEmpty()
+        if (PixelSizeSyntax.matches(size) &&
+            (ResolutionParameter in parameters || AspectRatioParameter in parameters)
+        ) {
+            throw ImageRequestValidationException(ImageGenerationError.SizeConflict)
+        }
+        parameters.remove(ResolutionParameter)
+    }
+    return ImageGenerationRequest(model.id, prompt.trim(), parameters)
+}
+
+internal fun filterCompatibleImageParameters(
+    model: OpenRouterModel,
+    values: Map<String, String>,
+): Map<String, String> {
+    val filtered = model.imageParameters.mapNotNull { (name, descriptor) ->
+        val raw = values[name]?.trim().orEmpty()
+        if (raw.isEmpty()) {
+            null
+        } else {
+            try {
+                parseImageParameter(name, descriptor, raw)
+                name to raw
+            } catch (_: ImageRequestValidationException) {
+                null
+            }
+        }
+    }.toMap().toMutableMap()
+    if (SizeParameter in filtered) {
+        filtered.remove(ResolutionParameter)
+        if (PixelSizeSyntax.matches(filtered[SizeParameter].orEmpty())) {
+            filtered.remove(AspectRatioParameter)
+        }
+    }
+    return filtered
+}
+
+private fun parseImageParameter(
+    name: String,
+    descriptor: ParameterDescriptor,
+    raw: String,
+): JsonElement = try {
+    val parseDescriptor = when {
+        descriptor.type.equals("range", ignoreCase = true) -> descriptor.copy(type = "integer")
+        descriptor.type.equals("unknown", ignoreCase = true) && name in StringImageParameters ->
+            descriptor.copy(type = "string")
+        else -> descriptor
+    }
+    parseGenerationParameter(name, parseDescriptor, raw)
+} catch (failure: GenerationParameterValidationException) {
+    throw ImageRequestValidationException(
+        ImageGenerationError.InvalidParameter(
+            failure.parameter,
+            failure.reason,
+            failure.min,
+            failure.max,
+        ),
+    )
+}
+
+private val PixelSizeSyntax = Regex("[0-9]+x[0-9]+")
+private val StringImageParameters = setOf(
+    SizeParameter,
+    ResolutionParameter,
+    AspectRatioParameter,
+    "quality",
+    "output_format",
+    "background",
+    "negative_prompt",
+)

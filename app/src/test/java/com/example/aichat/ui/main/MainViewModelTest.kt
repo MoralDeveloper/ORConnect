@@ -15,6 +15,10 @@ import com.example.aichat.data.chat.ChatStreamException
 import com.example.aichat.data.chat.MediaRead
 import com.example.aichat.data.chat.PictureSize
 import com.example.aichat.data.chat.SavedChat
+import com.example.aichat.data.image.ImageGenerationRequest
+import com.example.aichat.data.image.ImageGenerationResult
+import com.example.aichat.data.image.ImageGenerationService
+import com.example.aichat.data.models.ImageGenerationCapabilities
 import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.models.ModelArchitecture
 import com.example.aichat.data.models.ModalityDescriptor
@@ -28,6 +32,7 @@ import com.example.aichat.data.settings.DefaultWebFetchMaxContentTokens
 import com.example.aichat.data.settings.DefaultWebFetchMaxUses
 import com.example.aichat.data.settings.FileParserEngine
 import com.example.aichat.data.settings.MaxWebSearchResults
+import com.example.aichat.data.settings.ModelImageSettings
 import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.data.settings.WebFetchEngine
@@ -42,12 +47,15 @@ import com.example.aichat.data.video.VideoJob
 import com.example.aichat.data.video.VideoJobStatus
 import com.example.aichat.ui.components.pngBytes
 import com.example.aichat.ui.components.pngDataUrl
+import com.example.aichat.ui.generation.GenerationParameterErrorReason
+import com.example.aichat.ui.image.ImageGenerationError
 import com.example.aichat.ui.reply.GeneratedImage
 import com.example.aichat.ui.reply.GeneratedImageInfo
 import com.example.aichat.ui.reply.asBlock
 import com.example.aichat.ui.reply.cachedGeneratedImage
 import com.example.aichat.ui.reply.generatedImageOfBlock
 import com.example.aichat.ui.reply.toJson
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
@@ -69,6 +77,7 @@ import java.io.File
 import java.io.IOException
 import java.io.OutputStream
 import java.util.Base64
+import kotlin.coroutines.CoroutineContext
 import kotlin.random.Random
 
 @RunWith(RobolectricTestRunner::class)
@@ -94,8 +103,10 @@ class MainViewModelTest {
         settingsRepository: SettingsRepository = settings,
         random: Random = Random.Default,
         modelsTransport: ModelsTransport = CatalogTransport(EmptyCatalog),
+        storageDispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
         readMedia: (Uri) -> MediaRead = { uri -> readyPicture("${uri.lastPathSegment}") },
         videoService: VideoGenerationService? = null,
+        imageService: ImageGenerationService? = null,
         savedStateHandle: SavedStateHandle = SavedStateHandle(),
         videoPollDelay: suspend (Long) -> Unit = {},
         transcriptionService: AudioTranscriptionService? = null,
@@ -109,9 +120,10 @@ class MainViewModelTest {
         readMedia,
         attachments,
         random,
-        storageDispatcher = Dispatchers.Unconfined,
+        storageDispatcher = storageDispatcher,
         imageDispatcher = Dispatchers.Unconfined,
         videoService = videoService,
+        imageService = imageService,
         savedStateHandle = savedStateHandle,
         videoWorkDispatcher = Dispatchers.Unconfined,
         videoPollDelay = videoPollDelay,
@@ -2938,6 +2950,527 @@ class MainViewModelTest {
         assertEquals(1, service.submissions.size)
     }
 
+    @Test
+    fun imageSendUsesTheDedicatedServiceWithTheExactTypedRequest() {
+        val service = FakeImageGenerationService()
+        val viewModel = newViewModel(imageService = service)
+        viewModel.onModelSelect(IMAGE_GENERATION)
+        viewModel.onImageParameterChange("size", "1024x1024")
+        viewModel.onImageParameterChange("seed", "42")
+        viewModel.onImageParameterChange("guidance", "2.5")
+        viewModel.onInputChange("  Draw a cat  ")
+
+        viewModel.onSend()
+
+        val call = service.calls.single()
+        assertEquals("sk-test", call.first)
+        assertEquals(IMAGE_GENERATION.id, call.second.model)
+        assertEquals("Draw a cat", call.second.prompt)
+        assertEquals(
+            mapOf(
+                "size" to JsonPrimitive("1024x1024"),
+                "seed" to JsonPrimitive(42),
+                "guidance" to JsonPrimitive(2.5),
+            ),
+            call.second.parameters,
+        )
+        assertTrue(chatService.requests.isEmpty())
+        assertTrue(chatService.uploads.isEmpty())
+        assertNull(viewModel.uiState.value.replyError)
+    }
+
+    @Test
+    fun singleImageEndpointsHideCountAndOmitItsSavedValue() {
+        val model = imageGenerationWithCount()
+        settings.saveModelImageSettings(
+            model.id,
+            ModelImageSettings(mapOf("n" to "3", "seed" to "42")),
+        )
+        val transport = ImageEndpointsTransport {
+            """{"endpoints":[
+                {"supported_parameters":{"n":{"type":"range","min":1,"max":1}}},
+                {"supported_parameters":{"n":{"type":"range","min":1,"max":1}}}
+            ]}"""
+        }
+        val service = FakeImageGenerationService()
+        viewModel = newViewModel(modelsTransport = transport, imageService = service)
+
+        viewModel.onModelSelect(model)
+
+        assertEquals(
+            listOf("size", "seed", "guidance"),
+            viewModel.uiState.value.selectedModel?.imageParameters?.keys?.toList(),
+        )
+        assertEquals(
+            listOf("https://openrouter.ai/api/v1/images/models/test/dedicated-image/endpoints"),
+            transport.imageRequests,
+        )
+
+        viewModel.onInputChange("Draw a cat")
+        viewModel.onSend()
+
+        assertEquals(mapOf("seed" to JsonPrimitive(42)), service.calls.single().second.parameters)
+    }
+
+    @Test
+    fun multipleImageEndpointsKeepCountAndSendItsSavedValue() {
+        val model = imageGenerationWithCount()
+        settings.saveModelImageSettings(
+            model.id,
+            ModelImageSettings(mapOf("n" to "3", "seed" to "42")),
+        )
+        val transport = ImageEndpointsTransport {
+            """{"endpoints":[
+                {"supported_parameters":{"n":{"type":"range","min":1,"max":1}}},
+                {"supported_parameters":{"n":{"type":"range","min":1,"max":4}}}
+            ]}"""
+        }
+        val service = FakeImageGenerationService()
+        viewModel = newViewModel(modelsTransport = transport, imageService = service)
+
+        viewModel.onModelSelect(model)
+
+        assertEquals(true, "n" in viewModel.uiState.value.selectedModel?.imageParameters.orEmpty())
+
+        viewModel.onInputChange("Draw a cat")
+        viewModel.onSend()
+
+        assertEquals(
+            mapOf("seed" to JsonPrimitive(42), "n" to JsonPrimitive(3)),
+            service.calls.single().second.parameters,
+        )
+    }
+
+    @Test
+    fun failedImageEndpointReadLeavesCountVisible() {
+        val model = imageGenerationWithCount()
+        val transport = ImageEndpointsTransport { throw IOException("offline") }
+        viewModel = newViewModel(modelsTransport = transport)
+
+        viewModel.onModelSelect(model)
+
+        assertEquals(true, "n" in viewModel.uiState.value.selectedModel?.imageParameters.orEmpty())
+        assertNull(viewModel.uiState.value.selectedModel?.imageGeneration?.singleImageOnly)
+    }
+
+    @Test
+    fun restoredImageModelLoadsSingleImageEndpointState() {
+        val model = imageGenerationWithCount()
+        settings.saveSelectedModel(model)
+        settings.saveSelectedModelFromCatalog(true)
+        val transport = ImageEndpointsTransport {
+            """{"endpoints":[
+                {"supported_parameters":{"n":{"type":"range","min":1,"max":1}}}
+            ]}"""
+        }
+
+        viewModel = newViewModel(modelsTransport = transport)
+
+        assertEquals(true, viewModel.uiState.value.selectedModel?.imageGeneration?.singleImageOnly)
+        assertEquals(false, "n" in viewModel.uiState.value.selectedModel?.imageParameters.orEmpty())
+        assertEquals(
+            listOf("https://openrouter.ai/api/v1/images/models/test/dedicated-image/endpoints"),
+            transport.imageRequests,
+        )
+    }
+
+    @Test
+    fun imageSendSavesMultipleImagesInOrderAndReloadsTheChatHistory() {
+        val first = pngDataUrl(width = 1, height = 1)
+        val second = pngDataUrl(width = 2, height = 3)
+        val service = FakeImageGenerationService().apply {
+            results = listOf(ImageGenerationResult(first), ImageGenerationResult(second))
+        }
+        val viewModel = newViewModel(imageService = service)
+        viewModel.onModelSelect(IMAGE_GENERATION)
+        viewModel.onInputChange("Draw two cats")
+
+        viewModel.onSend()
+
+        val content = GeneratedImage(first, width = 1, height = 1).asBlock() +
+            GeneratedImage(second, width = 2, height = 3).asBlock()
+        val expected = listOf(
+            ChatMessage(ChatRole.USER, "Draw two cats"),
+            ChatMessage(ChatRole.ASSISTANT, content, modelName = "Dedicated Image"),
+        )
+        val state = viewModel.uiState.value
+        assertEquals(expected, state.messages)
+        assertEquals(expected, savedMessagesOf(state.chats.single().id))
+        assertFalse(state.replying)
+
+        val reloaded = newViewModel(imageService = service)
+
+        assertEquals(expected, reloaded.uiState.value.messages)
+        assertEquals(state.chats, reloaded.uiState.value.chats)
+    }
+
+    @Test
+    fun imageParametersAreKeptPerModelAndRestoredAfterRecreation() {
+        val viewModel = newViewModel()
+        val otherModel = IMAGE_GENERATION.copy(id = "test/other-image", name = "Test: Other Image")
+        val firstValues = mapOf("size" to "1024x1024", "seed" to "42")
+        viewModel.onModelSelect(IMAGE_GENERATION)
+        viewModel.onImageParameterChange("size", "1024x1024")
+        viewModel.onImageParameterChange("seed", "42")
+        viewModel.onImageParameterChange("undeclared", "ignored")
+        assertEquals(firstValues, viewModel.uiState.value.imageParameterValues)
+
+        viewModel.onModelSelect(otherModel)
+        assertTrue(viewModel.uiState.value.imageParameterValues.isEmpty())
+        viewModel.onImageParameterChange("guidance", "4.5")
+        viewModel.onModelSelect(IMAGE_GENERATION)
+        assertEquals(firstValues, viewModel.uiState.value.imageParameterValues)
+        assertEquals(ModelImageSettings(firstValues), settings.loadModelImageSettings(IMAGE_GENERATION.id))
+
+        val recreated = newViewModel(SettingsRepository(preferences, testSecretCipher()))
+        assertEquals(firstValues, recreated.uiState.value.imageParameterValues)
+        recreated.onModelSelect(otherModel)
+        assertEquals(mapOf("guidance" to "4.5"), recreated.uiState.value.imageParameterValues)
+        assertEquals(
+            ModelImageSettings(mapOf("guidance" to "4.5")),
+            settings.loadModelImageSettings(otherModel.id),
+        )
+    }
+
+    @Test
+    fun invalidAndUndeclaredImageParametersAreFilteredWhenSettingsAreRestored() {
+        settings.saveModelImageSettings(
+            IMAGE_GENERATION.id,
+            ModelImageSettings(
+                mapOf(
+                    "size" to " 1024x1024 ",
+                    "seed" to "not-an-integer",
+                    "guidance" to "99",
+                    "undeclared" to "ignored",
+                ),
+            ),
+        )
+        settings.saveSelectedModel(IMAGE_GENERATION)
+        settings.saveSelectedModelFromCatalog(true)
+        val service = FakeImageGenerationService()
+        val restored = newViewModel(imageService = service)
+        assertEquals(mapOf("size" to "1024x1024"), restored.uiState.value.imageParameterValues)
+        restored.onInputChange("Draw a cat")
+
+        restored.onSend()
+
+        assertEquals(
+            mapOf("size" to JsonPrimitive("1024x1024")),
+            service.calls.single().second.parameters,
+        )
+        assertTrue(chatService.requests.isEmpty())
+    }
+
+    @Test
+    fun retryingAnImageReplyCallsOnlyTheImageServiceAgain() {
+        val first = pngDataUrl(width = 1, height = 1)
+        val second = pngDataUrl(width = 2, height = 2)
+        val service = FakeImageGenerationService().apply {
+            results = listOf(ImageGenerationResult(first))
+        }
+        val viewModel = newViewModel(imageService = service)
+        viewModel.onModelSelect(IMAGE_GENERATION)
+        viewModel.onImageParameterChange("seed", "42")
+        viewModel.onInputChange("Draw a cat")
+        viewModel.onSend()
+        service.results = listOf(ImageGenerationResult(second))
+
+        viewModel.onRetryReply()
+
+        assertEquals(2, service.calls.size)
+        assertEquals(service.calls.first().second, service.calls.last().second)
+        assertTrue(chatService.requests.isEmpty())
+        val messages = viewModel.uiState.value.messages
+        assertEquals(2, messages.size)
+        assertEquals(
+            GeneratedImage(second, width = 2, height = 2).asBlock(),
+            messages.last().content,
+        )
+        assertEquals("Dedicated Image", messages.last().modelName)
+        assertEquals(messages, savedMessagesOf(viewModel.uiState.value.currentChatId!!))
+        assertNull(viewModel.uiState.value.replyError)
+    }
+
+    @Test
+    fun imageSendRejectsPickedAttachmentsWithoutARequest() {
+        val service = FakeImageGenerationService()
+        val viewModel = newViewModel(imageService = service)
+        val picked = Uri.parse("content://picked/image")
+        viewModel.onModelSelect(IMAGE_GENERATION)
+        viewModel.onMediaSelected(listOf(picked))
+        viewModel.onInputChange("Edit this image")
+
+        viewModel.onSend()
+
+        val state = viewModel.uiState.value
+        assertEquals(ReplyError.ImageMediaNotSupported, state.replyError)
+        assertEquals("Edit this image", state.inputText)
+        assertEquals(listOf(picked), state.pickedMedia)
+        assertTrue(state.messages.isEmpty())
+        assertTrue(service.calls.isEmpty())
+        assertTrue(chatService.requests.isEmpty())
+    }
+
+    @Test
+    fun imageModelRequiringReferencesIsRejectedWithoutARequest() {
+        val service = FakeImageGenerationService()
+        val viewModel = newViewModel(imageService = service)
+        viewModel.onModelSelect(imageModelRequiringReferences())
+        viewModel.onInputChange("Draw a cat")
+
+        viewModel.onSend()
+
+        val state = viewModel.uiState.value
+        assertEquals(ReplyError.ImageMediaNotSupported, state.replyError)
+        assertEquals("Draw a cat", state.inputText)
+        assertTrue(state.messages.isEmpty())
+        assertTrue(service.calls.isEmpty())
+        assertTrue(chatService.requests.isEmpty())
+    }
+
+    @Test
+    fun requiredReferenceImageModelCannotRetryThroughChat() {
+        val service = FakeImageGenerationService()
+        val viewModel = newViewModel(imageService = service)
+        viewModel.onModelSelect(IMAGE_GENERATION)
+        viewModel.onInputChange("Draw a cat")
+        viewModel.onSend()
+        val generatedMessage = viewModel.uiState.value.messages.last()
+        viewModel.onModelSelect(imageModelRequiringReferences())
+
+        viewModel.onRetryReply()
+
+        assertEquals(ReplyError.ImageMediaNotSupported, viewModel.uiState.value.replyError)
+        assertEquals(generatedMessage, viewModel.uiState.value.messages.last())
+        assertEquals(1, service.calls.size)
+        assertTrue(chatService.requests.isEmpty())
+    }
+
+    @Test
+    fun invalidImageParameterKeepsTheInputAndReportsImageGenerationError() {
+        val service = FakeImageGenerationService()
+        val viewModel = newViewModel(imageService = service)
+        viewModel.onModelSelect(IMAGE_GENERATION)
+        viewModel.onImageParameterChange("seed", "not-an-integer")
+        viewModel.onInputChange("Draw a cat")
+
+        viewModel.onSend()
+
+        val state = viewModel.uiState.value
+        assertEquals(
+            ReplyError.ImageGeneration(
+                ImageGenerationError.InvalidParameter(
+                    parameter = "seed",
+                    reason = GenerationParameterErrorReason.Integer,
+                ),
+            ),
+            state.replyError,
+        )
+        assertEquals("Draw a cat", state.inputText)
+        assertTrue(state.messages.isEmpty())
+        assertFalse(state.replying)
+        assertTrue(service.calls.isEmpty())
+        assertTrue(chatService.requests.isEmpty())
+    }
+
+    @Test
+    fun imageSendWithoutAServiceReportsUnavailableAndKeepsTheInput() {
+        viewModel.onModelSelect(IMAGE_GENERATION)
+        viewModel.onInputChange("Draw a cat")
+
+        viewModel.onSend()
+
+        val state = viewModel.uiState.value
+        assertEquals(ReplyError.ImageGenerationUnavailable, state.replyError)
+        assertEquals("Draw a cat", state.inputText)
+        assertTrue(state.messages.isEmpty())
+        assertTrue(chatService.requests.isEmpty())
+    }
+
+    @Test
+    fun imageServiceIOExceptionRemovesTheEmptyPlaceholderAndReportsFailure() {
+        val service = FakeImageGenerationService().apply {
+            failure = IOException("network down")
+        }
+        val viewModel = newViewModel(imageService = service)
+        viewModel.onModelSelect(IMAGE_GENERATION)
+        viewModel.onInputChange("Draw a cat")
+
+        viewModel.onSend()
+
+        val state = viewModel.uiState.value
+        val expected = listOf(ChatMessage(ChatRole.USER, "Draw a cat"))
+        assertEquals(expected, state.messages)
+        assertEquals(ReplyError.Failed("network down"), state.replyError)
+        assertFalse(state.replying)
+        assertEquals("", state.inputText)
+        assertEquals(expected, savedMessagesOf(state.chats.single().id))
+        assertEquals(1, service.calls.size)
+        assertTrue(chatService.requests.isEmpty())
+    }
+
+    @Test
+    fun undecodableImageDataReportsFailureInsteadOfSavingABlankReply() {
+        val service = FakeImageGenerationService().apply {
+            results = listOf(ImageGenerationResult("data:image/svg+xml;base64,PHN2Zz48L3N2Zz4="))
+        }
+        val viewModel = newViewModel(imageService = service)
+        viewModel.onModelSelect(IMAGE_GENERATION)
+        viewModel.onInputChange("Draw a cat")
+
+        viewModel.onSend()
+
+        val state = viewModel.uiState.value
+        val expected = listOf(ChatMessage(ChatRole.USER, "Draw a cat"))
+        assertEquals(expected, state.messages)
+        assertEquals(ReplyError.Failed("Unsupported image media type: image/svg+xml"), state.replyError)
+        assertEquals(expected, savedMessagesOf(state.chats.single().id))
+    }
+
+    @Test
+    fun invalidImageBase64ReportsFailureInsteadOfSavingABlankReply() {
+        val service = FakeImageGenerationService().apply {
+            results = listOf(ImageGenerationResult("data:image/png;base64,%%%"))
+        }
+        val viewModel = newViewModel(imageService = service)
+        viewModel.onModelSelect(IMAGE_GENERATION)
+        viewModel.onInputChange("Draw a cat")
+
+        viewModel.onSend()
+
+        val state = viewModel.uiState.value
+        val expected = listOf(ChatMessage(ChatRole.USER, "Draw a cat"))
+        assertEquals(expected, state.messages)
+        assertEquals(ReplyError.Failed("Unsupported or invalid image data"), state.replyError)
+        assertEquals(expected, savedMessagesOf(state.chats.single().id))
+    }
+
+    @Test
+    fun stoppingImageGenerationBeforeTheFirstResultLeavesNoEmptyReply() {
+        val service = FakeImageGenerationService().apply {
+            generateBlock = { awaitCancellation() }
+        }
+        val viewModel = newViewModel(imageService = service)
+        viewModel.onModelSelect(IMAGE_GENERATION)
+        viewModel.onInputChange("Draw a cat")
+        viewModel.onSend()
+        assertTrue(viewModel.uiState.value.replying)
+
+        viewModel.onStopReply()
+
+        val state = viewModel.uiState.value
+        val expected = listOf(ChatMessage(ChatRole.USER, "Draw a cat"))
+        assertEquals(expected, state.messages)
+        assertEquals(expected, savedMessagesOf(state.chats.single().id))
+        assertFalse(state.replying)
+    }
+
+    @Test
+    fun stoppingAnImageRetryRestoresThePreviousReply() {
+        val service = FakeImageGenerationService()
+        val viewModel = newViewModel(imageService = service)
+        viewModel.onModelSelect(IMAGE_GENERATION)
+        viewModel.onInputChange("Draw a cat")
+        viewModel.onSend()
+        val previousMessages = viewModel.uiState.value.messages
+        service.generateBlock = { awaitCancellation() }
+        viewModel.onRetryReply()
+        assertTrue(viewModel.uiState.value.replying)
+
+        viewModel.onStopReply()
+
+        val state = viewModel.uiState.value
+        assertEquals(previousMessages, state.messages)
+        assertEquals(previousMessages, savedMessagesOf(state.chats.single().id))
+        assertEquals(2, service.calls.size)
+        assertFalse(state.replying)
+    }
+
+    @Test
+    fun failedImageRetrySaveRestoresThePreviousReplyWithoutCallingTheService() {
+        var failSaves = false
+        var saveAttempts = 0
+        val storageDispatcher = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                if (failSaves) {
+                    saveAttempts++
+                    if (saveAttempts == 2) File(chatDirectory, "index.json").deleteRecursively()
+                }
+                block.run()
+            }
+        }
+        val service = FakeImageGenerationService()
+        val viewModel = newViewModel(imageService = service, storageDispatcher = storageDispatcher)
+        viewModel.onModelSelect(IMAGE_GENERATION)
+        viewModel.onInputChange("Draw a cat")
+        viewModel.onSend()
+        val previousMessages = viewModel.uiState.value.messages
+        chatDirectory.deleteRecursively()
+        File(chatDirectory, "index.json").mkdirs()
+        failSaves = true
+
+        viewModel.onRetryReply()
+
+        val state = viewModel.uiState.value
+        assertEquals(previousMessages, state.messages)
+        assertEquals(ReplyError.ChatSaveFailed, state.replyError)
+        assertEquals(previousMessages, savedMessagesOf(state.chats.single().id))
+        assertEquals(1, service.calls.size)
+        assertEquals(2, saveAttempts)
+        assertFalse(state.replying)
+    }
+
+    @Test
+    fun dualCapabilityModelDoesNotRetryAnImageThroughTheImageService() {
+        val service = FakeImageGenerationService()
+        val viewModel = newViewModel(imageService = service)
+        viewModel.onModelSelect(IMAGE_GENERATION)
+        viewModel.onInputChange("Draw a cat")
+        viewModel.onSend()
+        val dualModel = IMAGE_GENERATION.copy(
+            id = "test/dual",
+            architecture = IMAGE_GENERATION.architecture.copy(
+                outputModalities = listOf("image", "video"),
+            ),
+            endpoints = listOf("/api/v1/images", "/api/v1/videos"),
+            videoGeneration = VIDEO_GENERATION.videoGeneration,
+        )
+        viewModel.onModelSelect(dualModel)
+
+        viewModel.onRetryReply()
+
+        assertEquals(1, service.calls.size)
+        assertEquals(dualModel.id, chatService.requests.single().model)
+        assertEquals("Hello", viewModel.uiState.value.messages.last().content)
+    }
+
+    @Test
+    fun ordinaryImageOutputModelWithoutDedicatedCapabilitiesStillUsesChat() {
+        val service = FakeImageGenerationService()
+        val viewModel = newViewModel(imageService = service)
+        val model = IMAGE_GENERATION.copy(imageGeneration = null)
+        viewModel.onModelSelect(model)
+        viewModel.onInputChange("Draw a cat")
+
+        viewModel.onSend()
+
+        assertTrue(service.calls.isEmpty())
+        assertEquals(model.id, chatService.requests.single().model)
+        assertEquals("Hello", viewModel.uiState.value.messages.last().content)
+        assertNull(viewModel.uiState.value.replyError)
+    }
+
+    private fun imageModelRequiringReferences(): OpenRouterModel {
+        val capabilities = requireNotNull(IMAGE_GENERATION.imageGeneration)
+        return IMAGE_GENERATION.copy(
+            imageGeneration = capabilities.copy(
+                supportedParameters = capabilities.supportedParameters + (
+                    "input_references" to ParameterDescriptor(type = "integer", min = 1.0)
+                ),
+            ),
+        )
+    }
+
     /** The messages saved for chat [id], read back from storage. */
     private fun savedMessagesOf(id: String): List<ChatMessage> =
         requireNotNull(ChatHistoryRepository(chatDirectory, attachments).loadChat(id)).messages
@@ -2988,6 +3521,23 @@ class MainViewModelTest {
         override suspend fun download(apiKey: String, contentUrl: String, output: OutputStream) {
             val block = downloadBlock
             if (block != null) block.invoke(output) else output.write(byteArrayOf(1, 2, 3, 4))
+        }
+    }
+
+    private class FakeImageGenerationService : ImageGenerationService {
+        val calls = mutableListOf<Pair<String, ImageGenerationRequest>>()
+        var results = listOf(ImageGenerationResult(pngDataUrl(width = 1, height = 1)))
+        var failure: IOException? = null
+        var generateBlock: (suspend () -> Unit)? = null
+
+        override suspend fun generate(
+            apiKey: String,
+            request: ImageGenerationRequest,
+        ): List<ImageGenerationResult> {
+            calls += apiKey to request
+            failure?.let { throw it }
+            generateBlock?.invoke()
+            return results
         }
     }
 
@@ -3141,6 +3691,21 @@ class MainViewModelTest {
         )
     }
 
+    private class ImageEndpointsTransport(
+        private val imageResponse: suspend (String) -> String,
+    ) : ModelsTransport {
+        val imageRequests = mutableListOf<String>()
+
+        override suspend fun get(url: String, bearerToken: String?): String = when {
+            url.contains("/images/models/") -> {
+                imageRequests += url
+                imageResponse(url)
+            }
+            url.endsWith("/endpoints") -> EndpointsWithProviders
+            else -> EmptyCatalog
+        }
+    }
+
     /** Serves [body] as the catalog, or fails as if offline when it is null, and counts the catalog requests. */
     private class CatalogTransport(private val body: String?) : ModelsTransport {
         var requests = 0
@@ -3210,6 +3775,35 @@ class MainViewModelTest {
                 ),
             ),
         )
+        val IMAGE_GENERATION = OpenRouterModel(
+            id = "test/dedicated-image",
+            name = "Test: Dedicated Image",
+            architecture = ModelArchitecture(
+                inputModalities = listOf("text"),
+                outputModalities = listOf("image"),
+            ),
+            endpoints = listOf("/api/v1/images"),
+            imageGeneration = ImageGenerationCapabilities(
+                inputModalities = listOf(ModalityDescriptor(type = "text")),
+                outputModalities = listOf(
+                    ModalityDescriptor(
+                        type = "image",
+                        supportedParameters = mapOf(
+                            "size" to ParameterDescriptor(
+                                type = "enum",
+                                values = listOf(JsonPrimitive("512x512"), JsonPrimitive("1024x1024")),
+                                default = JsonPrimitive("1024x1024"),
+                            ),
+                            "seed" to ParameterDescriptor(type = "integer", min = 0.0, max = 1_000.0),
+                            "guidance" to ParameterDescriptor(type = "number", min = 1.0, max = 10.0),
+                        ),
+                    ),
+                ),
+                supportedParameters = mapOf(
+                    "input_references" to ParameterDescriptor(type = "integer", min = 0.0),
+                ),
+            ),
+        )
         val AUDIO = OpenRouterModel(
             "openai/gpt-audio",
             "OpenAI: GPT Audio",
@@ -3233,6 +3827,19 @@ class MainViewModelTest {
             {"provider_name": "Google", "tag": "google-vertex/global"},
             {"provider_name": "Anthropic", "tag": "anthropic"}
         ]}}"""
+
+        fun imageGenerationWithCount(): OpenRouterModel {
+            val capabilities = requireNotNull(IMAGE_GENERATION.imageGeneration)
+            val parameters = IMAGE_GENERATION.imageParameters +
+                ("n" to ParameterDescriptor(type = "integer", min = 1.0, max = 10.0))
+            return IMAGE_GENERATION.copy(
+                imageGeneration = capabilities.copy(
+                    outputModalities = listOf(
+                        ModalityDescriptor(type = "image", supportedParameters = parameters),
+                    ),
+                ),
+            )
+        }
 
         fun catalogOf(vararg models: OpenRouterModel): String = models.joinToString(
             prefix = """{"data": [""",

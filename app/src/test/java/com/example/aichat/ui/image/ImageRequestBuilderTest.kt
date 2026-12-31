@@ -1,0 +1,225 @@
+package com.example.aichat.ui.image
+
+import com.example.aichat.data.models.ImageGenerationCapabilities
+import com.example.aichat.data.models.ModelArchitecture
+import com.example.aichat.data.models.ModalityDescriptor
+import com.example.aichat.data.models.OpenRouterModel
+import com.example.aichat.data.models.ParameterDescriptor
+import com.example.aichat.ui.generation.GenerationParameterErrorReason
+import kotlinx.serialization.json.JsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ImageRequestBuilderTest {
+    @Test
+    fun requestTrimsThePromptAndSendsTypedAdvertisedParameters() {
+        val request = buildImageGenerationRequest(
+            imageModel(),
+            "  A red panda  ",
+            mapOf(
+                "resolution" to " 2K ",
+                "aspect_ratio" to "16:9",
+                "seed" to "42",
+                "n" to "2",
+                "score" to "0.75",
+                "flags" to "true",
+                "unknown" to "ignored",
+                "response_format" to "url",
+            ),
+        )
+
+        assertEquals("vendor/image", request.model)
+        assertEquals("A red panda", request.prompt)
+        assertEquals(JsonPrimitive("2K"), request.parameters["resolution"])
+        assertEquals(JsonPrimitive("16:9"), request.parameters["aspect_ratio"])
+        assertEquals(JsonPrimitive(42L), request.parameters["seed"])
+        assertEquals(JsonPrimitive(2L), request.parameters["n"])
+        assertEquals(JsonPrimitive(0.75), request.parameters["score"])
+        assertEquals(JsonPrimitive(true), request.parameters["flags"])
+        assertTrue("unknown" !in request.parameters)
+        assertTrue("response_format" !in request.parameters)
+    }
+
+    @Test
+    fun blankValuesAreOmitted() {
+        val request = buildImageGenerationRequest(
+            imageModel(),
+            "Prompt",
+            mapOf("resolution" to " ", "seed" to ""),
+        )
+
+        assertTrue(request.parameters.isEmpty())
+    }
+
+    @Test
+    fun singleImageEndpointsDropTheSavedCount() {
+        val model = imageModel(singleImageOnly = true)
+
+        val request = buildImageGenerationRequest(model, "Prompt", mapOf("n" to "2", "seed" to "42"))
+        val restored = filterCompatibleImageParameters(model, mapOf("n" to "2", "seed" to "42"))
+
+        assertEquals(mapOf("seed" to JsonPrimitive(42L)), request.parameters)
+        assertEquals(mapOf("seed" to "42"), restored)
+    }
+
+    @Test
+    fun imageRangesAreSerializedAsIntegers() {
+        val model = imageModel(
+            mapOf("n" to ParameterDescriptor(type = "range", min = 1.0, max = 10.0)),
+        )
+
+        val request = buildImageGenerationRequest(model, "Prompt", mapOf("n" to "2"))
+        val failure = assertThrows(ImageRequestValidationException::class.java) {
+            buildImageGenerationRequest(model, "Prompt", mapOf("n" to "1.5"))
+        }
+
+        assertEquals(JsonPrimitive(2L), request.parameters["n"])
+        val error = failure.error as ImageGenerationError.InvalidParameter
+        assertEquals(GenerationParameterErrorReason.Integer, error.reason)
+    }
+
+    @Test
+    fun unknownDescriptorsForKnownStringParametersRemainEditable() {
+        val model = imageModel(
+            mapOf("size" to ParameterDescriptor(type = "unknown")),
+        )
+
+        val request = buildImageGenerationRequest(model, "Prompt", mapOf("size" to "2K"))
+        val restored = filterCompatibleImageParameters(model, mapOf("size" to "2K"))
+
+        assertEquals(JsonPrimitive("2K"), request.parameters["size"])
+        assertEquals(mapOf("size" to "2K"), restored)
+    }
+
+    @Test
+    fun invalidChoiceReportsTheParameter() {
+        val failure = assertThrows(ImageRequestValidationException::class.java) {
+            buildImageGenerationRequest(imageModel(), "Prompt", mapOf("resolution" to "8K"))
+        }
+
+        val error = failure.error as ImageGenerationError.InvalidParameter
+        assertEquals("resolution", error.parameter)
+        assertEquals(GenerationParameterErrorReason.Choice, error.reason)
+    }
+
+    @Test
+    fun invalidIntegerReportsTheParameter() {
+        val failure = assertThrows(ImageRequestValidationException::class.java) {
+            buildImageGenerationRequest(imageModel(), "Prompt", mapOf("seed" to "1.5"))
+        }
+
+        val error = failure.error as ImageGenerationError.InvalidParameter
+        assertEquals("seed", error.parameter)
+        assertEquals(GenerationParameterErrorReason.Integer, error.reason)
+    }
+
+    @Test
+    fun outOfRangeNumberReportsItsBounds() {
+        val failure = assertThrows(ImageRequestValidationException::class.java) {
+            buildImageGenerationRequest(imageModel(), "Prompt", mapOf("score" to "2"))
+        }
+
+        val error = failure.error as ImageGenerationError.InvalidParameter
+        assertEquals(GenerationParameterErrorReason.Range, error.reason)
+        assertEquals(0.0, error.min)
+        assertEquals(1.0, error.max)
+    }
+
+    @Test
+    fun unsupportedDescriptorTypeIsRejected() {
+        val model = imageModel(
+            mapOf("metadata" to ParameterDescriptor(type = "object")),
+        )
+
+        val failure = assertThrows(ImageRequestValidationException::class.java) {
+            buildImageGenerationRequest(model, "Prompt", mapOf("metadata" to "value"))
+        }
+
+        val error = failure.error as ImageGenerationError.InvalidParameter
+        assertEquals(GenerationParameterErrorReason.UnsupportedType, error.reason)
+    }
+
+    @Test
+    fun explicitPixelSizeConflictsWithSeparateSizingParameters() {
+        val failure = assertThrows(ImageRequestValidationException::class.java) {
+            buildImageGenerationRequest(
+                imageModel(),
+                "Prompt",
+                mapOf("size" to "1024x1024", "aspect_ratio" to "16:9"),
+            )
+        }
+
+        assertEquals(ImageGenerationError.SizeConflict, failure.error)
+    }
+
+    @Test
+    fun tierSizeKeepsAspectRatioAndOverridesResolution() {
+        val request = buildImageGenerationRequest(
+            imageModel(),
+            "Prompt",
+            mapOf("size" to "2K", "resolution" to "1K", "aspect_ratio" to "16:9"),
+        )
+
+        assertEquals(JsonPrimitive("2K"), request.parameters["size"])
+        assertEquals(JsonPrimitive("16:9"), request.parameters["aspect_ratio"])
+        assertTrue("resolution" !in request.parameters)
+    }
+
+    @Test
+    fun compatibleSettingsDropInvalidUnknownAndConflictingValues() {
+        val values = filterCompatibleImageParameters(
+            imageModel(),
+            mapOf(
+                "resolution" to "2K",
+                "aspect_ratio" to "16:9",
+                "size" to "4K",
+                "seed" to "wrong",
+                "n" to "2",
+                "unknown" to "value",
+                "score" to " ",
+            ),
+        )
+
+        assertEquals(
+            mapOf("size" to "4K", "aspect_ratio" to "16:9", "n" to "2"),
+            values,
+        )
+    }
+
+    private fun imageModel(
+        parameters: Map<String, ParameterDescriptor> = defaultParameters(),
+        singleImageOnly: Boolean? = null,
+    ) = OpenRouterModel(
+        id = "vendor/image",
+        architecture = ModelArchitecture(
+            inputModalities = listOf("text"),
+            outputModalities = listOf("image"),
+        ),
+        endpoints = listOf("/api/v1/images"),
+        imageGeneration = ImageGenerationCapabilities(
+            inputModalities = listOf(ModalityDescriptor(type = "text")),
+            outputModalities = listOf(
+                ModalityDescriptor(type = "image", supportedParameters = parameters),
+            ),
+            singleImageOnly = singleImageOnly,
+        ),
+    )
+
+    private fun defaultParameters() = linkedMapOf(
+        "resolution" to ParameterDescriptor(
+            type = "enum",
+            values = listOf(JsonPrimitive("1K"), JsonPrimitive("2K"), JsonPrimitive("4K")),
+        ),
+        "aspect_ratio" to ParameterDescriptor(
+            type = "enum",
+            values = listOf(JsonPrimitive("1:1"), JsonPrimitive("16:9")),
+        ),
+        "size" to ParameterDescriptor(type = "string"),
+        "seed" to ParameterDescriptor(type = "integer", min = 0.0, max = 100.0),
+        "n" to ParameterDescriptor(type = "integer", min = 1.0, max = 10.0),
+        "score" to ParameterDescriptor(type = "number", min = 0.0, max = 1.0),
+        "flags" to ParameterDescriptor(type = "boolean"),
+    )
+}

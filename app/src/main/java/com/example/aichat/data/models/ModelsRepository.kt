@@ -8,6 +8,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import java.io.IOException
@@ -26,6 +27,7 @@ data class OpenRouterModel(
     val reasoning: ModelReasoning? = null,
     val endpoints: List<String> = emptyList(),
     @SerialName("video_generation") val videoGeneration: VideoGenerationCapabilities? = null,
+    @SerialName("image_generation") val imageGeneration: ImageGenerationCapabilities? = null,
 ) {
     /** True when the model accepts the `tools` parameter, which lets it call the functions the app offers. */
     val supportsTools: Boolean get() = TOOLS_PARAMETER in supportedParameters
@@ -81,6 +83,28 @@ data class OpenRouterModel(
             ?.firstOrNull { it.type == VideoModality }
             ?.supportedParameters
             .orEmpty()
+
+    val hasImageGenerationSignals: Boolean
+        get() = ImageModality in architecture.outputModalities &&
+            (ImageGenerationEndpoint in endpoints || imageGeneration != null)
+
+    val supportsImageGeneration: Boolean
+        get() = hasImageGenerationSignals && imageGeneration != null
+
+    val supportsTextToImageGeneration: Boolean
+        get() = supportsImageGeneration &&
+            imageGeneration?.inputModalities?.any { it.type == TextModality } == true &&
+            (imageGeneration.supportedParameters[InputReferencesParameter]?.min ?: 0.0) < 1.0
+
+    val imageParameters: Map<String, ParameterDescriptor>
+        get() = imageGeneration?.outputModalities
+            ?.firstOrNull { it.type == ImageModality }
+            ?.supportedParameters
+            .orEmpty()
+            .filterKeys {
+                it !in ExcludedImageParameters &&
+                    (it != ImageCountParameter || imageGeneration?.singleImageOnly != true)
+            }
 }
 
 /**
@@ -108,6 +132,16 @@ data class ModelReasoning(
     @SerialName("default_enabled") val defaultEnabled: Boolean? = null,
     @SerialName("supported_efforts") val supportedEfforts: List<String>? = null,
     @SerialName("default_effort") val defaultEffort: String? = null,
+)
+
+@Serializable
+data class ImageGenerationCapabilities(
+    @SerialName("input_modalities") val inputModalities: List<ModalityDescriptor> = emptyList(),
+    @SerialName("output_modalities") val outputModalities: List<ModalityDescriptor> = emptyList(),
+    @SerialName("supported_parameters") val supportedParameters: Map<String, ParameterDescriptor> = emptyMap(),
+    @SerialName("allowed_passthrough_parameters") val allowedPassthroughParameters: List<String> = emptyList(),
+    @SerialName("supports_streaming") val supportsStreaming: Boolean = false,
+    @Transient val singleImageOnly: Boolean? = null,
 )
 
 @Serializable
@@ -160,6 +194,17 @@ private const val FileModality = "file"
 private const val TextModality = "text"
 private const val VideoModality = "video"
 private const val VideoGenerationEndpoint = "/api/v1/videos"
+private const val ImageGenerationEndpoint = "/api/v1/images"
+private const val InputReferencesParameter = "input_references"
+private const val ImageCountParameter = "n"
+private val ExcludedImageParameters = setOf(
+    "response_format",
+    "stream",
+    "input_references",
+    "image_edit_details",
+    "markup",
+    "provider",
+)
 
 /** The `native_tools` key that marks an endpoint which runs web search itself. */
 private const val NativeWebSearchTool = "openrouter:web_search"
@@ -175,6 +220,40 @@ private class ModelsPage(
 @Serializable
 private class VideoModelsPage(
     val data: List<JsonElement> = emptyList(),
+)
+
+@Serializable
+private class ImageModelsPage(
+    val data: List<JsonElement> = emptyList(),
+)
+
+@Serializable
+private class ImageGenerationModelMetadata(
+    val id: String,
+    val name: String = "",
+    val architecture: ModelArchitecture = ModelArchitecture(),
+)
+
+@Serializable
+private class ImageGenerationEndpointsPage(
+    val endpoints: List<ImageGenerationEndpointMetadata> = emptyList(),
+)
+
+@Serializable
+private class ImageGenerationEndpointMetadata(
+    @SerialName("supported_parameters") val supportedParameters: Map<String, ParameterDescriptor> = emptyMap(),
+)
+
+private data class CatalogFetch(
+    val models: List<OpenRouterModel>,
+    val authenticated: Boolean,
+)
+
+private data class DedicatedImageModel(
+    val id: String,
+    val name: String,
+    val architecture: ModelArchitecture,
+    val capabilities: ImageGenerationCapabilities,
 )
 
 @Serializable
@@ -228,6 +307,7 @@ private class WebSearchModePricing(
 enum class OutputModality(val queryValue: String) {
     All("all"),
     Transcription("transcription"),
+    Image("image"),
     Video("video"),
 }
 
@@ -267,12 +347,25 @@ class ModelsRepository(
     }
 
     /** Returns the catalog of [output] models. Throws [IOException] when neither endpoint can be read. */
-    suspend fun loadModels(output: OutputModality = OutputModality.All): List<OpenRouterModel> {
-        val apiKey = settings.loadOpenRouterKey()
-        val models = if (apiKey.isNotBlank()) {
-            fetchOrNull(UserModelsPath, apiKey, output) ?: fetchAll(PublicModelsPath, bearerToken = null, output)
-        } else {
-            fetchAll(PublicModelsPath, bearerToken = null, output)
+    suspend fun loadModels(output: OutputModality = OutputModality.All): List<OpenRouterModel> =
+        loadModels(fetchCatalog(output), output)
+
+    private suspend fun loadModels(catalog: CatalogFetch, output: OutputModality): List<OpenRouterModel> {
+        val models = catalog.models
+        if (output == OutputModality.Image) {
+            val generalById = models.associateBy { it.id }
+            return fetchImageGenerationModels().mapNotNull { dedicated ->
+                if (catalog.authenticated && dedicated.id !in generalById) return@mapNotNull null
+                val dedicatedModel = OpenRouterModel(
+                    id = dedicated.id,
+                    name = dedicated.name,
+                    architecture = dedicated.architecture,
+                    imageGeneration = dedicated.capabilities,
+                )
+                val model = generalById[dedicated.id]?.copy(imageGeneration = dedicated.capabilities)
+                    ?: dedicatedModel
+                model.takeIf { it.supportsImageGeneration }
+            }
         }
         if (output != OutputModality.Video) return models
 
@@ -305,6 +398,36 @@ class ModelsRepository(
         }
         val mergedIds = merged.mapTo(HashSet()) { it.id }
         return merged + videoModels.filterNot { it.id in mergedIds }
+    }
+
+    suspend fun loadModelsWithGenerationCapabilities(): List<OpenRouterModel> {
+        val allCatalog = fetchCatalog(OutputModality.All)
+        val models = allCatalog.models
+        val imageModels = try {
+            loadModels(fetchCatalog(OutputModality.Image), OutputModality.Image)
+                .filter { it.supportsTextToImageGeneration }
+        } catch (_: IOException) {
+            emptyList()
+        } catch (_: SerializationException) {
+            emptyList()
+        }
+        val videoModels = try {
+            loadModels(fetchCatalog(OutputModality.Video), OutputModality.Video)
+                .filter { it.supportsTextToVideoGeneration }
+        } catch (_: IOException) {
+            emptyList()
+        } catch (_: SerializationException) {
+            emptyList()
+        }
+        val merged = LinkedHashMap<String, OpenRouterModel>()
+        models.forEach { merged[it.id] = it }
+        val catalogIds = models.mapTo(HashSet()) { it.id }
+        (imageModels + videoModels).forEach { dedicated ->
+            if (allCatalog.authenticated && dedicated.id !in catalogIds) return@forEach
+            val existing = merged[dedicated.id]
+            merged[dedicated.id] = existing?.mergedWithGenerationMetadata(dedicated) ?: dedicated
+        }
+        return merged.values.toList()
     }
 
     /**
@@ -361,6 +484,51 @@ class ModelsRepository(
         return json.decodeFromString<EndpointsPage>(body).data.endpoints
     }
 
+    suspend fun loadSingleImageOnly(modelId: String): Boolean? {
+        val body = transport.get("$ImageModelsUrl/$modelId/endpoints", bearerToken = null)
+        val endpoints = json.decodeFromString<ImageGenerationEndpointsPage>(body).endpoints
+        val counts = endpoints.mapNotNull { it.supportedParameters[ImageCountParameter] }
+        if (
+            endpoints.isEmpty() ||
+            counts.size != endpoints.size ||
+            counts.any { it.min == null || it.max == null }
+        ) {
+            return null
+        }
+        return counts.all { it.min == 1.0 && it.max == 1.0 }
+    }
+
+    private suspend fun fetchImageGenerationModels(): List<DedicatedImageModel> {
+        val body = transport.get(ImageModelsUrl, bearerToken = null)
+        val page = json.decodeFromString<ImageModelsPage>(body)
+        return page.data.map { element ->
+            val metadata = json.decodeFromJsonElement(ImageGenerationModelMetadata.serializer(), element)
+            val capabilities = json.decodeFromJsonElement(ImageGenerationCapabilities.serializer(), element)
+            val inputModalities = metadata.architecture.inputModalities +
+                capabilities.inputModalities.map { it.type }
+            val outputModalities = metadata.architecture.outputModalities +
+                capabilities.outputModalities.map { it.type }
+            val architecture = ModelArchitecture(
+                inputModalities = inputModalities.distinct(),
+                outputModalities = outputModalities.distinct(),
+            )
+            DedicatedImageModel(metadata.id, metadata.name, architecture, capabilities)
+        }
+    }
+
+    private fun OpenRouterModel.mergedWithGenerationMetadata(other: OpenRouterModel): OpenRouterModel = copy(
+        name = name.ifBlank { other.name },
+        supportedParameters = supportedParameters.ifEmpty { other.supportedParameters },
+        architecture = ModelArchitecture(
+            inputModalities = (architecture.inputModalities + other.architecture.inputModalities).distinct(),
+            outputModalities = (architecture.outputModalities + other.architecture.outputModalities).distinct(),
+        ),
+        reasoning = reasoning ?: other.reasoning,
+        endpoints = (endpoints + other.endpoints).distinct(),
+        videoGeneration = other.videoGeneration ?: videoGeneration,
+        imageGeneration = other.imageGeneration ?: imageGeneration,
+    )
+
     private suspend fun fetchVideoGenerationCapabilities(): Map<String, VideoGenerationCapabilities> {
         val body = transport.get(VideoModelsUrl, bearerToken = null)
         val page = json.decodeFromString<VideoModelsPage>(body)
@@ -368,6 +536,15 @@ class ModelsRepository(
             val id = json.decodeFromJsonElement(VideoGenerationModelId.serializer(), element).id
             id to json.decodeFromJsonElement(VideoGenerationCapabilities.serializer(), element)
         }
+    }
+
+    private suspend fun fetchCatalog(output: OutputModality): CatalogFetch {
+        val apiKey = settings.loadOpenRouterKey()
+        if (apiKey.isNotBlank()) {
+            val authenticated = fetchOrNull(UserModelsPath, apiKey, output)
+            if (authenticated != null) return CatalogFetch(authenticated, authenticated = true)
+        }
+        return CatalogFetch(fetchAll(PublicModelsPath, bearerToken = null, output), authenticated = false)
     }
 
     /** Like [fetchAll], but returns null when the endpoint fails, so the caller can fall back. */
@@ -412,6 +589,7 @@ class ModelsRepository(
         const val UserModelsPath = "/models/user"
         const val PublicModelsPath = "/models"
         const val WebSearchModesUrl = "https://openrouter.ai/api/v1/tools/openrouter:web_search"
+        const val ImageModelsUrl = "https://openrouter.ai/api/v1/images/models"
         const val VideoModelsUrl = "https://openrouter.ai/api/v1/videos/models"
 
         const val PageSize = 1000

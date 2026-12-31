@@ -34,6 +34,8 @@ import com.example.aichat.data.chat.ChatHistoryRepository
 import com.example.aichat.data.chat.ChatService
 import com.example.aichat.data.chat.MediaRead
 import com.example.aichat.data.chat.readMedia
+import com.example.aichat.data.image.ImageGenerationService
+import com.example.aichat.data.image.OpenRouterImageGenerationService
 import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.data.video.OpenRouterVideoGenerationService
@@ -55,6 +57,9 @@ fun AppNavigation(
     chatAttachments: ChatAttachments,
     videoService: VideoGenerationService = OpenRouterVideoGenerationService(
         OkHttpClient.Builder().readTimeout(120.seconds).build(),
+    ),
+    imageService: ImageGenerationService = OpenRouterImageGenerationService(
+        OkHttpClient.Builder().readTimeout(180.seconds).build(),
     ),
     transcriptionService: AudioTranscriptionService? = null,
 ) {
@@ -106,6 +111,7 @@ fun AppNavigation(
                         readMedia = readMedia,
                         onOpenSettings = { backStack.add(SettingsRoute) },
                         videoService = videoService,
+                        imageService = imageService,
                         transcriptionService = transcriptionService,
                         recordingDirectory = File(context.cacheDir, "recordings"),
                         microphonePermissionGranted = {

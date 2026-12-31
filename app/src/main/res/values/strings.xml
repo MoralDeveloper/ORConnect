@@ -221,6 +221,11 @@
     <string name="video_parameter_frame_images">Frame images</string>
     <string name="video_parameter_upscale_factor">Upscale factor</string>
     <string name="video_parameter_creativity">Creativity</string>
+    <string name="image_parameter_count">Number of images</string>
+    <string name="image_parameter_output_format">Output format</string>
+    <string name="image_parameter_output_compression">Output compression</string>
+    <string name="image_parameter_background">Background</string>
+    <string name="image_parameter_frame_duration">Frame duration (ms)</string>
     <string name="video_parameter_automatic">Automatic</string>
     <string name="video_parameter_true">True</string>
     <string name="video_parameter_false">False</string>
@@ -289,6 +294,8 @@
     <string name="reply_error_unsupported_image">Only JPEG, PNG, WebP, and GIF images, MP4, MPEG, MOV, and WebM videos, WAV and MP3 audio, and PDF, Word, Excel, PowerPoint, text, Markdown, CSV, JSON, and HTML files can be sent. Remove the other files.</string>
     <string name="reply_error_video_media_not_supported">Video generation accepts text only. Remove the picked attachments.</string>
     <string name="reply_error_video_generation_unavailable">Video generation is unavailable.</string>
+    <string name="reply_error_image_media_not_supported">Image generation accepts text only. Remove the picked attachments.</string>
+    <string name="reply_error_image_generation_unavailable">Image generation is unavailable.</string>
     <string name="reply_error_chat_save_failed">Couldn\'t save the chat. Try again.</string>
     <string-array name="intro_subtitles">
         <item>Any new ideas to explore?</item>

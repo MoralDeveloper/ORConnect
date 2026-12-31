@@ -102,7 +102,7 @@ class AddModelViewModel(
         viewModelScope.launch {
             val catalog = try {
                 val models = if (output == OutputModality.All) {
-                    modelsRepository.loadModelsWithVideoCapabilities()
+                    modelsRepository.loadModelsWithGenerationCapabilities()
                 } else {
                     modelsRepository.loadModels(output)
                 }

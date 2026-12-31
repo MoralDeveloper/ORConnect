@@ -177,7 +177,7 @@ fun ModelSettingsVideoParametersLandscape() {
     AIChatTheme {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
             ModalSideSheetContent(headline = stringResource(R.string.model_settings), onCloseClick = {}) {
-                VideoParameterSection(
+                GenerationParameterSection(
                     parameters = SampleVideoParameters,
                     values = mapOf("duration" to "8", "seed" to "42"),
                     enabled = true,
@@ -195,12 +195,135 @@ fun ModelSettingsVideoParameterMenuLandscape() {
     AIChatTheme {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
             ModalSideSheetContent(headline = stringResource(R.string.model_settings), onCloseClick = {}) {
-                VideoParameterSection(
+                GenerationParameterSection(
                     parameters = SampleVideoParameters,
                     values = mapOf("duration" to "8", "seed" to "42"),
                     enabled = true,
                     onValueChange = { _, _ -> },
                     openParameter = "duration",
+                )
+            }
+        }
+    }
+}
+
+private val SampleImageParameters = mapOf(
+    "resolution" to ParameterDescriptor(
+        type = "enum",
+        values = listOf(JsonPrimitive("1024x1024"), JsonPrimitive("1792x1024")),
+        default = JsonPrimitive("1024x1024"),
+    ),
+    "aspect_ratio" to ParameterDescriptor(
+        type = "enum",
+        values = listOf(JsonPrimitive("1:1"), JsonPrimitive("16:9")),
+        default = JsonPrimitive("1:1"),
+    ),
+    "seed" to ParameterDescriptor(type = "integer"),
+    "n" to ParameterDescriptor(type = "integer", min = 1.0, max = 4.0),
+    "quality" to ParameterDescriptor(
+        type = "enum",
+        values = listOf(JsonPrimitive("standard"), JsonPrimitive("hd")),
+        default = JsonPrimitive("standard"),
+    ),
+)
+
+private val SampleImageParameterValues = mapOf(
+    "resolution" to "1792x1024",
+    "aspect_ratio" to "16:9",
+    "seed" to "42",
+    "n" to "2",
+    "quality" to "hd",
+)
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun ModelSettingsImageParametersPortrait() {
+    AIChatTheme {
+        ModelSettingsOnScreen(
+            imageParameters = SampleImageParameters,
+            imageParameterValues = SampleImageParameterValues,
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun ModelSettingsImageParameterMenuPortrait() {
+    AIChatTheme {
+        ModelSettingsOnScreen(
+            imageParameters = SampleImageParameters,
+            imageParameterValues = SampleImageParameterValues,
+            openImageParameter = "resolution",
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun ModelSettingsImageParametersLandscape() {
+    AIChatTheme {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
+            ModalSideSheetContent(headline = stringResource(R.string.model_settings), onCloseClick = {}) {
+                GenerationParameterSection(
+                    parameters = SampleImageParameters,
+                    values = SampleImageParameterValues,
+                    enabled = true,
+                    onValueChange = { _, _ -> },
+                    trailingTextFields = true,
+                )
+            }
+        }
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun ModelSettingsImageParameterMenuLandscape() {
+    AIChatTheme {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
+            ModalSideSheetContent(headline = stringResource(R.string.model_settings), onCloseClick = {}) {
+                GenerationParameterSection(
+                    parameters = SampleImageParameters,
+                    values = SampleImageParameterValues,
+                    enabled = true,
+                    onValueChange = { _, _ -> },
+                    trailingTextFields = true,
+                    openParameter = "resolution",
+                )
+            }
+        }
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun ModelSettingsSingleImageParametersPortrait() {
+    AIChatTheme {
+        ModelSettingsOnScreen(
+            imageParameters = SampleImageParameters - "n",
+            imageParameterValues = SampleImageParameterValues - "n",
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun ModelSettingsSingleImageParametersLandscape() {
+    AIChatTheme {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
+            ModalSideSheetContent(headline = stringResource(R.string.model_settings), onCloseClick = {}) {
+                GenerationParameterSection(
+                    parameters = SampleImageParameters - "n",
+                    values = SampleImageParameterValues - "n",
+                    enabled = true,
+                    onValueChange = { _, _ -> },
+                    trailingTextFields = true,
                 )
             }
         }
@@ -227,6 +350,9 @@ private fun ModelSettingsOnScreen(
     videoParameters: Map<String, ParameterDescriptor> = emptyMap(),
     videoParameterValues: Map<String, String> = emptyMap(),
     openVideoParameter: String? = null,
+    imageParameters: Map<String, ParameterDescriptor> = emptyMap(),
+    imageParameterValues: Map<String, String> = emptyMap(),
+    openImageParameter: String? = null,
 ) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
         ModalSideSheetContent(headline = stringResource(R.string.model_settings), onCloseClick = {}) {
@@ -261,6 +387,11 @@ private fun ModelSettingsOnScreen(
                 onVideoParameterChange = { _, _ -> },
                 openVideoParameter = openVideoParameter,
                 onOpenVideoParameterChange = {},
+                imageParameters = imageParameters,
+                imageParameterValues = imageParameterValues,
+                onImageParameterChange = { _, _ -> },
+                openImageParameter = openImageParameter,
+                onOpenImageParameterChange = {},
             )
         }
     }

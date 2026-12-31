@@ -91,12 +91,14 @@ class SettingsRepository(
         OutputModality.All -> KeyFavoriteModelIds
         OutputModality.Transcription -> KeyFavoriteTranscriptionModelIds
         OutputModality.Video -> KeyFavoriteVideoModelIds
+        OutputModality.Image -> KeyFavoriteImageModelIds
     }
 
     private fun recentKey(output: OutputModality): String = when (output) {
         OutputModality.All -> KeyRecentModelIds
         OutputModality.Transcription -> KeyRecentTranscriptionModelIds
         OutputModality.Video -> KeyRecentVideoModelIds
+        OutputModality.Image -> KeyRecentImageModelIds
     }
 
     /** Returns the model the user selected, or null when none is selected. */
@@ -329,6 +331,13 @@ class SettingsRepository(
         saveModelEntry(KeyModelVideoSettings, modelId, settings, ModelVideoSettings.serializer())
     }
 
+    fun loadModelImageSettings(modelId: String): ModelImageSettings =
+        loadMap(KeyModelImageSettings, ModelImageSettings.serializer())[modelId] ?: ModelImageSettings()
+
+    fun saveModelImageSettings(modelId: String, settings: ModelImageSettings) {
+        saveModelEntry(KeyModelImageSettings, modelId, settings, ModelImageSettings.serializer())
+    }
+
     /**
      * Returns the provider tag picked for the model [modelId], or null when none is picked, so OpenRouter chooses the
      * provider. The tag is kept even when the model no longer lists that provider.
@@ -430,6 +439,8 @@ class SettingsRepository(
         private const val KeyRecentTranscriptionModelIds = "recent_transcription_model_ids"
         private const val KeyFavoriteVideoModelIds = "favorite_video_model_ids"
         private const val KeyRecentVideoModelIds = "recent_video_model_ids"
+        private const val KeyFavoriteImageModelIds = "favorite_image_model_ids"
+        private const val KeyRecentImageModelIds = "recent_image_model_ids"
         // Stored as a list that holds at most one model. The key is unchanged, so a saved selection is kept after
         // an update. A list saved by an earlier build loads its first model.
         private const val KeySelectedModel = "selected_models"
@@ -458,6 +469,7 @@ class SettingsRepository(
         private const val KeyModelReasoning = "model_reasoning"
         private const val KeyModelSampling = "model_sampling"
         private const val KeyModelVideoSettings = "model_video_settings"
+        private const val KeyModelImageSettings = "model_image_settings"
         private const val KeyModelProvider = "model_provider"
         private const val KeyInputDrafts = "input_drafts"
         private const val KeyOpenChatId = "open_chat_id"
@@ -476,6 +488,11 @@ data class ModelReasoningSettings(
 
 @Serializable
 data class ModelVideoSettings(
+    val values: Map<String, String> = emptyMap(),
+)
+
+@Serializable
+data class ModelImageSettings(
     val values: Map<String, String> = emptyMap(),
 )
 
