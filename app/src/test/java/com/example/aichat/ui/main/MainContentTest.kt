@@ -139,13 +139,19 @@ class MainContentTest {
     }
 
     @Test
-    fun tappingTheSelectedModelInTheMenuRemovesIt() {
+    fun tappingTheSelectedModelInTheMenuRemovesItWithoutClosingIt() {
         var removals = 0
-        setMain(MainUiState(selectedModel = gpt, modelMenuOpen = true), onModelRemove = { removals++ })
+        var menuRequest: Boolean? = null
+        setMain(
+            MainUiState(selectedModel = gpt, modelMenuOpen = true),
+            onModelMenuOpenChange = { menuRequest = it },
+            onModelRemove = { removals++ },
+        )
 
         composeTestRule.onNode(hasText("GPT-4o") and hasAnyAncestor(isPopup())).performClick()
 
         assertEquals(1, removals)
+        assertEquals(null, menuRequest)
     }
 
     @Test

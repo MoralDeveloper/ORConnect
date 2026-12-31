@@ -1067,10 +1067,7 @@ private fun ModelMenu(
                         CheckableDropdownMenuItem(
                             text = { Text(modelDisplayName(selectedModel)) },
                             checked = true,
-                            onCheckedChange = {
-                                onExpandedChange(false)
-                                onModelRemove()
-                            },
+                            onCheckedChange = { onModelRemove() },
                             shapes = MenuDefaults.itemShape(0, 1),
                         )
                     }
