@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.example.aichat.data.audio.OpenRouterAudioGenerationService
 import com.example.aichat.data.audio.OpenRouterAudioTranscriptionService
 import com.example.aichat.data.chat.ChatAttachments
@@ -92,6 +93,7 @@ class MainActivity : ComponentActivity() {
     private fun isDebuggable(): Boolean = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
