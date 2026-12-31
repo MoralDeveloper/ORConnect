@@ -1,0 +1,63 @@
+===== org.jetbrains.compose.animation:animation-android:1.12.2 =====
+Source: https://repo1.maven.org/maven2/org/jetbrains/compose/animation/animation-android/1.12.2/animation-android-1.12.2-sources.jar
+Sources SHA-256: b896a19b606de8074a76adc03100d3c3977d9b890b49e3614b2489f474b76cf8
+
+
+===== org.jetbrains.compose.animation:animation-core-android:1.12.2 =====
+Source: https://repo1.maven.org/maven2/org/jetbrains/compose/animation/animation-core-android/1.12.2/animation-core-android-1.12.2-sources.jar
+Sources SHA-256: 7580fdb4ae6b3cf8d4b75a07e984107b3253005d38c6f406d78a638daa6ba815
+
+
+===== org.jetbrains.compose.foundation:foundation-android:1.12.2 =====
+Source: https://repo1.maven.org/maven2/org/jetbrains/compose/foundation/foundation-android/1.12.2/foundation-android-1.12.2-sources.jar
+Sources SHA-256: 544359748e60a250e439f743715d825bbf042b6f0e6c6b8164b047c8722166a8
+
+
+===== org.jetbrains.compose.foundation:foundation-layout-android:1.12.2 =====
+Source: https://repo1.maven.org/maven2/org/jetbrains/compose/foundation/foundation-layout-android/1.12.2/foundation-layout-android-1.12.2-sources.jar
+Sources SHA-256: 653469ea423dd2c5da23fc72bd74f1f09b934f1d00ec0c89b976a9df9692bcc7
+
+
+===== org.jetbrains.compose.runtime:runtime-android:1.12.2 =====
+Source: https://repo1.maven.org/maven2/org/jetbrains/compose/runtime/runtime-android/1.12.2/runtime-android-1.12.2-sources.jar
+Sources SHA-256: c8c4b4542456bf35fc456f262965560899b8fce1c2b9fef546d70f94fadb15e1
+
+
+===== org.jetbrains.compose.runtime:runtime-saveable-android:1.12.2 =====
+Source: https://repo1.maven.org/maven2/org/jetbrains/compose/runtime/runtime-saveable-android/1.12.2/runtime-saveable-android-1.12.2-sources.jar
+Sources SHA-256: c9fa9e498973e4af92c0fa03be9b977a2ac67835c0278bc1fddef0c4195b1819
+
+
+===== org.jetbrains.compose.ui:ui-android:1.12.2 =====
+Source: https://repo1.maven.org/maven2/org/jetbrains/compose/ui/ui-android/1.12.2/ui-android-1.12.2-sources.jar
+Sources SHA-256: 657c4d8942ab01ecb190da869b958cda6f80a3473d16c89dbd97981982777c82
+
+
+===== org.jetbrains.compose.ui:ui-backhandler-android:1.12.2 =====
+Source: https://repo1.maven.org/maven2/org/jetbrains/compose/ui/ui-backhandler-android/1.12.2/ui-backhandler-android-1.12.2-sources.jar
+Sources SHA-256: ceedfc7c2cd15c6d9273f2b8f0a2454357750580a3eb139eee03266f307ba8e3
+* Copyright 2025 The Android Open Source Project
+
+===== org.jetbrains.compose.ui:ui-geometry-android:1.12.2 =====
+Source: https://repo1.maven.org/maven2/org/jetbrains/compose/ui/ui-geometry-android/1.12.2/ui-geometry-android-1.12.2-sources.jar
+Sources SHA-256: e9791136a287a7535bc8dfdfce06b039c2a0782382195c239bf9753707708447
+
+
+===== org.jetbrains.compose.ui:ui-graphics-android:1.12.2 =====
+Source: https://repo1.maven.org/maven2/org/jetbrains/compose/ui/ui-graphics-android/1.12.2/ui-graphics-android-1.12.2-sources.jar
+Sources SHA-256: 52b60a13dd54acf5165358ddccf18727e88e8406c5c84117e9023cb5e783dc65
+
+
+===== org.jetbrains.compose.ui:ui-text-android:1.12.2 =====
+Source: https://repo1.maven.org/maven2/org/jetbrains/compose/ui/ui-text-android/1.12.2/ui-text-android-1.12.2-sources.jar
+Sources SHA-256: ae5ba12bc219a11c1995dad968de5ea642760fff88addfb33227981cd9f48c5b
+
+
+===== org.jetbrains.compose.ui:ui-unit-android:1.12.2 =====
+Source: https://repo1.maven.org/maven2/org/jetbrains/compose/ui/ui-unit-android/1.12.2/ui-unit-android-1.12.2-sources.jar
+Sources SHA-256: ded2e2bce7482c15d1e785714f7f7d67f19c589308158128c864c75f0cef0bb1
+
+
+===== org.jetbrains.compose.ui:ui-util-android:1.12.2 =====
+Source: https://repo1.maven.org/maven2/org/jetbrains/compose/ui/ui-util-android/1.12.2/ui-util-android-1.12.2-sources.jar
+Sources SHA-256: 86ac3fde08819edfaa8a976c529ea466b53487a7926b13a159017682f127ae4d

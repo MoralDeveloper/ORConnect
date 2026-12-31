@@ -1,0 +1,50 @@
+===== org.jetbrains.kotlinx:atomicfu-jvm:0.28.0 =====
+Source: https://repo1.maven.org/maven2/org/jetbrains/kotlinx/atomicfu-jvm/0.28.0/atomicfu-jvm-0.28.0-sources.jar
+Sources SHA-256: 750bd5f9686abceca5ee6cdcab53d7abc20a2c1bebe462a23dba9932eeb9744c
+* Copyright 2016-2020 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license.
+* Copyright 2017-2018 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license.
+* Copyright 2017-2024 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license.
+
+===== org.jetbrains.kotlinx:kotlinx-collections-immutable-jvm:0.5.2 =====
+Source: https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-collections-immutable-jvm/0.5.2/kotlinx-collections-immutable-jvm-0.5.2-sources.jar
+Sources SHA-256: 940d99f083ccb474d349e9dd9ac69f587280778b5f8c3eb5c860098a3fa965ae
+* Copyright 2016-2019 JetBrains s.r.o.
+* Copyright 2016-2020 JetBrains s.r.o.
+* Copyright 2016-2026 JetBrains s.r.o.
+
+===== org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0 =====
+Source: https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.11.0/kotlinx-coroutines-core-jvm-1.11.0-sources.jar
+Sources SHA-256: 3e0847c0b463965404d5b6fe5d6868000a220b050180dec68501801e9439976a
+
+
+===== org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0 =====
+Source: https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-android/1.11.0/kotlinx-coroutines-android-1.11.0-sources.jar
+Sources SHA-256: d2760d65fc99c28d140b345163560926975cfe6ca36386c8964041f86eb2f4b6
+
+
+===== org.jetbrains.kotlinx:kotlinx-coroutines-guava:1.11.0 =====
+Source: https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-guava/1.11.0/kotlinx-coroutines-guava-1.11.0-sources.jar
+Sources SHA-256: e97084015ee5c58e31b186a9f67ec2e9c8d6f9a7f859e4475cfe576a965e334b
+
+
+===== org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.13.0 =====
+Source: https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-core-jvm/1.13.0/kotlinx-serialization-core-jvm-1.13.0-sources.jar
+Sources SHA-256: c7f8a9fe4202860b252e470cbb2065e1aa0eb448dff3d6a276646a829ff9ea08
+* Copyright 2017-2019 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license.
+* Copyright 2017-2020 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license.
+* Copyright 2017-2021 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license.
+* Copyright 2017-2022 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license.
+* Copyright 2017-2023 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license.
+* Copyright 2017-2024 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license.
+* Copyright 2025-2025 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license.
+
+===== org.jetbrains.kotlinx:kotlinx-serialization-json-jvm:1.13.0 =====
+Source: https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-json-jvm/1.13.0/kotlinx-serialization-json-jvm-1.13.0-sources.jar
+Sources SHA-256: 0f35342f70cb338a3048ced833a1b9390abe9867d8feb2d299309f60a3cd5cd9
+* Copyright 2017-2019 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license.
+* Copyright 2017-2020 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license.
+* Copyright 2017-2021 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license.
+* Copyright 2017-2022 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license.
+* Copyright 2017-2023 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license.
+* Copyright 2017-2024 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license.
+* Copyright 2017-2026 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license.

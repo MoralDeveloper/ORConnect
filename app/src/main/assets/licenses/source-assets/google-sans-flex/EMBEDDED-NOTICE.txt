@@ -1,0 +1,17 @@
+Exact values extracted from the name table of app/src/main/res/font/google_sans_flex.ttf.
+Platform ID 3, encoding ID 1, language ID 1033. Labels and this explanatory line are not embedded font values.
+
+nameID 0:
+Copyright 2015 Google LLC. All Rights Reserved.
+
+nameID 3:
+5.000;GOOG;GoogleSansFlex-Regular
+
+nameID 5:
+Version 5.000;[cedf1e9]
+
+nameID 13:
+This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://openfontlicense.org
+
+nameID 14:
+https://openfontlicense.org

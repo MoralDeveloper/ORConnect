@@ -1,0 +1,11 @@
+===== commonMain/org/intellij/markdown/html/entities/Entities.kt =====
+package org.intellij.markdown.html.entities
+
+/**
+ * This is generated file, DO NOT EDIT
+  * Generated with gen_entities.rb
+   */
+
+object Entities {
+    val map: Map<String, Int> = map0() + map1() + map2() + map3() + map4() + map5() + map6() + map7() + map8()
+
