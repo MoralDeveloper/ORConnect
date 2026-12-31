@@ -37,7 +37,11 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.aichat.R
+import com.example.aichat.data.models.AudioGenerationCapabilities
+import com.example.aichat.data.models.ModalityDescriptor
+import com.example.aichat.data.models.ModelArchitecture
 import com.example.aichat.data.models.ModelProvider
+import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.data.models.ParameterDescriptor
 import com.example.aichat.data.settings.FileParserEngine
 import com.example.aichat.data.settings.ModelSamplingSettings
@@ -1480,6 +1484,69 @@ class ModelSettingsSheetTest {
         composeTestRule.onNodeWithText("8").assertDoesNotExist()
     }
 
+    @Test
+    fun audioChoiceOpensAndReportsTheSelectedValue() {
+        val changes = mutableListOf<Pair<String, String>>()
+        setSheet(
+            audioModel = speechAudioModel(),
+            audioParameterValues = mapOf("voice" to "alloy"),
+            onAudioParameterChange = { name, value -> changes += name to value },
+        )
+
+        composeTestRule.onNodeWithText(context.getString(R.string.audio_parameter_voice)).performClick()
+        composeTestRule.onNodeWithText("nova").assertIsDisplayed().performClick()
+
+        assertEquals(listOf("voice" to "nova"), changes)
+        composeTestRule.onAllNodes(hasText("nova")).assertCountEquals(1)
+    }
+
+    @Test
+    fun audioNumericFieldAcceptsDecimalValues() {
+        val changes = mutableListOf<Pair<String, String>>()
+        setSheet(
+            audioModel = speechAudioModel(),
+            onAudioParameterChange = { name, value -> changes += name to value },
+        )
+
+        composeTestRule.onNode(hasTestTag("audio_parameter_field_speed")).performTextInput("1.1")
+
+        assertEquals("speed" to "1.1", changes.last())
+        composeTestRule.onNodeWithText("1.1").assertIsDisplayed()
+    }
+
+    @Test
+    fun transcriptionOmitsVerboseMetadataControls() {
+        setSheet(
+            audioModel = transcriptionAudioModel(),
+            audioParameterValues = mapOf(
+                "response_format" to "verbose_json",
+                "timestamp_granularities" to "word",
+                "diarize" to "true",
+                "keyterms" to "AIChat",
+            ),
+        )
+
+        composeTestRule.onNodeWithText(context.getString(R.string.audio_parameter_timestamp_granularities))
+            .assertDoesNotExist()
+        composeTestRule.onNodeWithText(context.getString(R.string.audio_parameter_diarize)).assertDoesNotExist()
+        composeTestRule.onNodeWithText(context.getString(R.string.image_parameter_output_format)).assertDoesNotExist()
+        composeTestRule.onNode(hasTestTag("audio_parameter_field_keyterms")).assertIsDisplayed()
+    }
+
+    @Test
+    fun audioSettingsShowRoutingAndHideChatOnlyControls() {
+        setSheet(audioModel = speechAudioModel())
+
+        composeTestRule.onNodeWithText(context.getString(R.string.model_settings_provider)).assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.model_settings_zero_data_retention))
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.model_settings_streaming)).assertDoesNotExist()
+        composeTestRule.onNodeWithText(context.getString(R.string.model_settings_reasoning)).assertDoesNotExist()
+        composeTestRule.onNodeWithText(context.getString(R.string.model_settings_file_parser_engine))
+            .assertDoesNotExist()
+        composeTestRule.onNodeWithText(context.getString(R.string.audio_parameter_voice)).assertIsDisplayed()
+    }
+
     private fun reasoningSwitch() = composeTestRule.onNode(
         isToggleable() and hasContentDescription(context.getString(R.string.model_settings_reasoning)),
     )
@@ -1513,11 +1580,16 @@ class ModelSettingsSheetTest {
         imageParameterValues: Map<String, String> = emptyMap(),
         onImageParameterChange: (String, String) -> Unit = { _, _ -> },
         imageParametersEnabled: Boolean = true,
+        audioModel: OpenRouterModel? = null,
+        audioParameterValues: Map<String, String> = emptyMap(),
+        onAudioParameterChange: (String, String) -> Unit = { _, _ -> },
+        audioParametersEnabled: Boolean = true,
     ) {
         composeTestRule.setContent {
             // The sampling value is kept as the sheet keeps it, so a change shows in the field.
             var currentSampling by remember { mutableStateOf(sampling) }
             var currentImageParameterValues by remember { mutableStateOf(imageParameterValues) }
+            var currentAudioParameterValues by remember { mutableStateOf(audioParameterValues) }
             AIChatTheme {
                 ModelSettingsSheet(
                     zeroDataRetentionEnabled = zeroDataRetentionEnabled,
@@ -1556,9 +1628,77 @@ class ModelSettingsSheetTest {
                         onImageParameterChange(name, value)
                     },
                     imageParametersEnabled = imageParametersEnabled,
+                    audioModel = audioModel,
+                    audioParameterValues = currentAudioParameterValues,
+                    onAudioParameterChange = { name, value ->
+                        val updated = currentAudioParameterValues.toMutableMap()
+                        if (value.isBlank()) updated.remove(name) else updated[name] = value
+                        currentAudioParameterValues = updated
+                        onAudioParameterChange(name, value)
+                    },
+                    audioParametersEnabled = audioParametersEnabled,
                 )
             }
         }
         composeTestRule.waitForIdle()
     }
+
+    private fun speechAudioModel() = OpenRouterModel(
+        id = "speech-model",
+        architecture = ModelArchitecture(
+            inputModalities = listOf("text"),
+            outputModalities = listOf("speech"),
+        ),
+        endpoints = listOf("/api/v1/audio/speech"),
+        audioGeneration = AudioGenerationCapabilities(
+            inputModalities = listOf(ModalityDescriptor(type = "text")),
+            outputModalities = listOf(
+                ModalityDescriptor(
+                    type = "speech",
+                    supportedParameters = mapOf(
+                        "voice" to ParameterDescriptor(
+                            type = "enum",
+                            values = listOf(JsonPrimitive("alloy"), JsonPrimitive("nova")),
+                        ),
+                        "speed" to ParameterDescriptor(type = "range", min = 0.7, max = 1.2),
+                    ),
+                ),
+            ),
+        ),
+    )
+
+    private fun transcriptionAudioModel() = OpenRouterModel(
+        id = "transcription-model",
+        architecture = ModelArchitecture(
+            inputModalities = listOf("audio"),
+            outputModalities = listOf("transcription"),
+        ),
+        endpoints = listOf("/api/v1/audio/transcriptions"),
+        audioGeneration = AudioGenerationCapabilities(
+            inputModalities = listOf(ModalityDescriptor(type = "audio")),
+            outputModalities = listOf(
+                ModalityDescriptor(
+                    type = "transcription",
+                    supportedParameters = mapOf(
+                        "response_format" to ParameterDescriptor(
+                            type = "enum",
+                            values = listOf(JsonPrimitive("json"), JsonPrimitive("verbose_json")),
+                        ),
+                        "timestamp_granularities" to ParameterDescriptor(
+                            type = "array",
+                            items = ParameterDescriptor(
+                                type = "enum",
+                                values = listOf(JsonPrimitive("word"), JsonPrimitive("segment")),
+                            ),
+                        ),
+                        "diarize" to ParameterDescriptor(type = "boolean"),
+                        "keyterms" to ParameterDescriptor(
+                            type = "array",
+                            items = ParameterDescriptor(type = "string"),
+                        ),
+                    ),
+                ),
+            ),
+        ),
+    )
 }

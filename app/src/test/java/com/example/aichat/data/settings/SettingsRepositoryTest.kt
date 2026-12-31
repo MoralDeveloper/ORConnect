@@ -183,6 +183,28 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun speechFavoritesAndRecentsAreKeptApartFromOtherOutputModes() {
+        repository.saveFavoriteModelIds(listOf("openai/gpt-4o"))
+        repository.saveRecentModelIds(listOf("openai/gpt-4o"))
+        repository.saveFavoriteModelIds(listOf("openai/whisper-1"), OutputModality.Transcription)
+        repository.saveRecentModelIds(listOf("openai/whisper-1"), OutputModality.Transcription)
+        repository.saveFavoriteModelIds(listOf("openai/tts-1"), OutputModality.Speech)
+        repository.saveRecentModelIds(listOf("openai/tts-1"), OutputModality.Speech)
+
+        val next = SettingsRepository(preferences, testSecretCipher())
+
+        assertEquals(listOf("openai/gpt-4o"), next.loadFavoriteModelIds())
+        assertEquals(listOf("openai/gpt-4o"), next.loadRecentModelIds())
+        assertEquals(
+            listOf("openai/whisper-1"),
+            next.loadFavoriteModelIds(OutputModality.Transcription),
+        )
+        assertEquals(listOf("openai/whisper-1"), next.loadRecentModelIds(OutputModality.Transcription))
+        assertEquals(listOf("openai/tts-1"), next.loadFavoriteModelIds(OutputModality.Speech))
+        assertEquals(listOf("openai/tts-1"), next.loadRecentModelIds(OutputModality.Speech))
+    }
+
+    @Test
     fun unreadableStoredModelIdsLoadAsEmpty() {
         preferences.edit().putString("favorite_model_ids", "not a list").commit()
 
@@ -543,6 +565,31 @@ class SettingsRepositoryTest {
             repository.loadModelImageSettings("google/gemini-3-pro-image"),
         )
         assertEquals(flux, repository.loadModelImageSettings("black-forest-labs/flux.2"))
+    }
+
+    @Test
+    fun audioSettingsAreEmptyByDefault() {
+        assertEquals(ModelAudioSettings(), repository.loadModelAudioSettings("openai/tts-1"))
+    }
+
+    @Test
+    fun audioSettingsRoundTripAcrossRepositoriesAndRemainIsolatedPerModel() {
+        val speech = ModelAudioSettings(mapOf("voice" to "alloy", "speed" to "1.2"))
+        val transcription = ModelAudioSettings(mapOf("response_format" to "verbose_json"))
+        repository.saveModelAudioSettings("openai/tts-1", speech)
+        repository.saveModelAudioSettings("openai/whisper-1", transcription)
+
+        val nextLaunch = SettingsRepository(preferences, testSecretCipher())
+
+        assertEquals(speech, nextLaunch.loadModelAudioSettings("openai/tts-1"))
+        assertEquals(transcription, nextLaunch.loadModelAudioSettings("openai/whisper-1"))
+        assertNotNull(preferences.getString("model_audio_settings", null))
+
+        val updated = ModelAudioSettings(mapOf("voice" to "nova"))
+        nextLaunch.saveModelAudioSettings("openai/tts-1", updated)
+
+        assertEquals(updated, repository.loadModelAudioSettings("openai/tts-1"))
+        assertEquals(transcription, repository.loadModelAudioSettings("openai/whisper-1"))
     }
 
     @Test

@@ -194,6 +194,7 @@ fun InputBar(
     modifier: Modifier = Modifier,
     onSend: () -> Unit = {},
     sendEnabled: Boolean = true,
+    sendAvailable: Boolean = false,
     streaming: Boolean = false,
     onStop: () -> Unit = {},
     onChatSettingsClick: () -> Unit = {},
@@ -298,7 +299,8 @@ fun InputBar(
     val expansion by animateDpAsState(
         // Text keeps the bar wide, even after the keyboard hides.
         targetValue = if (
-            text.isNotEmpty() || voiceInputState.status != VoiceInputStatus.Idle || (focused && !collapsing)
+            text.isNotEmpty() || sendAvailable || voiceInputState.status != VoiceInputStatus.Idle ||
+                (focused && !collapsing)
         ) {
             InputBarFocusedExpansion
         } else {
@@ -360,7 +362,7 @@ fun InputBar(
     InputBarContent(
         fieldState = fieldState,
         showPlaceholder = text.isEmpty(),
-        showSend = text.isNotBlank(),
+        showSend = text.isNotBlank() || sendAvailable,
         sendEnabled = sendEnabled,
         onSend = onSend,
         streaming = streaming,

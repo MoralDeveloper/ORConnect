@@ -230,6 +230,17 @@
     <string name="image_parameter_error_range">Enter a value from %1$s to %2$s</string>
     <string name="image_parameter_error_min">Enter %1$s or more</string>
     <string name="image_parameter_error_max">Enter %1$s or less</string>
+    <string name="audio_parameter_voice">Voice</string>
+    <string name="audio_parameter_instructions">Instructions</string>
+    <string name="audio_parameter_speed">Speed</string>
+    <string name="audio_parameter_language">Language</string>
+    <string name="audio_parameter_prompt">Prompt</string>
+    <string name="audio_parameter_timestamp_granularities">Timestamp granularities</string>
+    <string name="audio_parameter_diarize">Speaker diarization</string>
+    <string name="audio_parameter_keyterms">Key terms</string>
+    <string name="audio_parameter_array_hint">Comma-separated values</string>
+    <string name="audio_error_parameter_array_empty">Enter at least one value for %1$s</string>
+    <string name="audio_error_parameter_max_items">Enter %1$d or fewer values for %2$s</string>
     <string name="video_parameter_automatic">Automatic</string>
     <string name="video_parameter_true">True</string>
     <string name="video_parameter_false">False</string>
@@ -262,6 +273,7 @@
     <string name="pause_video">Pause video</string>
     <string name="video_playback_error">Couldn\'t play video</string>
     <string name="audio_file">Audio file</string>
+    <string name="generated_audio">Generated audio</string>
     <string name="play_audio">Play %1$s</string>
     <string name="pause_audio">Pause %1$s</string>
     <string name="audio_playback_error">Couldn\'t play audio</string>
@@ -304,6 +316,10 @@
     <string name="reply_error_video_generation_unavailable">Video generation is unavailable.</string>
     <string name="reply_error_image_media_not_supported">Image generation accepts text only. Remove the picked attachments.</string>
     <string name="reply_error_image_generation_unavailable">Image generation is unavailable.</string>
+    <string name="reply_error_speech_media_not_supported">Speech generation accepts text only. Remove the picked attachments.</string>
+    <string name="reply_error_transcription_media_not_supported">Transcription requires exactly one audio file. Remove the other attachments.</string>
+    <string name="reply_error_audio_generation_unavailable">Audio models are unavailable.</string>
+    <string name="reply_error_audio_model_not_supported">Only speech and transcription audio models are supported.</string>
     <string name="reply_error_chat_save_failed">Couldn\'t save the chat. Try again.</string>
     <string-array name="intro_subtitles">
         <item>Any new ideas to explore?</item>

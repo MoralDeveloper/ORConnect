@@ -5,7 +5,11 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.aichat.data.audio.AacAudioRecorder
+import com.example.aichat.data.audio.AudioGenerationService
+import com.example.aichat.data.audio.AudioInput
 import com.example.aichat.data.audio.AudioRecorder
+import com.example.aichat.data.audio.AudioSpeechRequest
+import com.example.aichat.data.audio.AudioTranscriptionRequest
 import com.example.aichat.data.audio.AudioTranscriptionService
 import com.example.aichat.data.chat.ChatAttachments
 import com.example.aichat.data.chat.ChatHistoryRepository
@@ -19,6 +23,7 @@ import com.example.aichat.data.chat.MediaKind
 import com.example.aichat.data.chat.MediaRead
 import com.example.aichat.data.chat.PictureSize
 import com.example.aichat.data.chat.SavedChat
+import com.example.aichat.data.chat.mediaKindOf
 import com.example.aichat.data.chat.shortTitle
 import com.example.aichat.data.image.ImageGenerationRequest
 import com.example.aichat.data.image.ImageGenerationService
@@ -41,6 +46,7 @@ import com.example.aichat.data.settings.MaxWebSearchResults
 import com.example.aichat.data.settings.MinWebSearchMaxSearches
 import com.example.aichat.data.settings.MinWebSearchResults
 import com.example.aichat.data.settings.MinWebSearchTotalResultsLimit
+import com.example.aichat.data.settings.ModelAudioSettings
 import com.example.aichat.data.settings.ModelImageSettings
 import com.example.aichat.data.settings.ModelReasoningSettings
 import com.example.aichat.data.settings.ModelSamplingSettings
@@ -52,6 +58,11 @@ import com.example.aichat.data.settings.WebSearchEngine
 import com.example.aichat.data.settings.WebSearchMode
 import com.example.aichat.data.settings.WebSearchModeCatalog
 import com.example.aichat.data.video.VideoGenerationService
+import com.example.aichat.ui.audio.AudioGenerationError
+import com.example.aichat.ui.audio.AudioRequestValidationException
+import com.example.aichat.ui.audio.buildAudioSpeechRequest
+import com.example.aichat.ui.audio.buildAudioTranscriptionRequest
+import com.example.aichat.ui.audio.filterCompatibleAudioParameters
 import com.example.aichat.ui.components.pictureSize
 import com.example.aichat.ui.image.ImageGenerationError
 import com.example.aichat.ui.image.ImageRequestValidationException
@@ -146,11 +157,21 @@ sealed interface ReplyError {
 
     data object ImageGenerationUnavailable : ReplyError
 
+    data object SpeechMediaNotSupported : ReplyError
+
+    data object TranscriptionMediaNotSupported : ReplyError
+
+    data object AudioGenerationUnavailable : ReplyError
+
+    data object AudioModelNotSupported : ReplyError
+
     data object ChatSaveFailed : ReplyError
 
     data class VideoGeneration(val error: VideoGenerationError) : ReplyError
 
     data class ImageGeneration(val error: ImageGenerationError) : ReplyError
+
+    data class AudioGeneration(val error: AudioGenerationError) : ReplyError
 }
 
 data class MainUiState(
@@ -194,6 +215,7 @@ data class MainUiState(
     val sampling: ModelSamplingSettings = ModelSamplingSettings(),
     val videoParameterValues: Map<String, String> = emptyMap(),
     val imageParameterValues: Map<String, String> = emptyMap(),
+    val audioParameterValues: Map<String, String> = emptyMap(),
     val videoGeneration: VideoGenerationRunnerState? = null,
     /**
      * The providers that serve the selected model, from its endpoints on OpenRouter. The provider menu lists them, and
@@ -350,6 +372,7 @@ class MainViewModel(
     private val imageDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val videoService: VideoGenerationService? = null,
     private val imageService: ImageGenerationService? = null,
+    private val audioService: AudioGenerationService? = null,
     private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
     private val videoWorkDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     private val videoPollDelay: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) },
@@ -368,6 +391,7 @@ class MainViewModel(
     private val savedSampling = samplingSettingsFor(savedModel)
     private val savedVideoSettings = videoSettingsFor(savedModel)
     private val savedImageSettings = imageSettingsFor(savedModel)
+    private val savedAudioSettings = audioSettingsFor(savedModel)
     private val videoRunner = videoService?.let { service ->
         VideoGenerationRunner(
             service = service,
@@ -407,6 +431,7 @@ class MainViewModel(
             sampling = savedSampling,
             videoParameterValues = savedVideoSettings,
             imageParameterValues = savedImageSettings,
+            audioParameterValues = savedAudioSettings,
             videoGeneration = videoRunner?.state?.value,
             providerTag = savedModel?.let { settingsRepository.loadModelProvider(it.id) },
             inputText = draftOf(settingsRepository.loadOpenChatId()),
@@ -599,14 +624,16 @@ class MainViewModel(
         val selectionIsCurrent = settingsRepository.loadSelectedModelFromCatalog()
         if (selectionIsCurrent &&
             (savedSelection.videoGeneration != null || !savedSelection.hasVideoGenerationSignals) &&
-            (savedSelection.imageGeneration != null || !savedSelection.hasImageGenerationSignals)
+            (savedSelection.imageGeneration != null || !savedSelection.hasImageGenerationSignals) &&
+            (savedSelection.audioGeneration != null || !savedSelection.hasAudioGenerationSignals)
         ) {
             return
         }
         val catalog = try {
             withContext(storageDispatcher) {
                 if (savedSelection.hasVideoGenerationSignals || savedSelection.videoGeneration != null ||
-                    savedSelection.hasImageGenerationSignals || savedSelection.imageGeneration != null
+                    savedSelection.hasImageGenerationSignals || savedSelection.imageGeneration != null ||
+                    savedSelection.hasAudioGenerationSignals || savedSelection.audioGeneration != null
                 ) {
                     modelsRepository.loadModelsWithGenerationCapabilities()
                 } else {
@@ -634,6 +661,7 @@ class MainViewModel(
                     reasoningEffort = reasoning.effort,
                     videoParameterValues = videoSettingsFor(refreshed),
                     imageParameterValues = imageSettingsFor(refreshed),
+                    audioParameterValues = audioSettingsFor(refreshed),
                 )
             }
         }
@@ -668,6 +696,14 @@ class MainViewModel(
         return filterCompatibleImageParameters(
             model,
             settingsRepository.loadModelImageSettings(model.id).values,
+        )
+    }
+
+    private fun audioSettingsFor(model: OpenRouterModel?): Map<String, String> {
+        if (model == null) return emptyMap()
+        return filterCompatibleAudioParameters(
+            model,
+            settingsRepository.loadModelAudioSettings(model.id).values,
         )
     }
 
@@ -798,9 +834,9 @@ class MainViewModel(
                 } else {
                     _uiState.update { it.copy(replying = false, replyError = ReplyError.ChatSaveFailed) }
                 }
-                return@launch
-            }
-            deleteGeneratedVideos(removedMessages)
+                    return@launch
+                }
+                deleteGeneratedMedia(removedMessages)
             settingsRepository.saveOpenChatId(chatId)
             runner.start(
                 request = request,
@@ -879,7 +915,7 @@ class MainViewModel(
                     }
                     return@launch
                 }
-                deleteGeneratedVideos(removedMessages)
+                deleteGeneratedMedia(removedMessages)
                 settingsRepository.saveOpenChatId(chatId)
                 _uiState.update { it.copy(messages = history + placeholder) }
                 generationStarted = true
@@ -887,6 +923,231 @@ class MainViewModel(
             } finally {
                 if (!generationStarted && !saveFailed) {
                     withContext(NonCancellable) { saveChat(chatId, _uiState.value.messages, model) }
+                }
+                _uiState.update { it.copy(replying = false) }
+            }
+        }
+    }
+
+    private fun startSpeechSend(
+        state: MainUiState,
+        text: String,
+        editingIndex: Int?,
+        model: OpenRouterModel,
+        apiKey: String,
+    ) {
+        if (text.isBlank()) return
+        if (!model.supportsTextToSpeechGeneration || state.pickedMedia.isNotEmpty()) {
+            _uiState.update { it.copy(replyError = ReplyError.SpeechMediaNotSupported) }
+            return
+        }
+        val service = audioService
+        if (service == null) {
+            _uiState.update { it.copy(replyError = ReplyError.AudioGenerationUnavailable) }
+            return
+        }
+        val request = try {
+            buildAudioSpeechRequest(
+                model,
+                text,
+                state.audioParameterValues,
+                providerTag = state.activeModelProvider?.tag,
+                zeroDataRetention = state.zeroDataRetentionEnabled,
+            )
+        } catch (failure: AudioRequestValidationException) {
+            _uiState.update { it.copy(replyError = ReplyError.AudioGeneration(failure.error)) }
+            return
+        }
+        val chatId = state.currentChatId ?: UUID.randomUUID().toString()
+        val removedMessages = state.messages.drop(editingIndex ?: state.messages.size)
+        val history = state.messages.take(editingIndex ?: state.messages.size) +
+            ChatMessage(ChatRole.USER, text)
+        val placeholder = ChatMessage(
+            ChatRole.ASSISTANT,
+            "",
+            modelName = modelDisplayName(model),
+        )
+        _uiState.update {
+            it.copy(
+                replying = true,
+                replyError = null,
+                inputText = "",
+                pickedMedia = emptyList(),
+                editingMessageIndex = null,
+                messages = history,
+                currentChatId = chatId,
+            )
+        }
+        var generationStarted = false
+        var saveFailed = false
+        replyJob = viewModelScope.launch {
+            try {
+                setDraft(state.currentChatId, "")
+                if (!saveChat(chatId, history, model)) {
+                    saveFailed = true
+                    val restoreDraft = _uiState.value.currentChatId == chatId &&
+                        _uiState.value.messages == history && _uiState.value.inputText.isEmpty()
+                    if (restoreDraft) {
+                        setDraft(state.currentChatId, text)
+                        _uiState.update {
+                            it.copy(
+                                replying = false,
+                                replyError = ReplyError.ChatSaveFailed,
+                                inputText = text,
+                                editingMessageIndex = state.editingMessageIndex,
+                                messages = state.messages,
+                                currentChatId = state.currentChatId,
+                            )
+                        }
+                    } else {
+                        _uiState.update { it.copy(replying = false, replyError = ReplyError.ChatSaveFailed) }
+                    }
+                    return@launch
+                }
+                deleteGeneratedMedia(removedMessages)
+                settingsRepository.saveOpenChatId(chatId)
+                _uiState.update { it.copy(messages = history + placeholder) }
+                generationStarted = true
+                generateSpeechReply(service, apiKey, request, model, chatId)
+            } finally {
+                if (!generationStarted && !saveFailed) {
+                    withContext(NonCancellable) { saveChat(chatId, _uiState.value.messages, model) }
+                }
+                _uiState.update { it.copy(replying = false) }
+            }
+        }
+    }
+
+    private fun startTranscriptionSend(
+        state: MainUiState,
+        text: String,
+        editingIndex: Int?,
+        model: OpenRouterModel,
+        apiKey: String,
+    ) {
+        if (state.pickedMedia.size != 1) {
+            _uiState.update { it.copy(replyError = ReplyError.TranscriptionMediaNotSupported) }
+            return
+        }
+        val chatId = state.currentChatId ?: UUID.randomUUID().toString()
+        _uiState.update { it.copy(replying = true, replyError = null) }
+        var saveAttempted = false
+        var generationStarted = false
+        var saveFailed = false
+        var storedReference: String? = null
+        var keepStoredReference = false
+        replyJob = viewModelScope.launch {
+            try {
+                val read = readPickedMedia(state.pickedMedia).single()
+                val problem = when (read) {
+                    is MediaRead.Ready -> if (read.kind == MediaKind.Audio) {
+                        null
+                    } else {
+                        ReplyError.TranscriptionMediaNotSupported
+                    }
+                    MediaRead.Unreadable -> ReplyError.UnreadableImage
+                    MediaRead.AudioTooLarge -> ReplyError.AudioTooLarge
+                    else -> ReplyError.TranscriptionMediaNotSupported
+                }
+                if (problem != null) {
+                    _uiState.update { it.copy(replyError = problem) }
+                    return@launch
+                }
+                if (read !is MediaRead.Ready) return@launch
+                val service = audioService
+                if (service == null) {
+                    _uiState.update { it.copy(replyError = ReplyError.AudioGenerationUnavailable) }
+                    return@launch
+                }
+                val audio = AudioInput(
+                    bytes = read.bytes,
+                    mimeType = read.label,
+                    format = audioFormat(read.label, read.name),
+                    name = read.name,
+                )
+                val request = try {
+                    buildAudioTranscriptionRequest(
+                        model,
+                        audio,
+                        text,
+                        state.audioParameterValues,
+                        providerTag = state.activeModelProvider?.tag,
+                        zeroDataRetention = state.zeroDataRetentionEnabled,
+                    )
+                } catch (failure: AudioRequestValidationException) {
+                    _uiState.update { it.copy(replyError = ReplyError.AudioGeneration(failure.error)) }
+                    return@launch
+                }
+                val stored = try {
+                    storeMedia(listOf(read), onReferenceSaved = { storedReference = it }).single()
+                } catch (failure: IOException) {
+                    _uiState.update { it.copy(replyError = ReplyError.UnreadableImage) }
+                    return@launch
+                }
+                val removedMessages = state.messages.drop(editingIndex ?: state.messages.size)
+                val history = state.messages.take(editingIndex ?: state.messages.size) +
+                    ChatMessage(
+                        ChatRole.USER,
+                        text,
+                        audios = listOf(stored.reference),
+                        audioNames = listOf(stored.name),
+                    )
+                val placeholder = ChatMessage(
+                    ChatRole.ASSISTANT,
+                    "",
+                    modelName = modelDisplayName(model),
+                )
+                setDraft(state.currentChatId, "")
+                _uiState.update {
+                    it.copy(
+                        inputText = "",
+                        pickedMedia = emptyList(),
+                        editingMessageIndex = null,
+                        messages = history,
+                        currentChatId = chatId,
+                    )
+                }
+                saveAttempted = true
+                val saved = withContext(NonCancellable) { saveChat(chatId, history, model) }
+                if (!saved) {
+                    saveFailed = true
+                    val restoreDraft = _uiState.value.currentChatId == chatId &&
+                        _uiState.value.messages == history && _uiState.value.inputText.isEmpty()
+                    if (restoreDraft) {
+                        setDraft(state.currentChatId, text)
+                        _uiState.update {
+                            it.copy(
+                                replying = false,
+                                replyError = ReplyError.ChatSaveFailed,
+                                inputText = text,
+                                pickedMedia = state.pickedMedia,
+                                editingMessageIndex = state.editingMessageIndex,
+                                messages = state.messages,
+                                currentChatId = state.currentChatId,
+                            )
+                        }
+                    } else {
+                        _uiState.update { it.copy(replying = false, replyError = ReplyError.ChatSaveFailed) }
+                    }
+                    return@launch
+                }
+                keepStoredReference = true
+                deleteGeneratedMedia(removedMessages)
+                settingsRepository.saveOpenChatId(chatId)
+                _uiState.update { it.copy(messages = history + placeholder) }
+                generationStarted = true
+                generateTranscriptionReply(service, apiKey, request, model, chatId)
+            } finally {
+                if (saveAttempted && !generationStarted && !saveFailed) {
+                    withContext(NonCancellable) { saveChat(chatId, _uiState.value.messages, model) }
+                }
+                val unreferencedReference = storedReference
+                if (!keepStoredReference && unreferencedReference != null && _uiState.value.messages.none {
+                    unreferencedReference in it.audios
+                }) {
+                    withContext(storageDispatcher + NonCancellable) {
+                        attachments.delete(listOf(unreferencedReference))
+                    }
                 }
                 _uiState.update { it.copy(replying = false) }
             }
@@ -902,16 +1163,33 @@ class MainViewModel(
     fun onSend() {
         val state = _uiState.value
         val text = state.inputText.trim()
-        if (text.isEmpty() || state.replying || state.voiceInput.status != VoiceInputStatus.Idle) return
+        if (state.replying || state.voiceInput.status != VoiceInputStatus.Idle) return
+        val model = state.selectedModel
+        if (text.isEmpty() &&
+            (model?.supportsAudioTranscription != true || state.pickedMedia.isEmpty())
+        ) {
+            return
+        }
         val editingIndex = state.editingMessageIndex?.takeIf { index ->
             state.messages.getOrNull(index)?.role == ChatRole.USER
         }
 
-        val model = state.selectedModel
         val apiKey = settingsRepository.loadOpenRouterKey()
         if (model == null || apiKey.isBlank()) {
             val problem = if (model == null) ReplyError.NoModelSelected else ReplyError.MissingApiKey
             _uiState.update { it.copy(replyError = problem) }
+            return
+        }
+        if (model.isUnsupportedAudioModel) {
+            _uiState.update { it.copy(replyError = ReplyError.AudioModelNotSupported) }
+            return
+        }
+        if (model.supportsAudioTranscription) {
+            startTranscriptionSend(state, text, editingIndex, model, apiKey)
+            return
+        }
+        if (model.supportsSpeechGeneration) {
+            startSpeechSend(state, text, editingIndex, model, apiKey)
             return
         }
         if (model.supportsVideoGeneration) {
@@ -983,7 +1261,7 @@ class MainViewModel(
                     )
                 }
                 settingsRepository.saveOpenChatId(chatId)
-                if (saveChat(chatId, history, model)) deleteGeneratedVideos(removedMessages)
+                if (saveChat(chatId, history, model)) deleteGeneratedMedia(removedMessages)
                 // Pictures in the request that were not uploaded yet are uploaded now, and their ids are merged into
                 // the full chat. The reply then names them by their ids, so each picture is uploaded once.
                 val requestHistory = state.chatMemory?.let { history.takeLast(it) } ?: history
@@ -1068,6 +1346,29 @@ class MainViewModel(
             _uiState.update { it.copy(replyError = problem) }
             return
         }
+        if (model.isUnsupportedAudioModel) {
+            _uiState.update { it.copy(replyError = ReplyError.AudioModelNotSupported) }
+            return
+        }
+        if (model.supportsAudioTranscription) {
+            _uiState.update { it.copy(replying = true, replyError = null) }
+            replyJob = viewModelScope.launch {
+                try {
+                    startTranscriptionRetry(state, chatId, history, model, apiKey)
+                } finally {
+                    _uiState.update { it.copy(replying = false) }
+                }
+            }
+            return
+        }
+        if (model.supportsSpeechGeneration) {
+            if (!model.supportsTextToSpeechGeneration) {
+                _uiState.update { it.copy(replyError = ReplyError.SpeechMediaNotSupported) }
+                return
+            }
+            startSpeechRetry(state, chatId, history, model, apiKey)
+            return
+        }
         val hasVideoReply = reply.generatedVideos.isNotEmpty()
         if (model.supportsVideoGeneration && !model.supportsTextToVideoGeneration) {
             _uiState.update { it.copy(replyError = ReplyError.VideoMediaNotSupported) }
@@ -1088,6 +1389,153 @@ class MainViewModel(
             return
         }
         startReply(state, chatId, history, model, apiKey)
+    }
+
+    private fun startSpeechRetry(
+        state: MainUiState,
+        chatId: String,
+        history: List<ChatMessage>,
+        model: OpenRouterModel,
+        apiKey: String,
+    ) {
+        val text = history.last().content.trim()
+        if (text.isBlank()) return
+        val service = audioService
+        if (service == null) {
+            _uiState.update { it.copy(replyError = ReplyError.AudioGenerationUnavailable) }
+            return
+        }
+        val request = try {
+            buildAudioSpeechRequest(
+                model,
+                text,
+                state.audioParameterValues,
+                providerTag = state.activeModelProvider?.tag,
+                zeroDataRetention = state.zeroDataRetentionEnabled,
+            )
+        } catch (failure: AudioRequestValidationException) {
+            _uiState.update { it.copy(replyError = ReplyError.AudioGeneration(failure.error)) }
+            return
+        }
+        val previousMessages = state.messages
+        val placeholder = ChatMessage(
+            ChatRole.ASSISTANT,
+            "",
+            modelName = modelDisplayName(model),
+        )
+        _uiState.update {
+            it.copy(
+                replying = true,
+                replyError = null,
+                editingMessageIndex = null,
+            )
+        }
+        var generationStarted = false
+        replyJob = viewModelScope.launch {
+            try {
+                if (!saveChat(chatId, history, model)) {
+                    _uiState.update { it.copy(replyError = ReplyError.ChatSaveFailed) }
+                    return@launch
+                }
+                _uiState.update { it.copy(messages = history + placeholder) }
+                generationStarted = true
+                generateSpeechReply(
+                    service,
+                    apiKey,
+                    request,
+                    model,
+                    chatId,
+                    previousMessages = previousMessages,
+                )
+            } finally {
+                if (!generationStarted) {
+                    _uiState.update { it.copy(messages = previousMessages) }
+                    withContext(NonCancellable) { saveChat(chatId, previousMessages, model) }
+                }
+                _uiState.update { it.copy(replying = false) }
+            }
+        }
+    }
+
+    private suspend fun startTranscriptionRetry(
+        state: MainUiState,
+        chatId: String,
+        history: List<ChatMessage>,
+        model: OpenRouterModel,
+        apiKey: String,
+    ) {
+        val previousMessages = state.messages
+        val service = audioService
+        if (service == null) {
+            _uiState.update { it.copy(replyError = ReplyError.AudioGenerationUnavailable) }
+            return
+        }
+        val user = history.last()
+        if (user.audios.size != 1 || user.images.isNotEmpty() || user.videos.isNotEmpty() ||
+            user.files.isNotEmpty() || user.generatedVideos.isNotEmpty() || user.generatedAudios.isNotEmpty()
+        ) {
+            _uiState.update { it.copy(replyError = ReplyError.TranscriptionMediaNotSupported) }
+            return
+        }
+        val reference = user.audios.single()
+        val mimeType = withContext(storageDispatcher) { attachments.labelOf(reference) }
+        if (mimeType == null || mediaKindOf(mimeType) != MediaKind.Audio) {
+            _uiState.update { it.copy(replyError = ReplyError.TranscriptionMediaNotSupported) }
+            return
+        }
+        val bytes = withContext(storageDispatcher) { attachments.read(reference) }
+        if (bytes == null) {
+            _uiState.update { it.copy(replyError = ReplyError.UnreadableImage) }
+            return
+        }
+        val name = user.audioNames.getOrNull(0)
+        val audio = AudioInput(
+            bytes = bytes,
+            mimeType = mimeType,
+            format = audioFormat(mimeType, name),
+            name = name,
+        )
+        val request = try {
+            buildAudioTranscriptionRequest(
+            model,
+            audio,
+            user.content,
+            state.audioParameterValues,
+            providerTag = state.activeModelProvider?.tag,
+            zeroDataRetention = state.zeroDataRetentionEnabled,
+        )
+        } catch (failure: AudioRequestValidationException) {
+            _uiState.update { it.copy(replyError = ReplyError.AudioGeneration(failure.error)) }
+            return
+        }
+        val placeholder = ChatMessage(
+            ChatRole.ASSISTANT,
+            "",
+            modelName = modelDisplayName(model),
+        )
+        _uiState.update { it.copy(editingMessageIndex = null) }
+        var generationStarted = false
+        try {
+            if (!saveChat(chatId, history, model)) {
+                _uiState.update { it.copy(replyError = ReplyError.ChatSaveFailed) }
+                return
+            }
+            _uiState.update { it.copy(messages = history + placeholder) }
+            generationStarted = true
+            generateTranscriptionReply(
+                service,
+                apiKey,
+                request,
+                model,
+                chatId,
+                previousMessages = previousMessages,
+            )
+        } finally {
+            if (!generationStarted) {
+                _uiState.update { it.copy(messages = previousMessages) }
+                withContext(NonCancellable) { saveChat(chatId, previousMessages, model) }
+            }
+        }
     }
 
     private fun startVideoRetry(
@@ -1215,7 +1663,7 @@ class MainViewModel(
         val model = state.selectedModel ?: state.chats.firstOrNull { it.id == chatId }?.model
         _uiState.update { it.copy(messages = messages, replyError = null) }
         viewModelScope.launch {
-            if (saveChat(chatId, messages, model)) deleteGeneratedVideos(listOf(reply))
+            if (saveChat(chatId, messages, model)) deleteGeneratedMedia(listOf(reply))
         }
     }
 
@@ -1290,13 +1738,18 @@ class MainViewModel(
      * file or a document has no size, as it is shown by its name. Writes run on the storage thread and decoding on the
      * image thread. Call it after [mediaProblem] has found every item readable.
      */
-    private suspend fun storeMedia(reads: List<MediaRead>): List<StoredMedia> {
+    private suspend fun storeMedia(
+        reads: List<MediaRead>,
+        onReferenceSaved: (String) -> Unit = {},
+    ): List<StoredMedia> {
         val ready = reads.filterIsInstance<MediaRead.Ready>()
         val saved = withContext(storageDispatcher) {
             ready.map { read ->
+                val reference = attachments.save(read.label, read.bytes)
+                onReferenceSaved(reference)
                 SavedMedia(
                     read = read,
-                    reference = attachments.save(read.label, read.bytes),
+                    reference = reference,
                     previewReference = read.preview?.let { attachments.save(JpegPreviewLabel, it) },
                 )
             }
@@ -1328,6 +1781,118 @@ class MainViewModel(
         }
     }
 
+
+    private suspend fun generateSpeechReply(
+        service: AudioGenerationService,
+        apiKey: String,
+        request: AudioSpeechRequest,
+        model: OpenRouterModel,
+        chatId: String,
+        previousMessages: List<ChatMessage>? = null,
+    ) {
+        var generatedReference: String? = null
+        var completed = false
+        var problem: ReplyError? = null
+        try {
+            val result = service.generateSpeech(apiKey, request)
+            if (result.bytes.isEmpty()) throw IOException("Empty audio response")
+            val reference = withContext(storageDispatcher) {
+                attachments.save(result.mediaType, result.bytes).also { generatedReference = it }
+            }
+            _uiState.update { state ->
+                val messages = state.messages.dropLast(1) + ChatMessage(
+                    ChatRole.ASSISTANT,
+                    "",
+                    generatedAudios = listOf(reference),
+                    modelName = modelDisplayName(model),
+                )
+                state.copy(messages = messages)
+            }
+            completed = true
+        } catch (failure: IOException) {
+            problem = ReplyError.Failed(failure.message ?: failure.toString())
+        } catch (failure: IllegalArgumentException) {
+            problem = ReplyError.Failed(failure.message ?: failure.toString())
+        } finally {
+            finishAudioReply(chatId, model, previousMessages, completed, problem, generatedReference)
+        }
+    }
+
+    private suspend fun generateTranscriptionReply(
+        service: AudioGenerationService,
+        apiKey: String,
+        request: AudioTranscriptionRequest,
+        model: OpenRouterModel,
+        chatId: String,
+        previousMessages: List<ChatMessage>? = null,
+    ) {
+        var completed = false
+        var problem: ReplyError? = null
+        try {
+            val text = service.transcribe(apiKey, request).trim()
+            if (text.isEmpty()) {
+                problem = ReplyError.EmptyTranscription
+            } else {
+                _uiState.update { state ->
+                    val messages = state.messages.dropLast(1) + ChatMessage(
+                        ChatRole.ASSISTANT,
+                        text,
+                        modelName = modelDisplayName(model),
+                    )
+                    state.copy(messages = messages)
+                }
+                completed = true
+            }
+        } catch (failure: IOException) {
+            problem = ReplyError.Failed(failure.message ?: failure.toString())
+        } finally {
+            finishAudioReply(chatId, model, previousMessages, completed, problem)
+        }
+    }
+
+    private suspend fun finishAudioReply(
+        chatId: String,
+        model: OpenRouterModel,
+        previousMessages: List<ChatMessage>?,
+        succeeded: Boolean,
+        problem: ReplyError?,
+        generatedReference: String? = null,
+    ) {
+        var resultProblem = problem
+        withContext(NonCancellable) {
+            val currentMessages = _uiState.value.messages
+            if (succeeded && saveChat(chatId, currentMessages, model)) {
+                if (previousMessages != null) deleteGeneratedMedia(previousMessages.takeLast(1))
+            } else {
+                if (succeeded) resultProblem = ReplyError.ChatSaveFailed
+                val restoredMessages = previousMessages ?: currentMessages.dropLast(1)
+                _uiState.update { it.copy(messages = restoredMessages) }
+                if (!saveChat(chatId, restoredMessages, model)) {
+                    resultProblem = ReplyError.ChatSaveFailed
+                }
+                val unreferencedReference = generatedReference
+                if (unreferencedReference != null && restoredMessages.none {
+                    unreferencedReference in it.generatedAudios
+                }) {
+                    withContext(storageDispatcher + NonCancellable) {
+                        attachments.delete(listOf(unreferencedReference))
+                    }
+                }
+            }
+        }
+        _uiState.update { it.copy(replyError = resultProblem) }
+    }
+
+    private fun audioFormat(mimeType: String, name: String?): String {
+        val extension = name?.substringAfterLast('.', "")
+            ?.takeIf { it.isNotEmpty() && it != name }
+            ?.lowercase()
+        return extension ?: when (mimeType) {
+            "audio/mpeg" -> "mp3"
+            "audio/x-wav" -> "wav"
+            else -> mimeType.substringAfter('/').ifEmpty { "audio" }
+        }
+    }
 
     private suspend fun generateImageReply(
         service: ImageGenerationService,
@@ -1454,7 +2019,8 @@ class MainViewModel(
             _uiState.update { state ->
                 // A reply that failed or was stopped before any text arrived leaves no empty message behind.
                 val messages = if (reply.isEmpty() &&
-                    state.messages.lastOrNull()?.generatedVideos?.isNotEmpty() != true
+                    state.messages.lastOrNull()?.generatedVideos?.isNotEmpty() != true &&
+                    state.messages.lastOrNull()?.generatedAudios?.isNotEmpty() != true
                 ) {
                     state.messages.dropLast(1)
                 } else {
@@ -1467,8 +2033,8 @@ class MainViewModel(
         }
     }
 
-    private suspend fun deleteGeneratedVideos(messages: List<ChatMessage>) {
-        val references = messages.flatMap { it.generatedVideos }
+    private suspend fun deleteGeneratedMedia(messages: List<ChatMessage>) {
+        val references = messages.flatMap { it.generatedVideos + it.generatedAudios }
         if (references.isEmpty()) return
         try {
             withContext(storageDispatcher) { attachments.delete(references) }
@@ -1488,7 +2054,12 @@ class MainViewModel(
         model: OpenRouterModel?,
         namedTitle: String? = null,
     ): Boolean {
-        val title = namedTitle ?: _uiState.value.chats.firstOrNull { it.id == chatId }?.title ?: chatTitle(messages)
+        val title = namedTitle ?: _uiState.value.chats.firstOrNull { it.id == chatId }?.title
+            ?: chatTitle(messages).ifEmpty {
+                val user = messages.firstOrNull { it.role == ChatRole.USER }
+                user?.audioNames?.firstOrNull()?.takeIf { it.isNotBlank() }
+                    ?: model?.let(::modelDisplayName).orEmpty()
+            }
         val chat = SavedChat(id = chatId, title = title, messages = messages, model = model)
         val chats = try {
             withContext(storageDispatcher) { chatHistoryRepository.saveChat(chat) }
@@ -1579,6 +2150,21 @@ class MainViewModel(
         if (value.isBlank()) values.remove(name) else values[name] = value
         settingsRepository.saveModelImageSettings(model.id, ModelImageSettings(values))
         _uiState.update { it.copy(imageParameterValues = values) }
+    }
+
+    fun onAudioParameterChange(name: String, value: String) {
+        val state = _uiState.value
+        val model = state.selectedModel ?: return
+        if ((!model.supportsAudioTranscription && !model.supportsTextToSpeechGeneration) ||
+            name !in model.audioParameters || state.replying
+        ) {
+            return
+        }
+        if (state.audioParameterValues[name].orEmpty() == value) return
+        val values = state.audioParameterValues.toMutableMap()
+        if (value.isBlank()) values.remove(name) else values[name] = value
+        settingsRepository.saveModelAudioSettings(model.id, ModelAudioSettings(values))
+        _uiState.update { it.copy(audioParameterValues = values) }
     }
 
     /** Picks [engine] as the engine that reads PDFs in every request, and saves it. */
@@ -1889,6 +2475,7 @@ class MainViewModel(
      */
     private fun showModel(model: OpenRouterModel?) {
         if (_uiState.value.selectedModel?.id == model?.id) {
+            _uiState.update { it.copy(audioParameterValues = audioSettingsFor(model)) }
             loadImageEndpointParameters()
             return
         }
@@ -1907,6 +2494,7 @@ class MainViewModel(
             sampling = samplingSettingsFor(model),
             videoParameterValues = videoSettingsFor(model),
             imageParameterValues = imageSettingsFor(model),
+            audioParameterValues = audioSettingsFor(model),
             modelProviders = emptyList(),
             providerTag = model?.let { settingsRepository.loadModelProvider(it.id) },
         )
@@ -1921,6 +2509,7 @@ class MainViewModel(
                 modelProviders = emptyList(),
                 videoParameterValues = emptyMap(),
                 imageParameterValues = emptyMap(),
+                audioParameterValues = emptyMap(),
             )
         }
     }

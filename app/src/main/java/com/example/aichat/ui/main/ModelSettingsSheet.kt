@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
@@ -71,9 +72,11 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.aichat.R
 import com.example.aichat.data.models.ModelProvider
+import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.data.models.ParameterDescriptor
 import com.example.aichat.data.settings.FileParserEngine
 import com.example.aichat.data.settings.ModelSamplingSettings
+import com.example.aichat.ui.audio.AudioParameterSection
 import com.example.aichat.ui.components.ModalSideSheet
 import com.example.aichat.ui.components.ModalSideSheetContent
 import com.example.aichat.ui.image.imageParameterLabel
@@ -123,6 +126,10 @@ fun ModelSettingsSheet(
     imageParameterValues: Map<String, String> = emptyMap(),
     onImageParameterChange: (String, String) -> Unit = { _, _ -> },
     imageParametersEnabled: Boolean = true,
+    audioModel: OpenRouterModel? = null,
+    audioParameterValues: Map<String, String> = emptyMap(),
+    onAudioParameterChange: (String, String) -> Unit = { _, _ -> },
+    audioParametersEnabled: Boolean = true,
 ) {
     // Whether the provider, reasoning effort, and file parser menus are open. They are kept across rotation, as the
     // menus belong to this sheet.
@@ -131,6 +138,7 @@ fun ModelSettingsSheet(
     var fileParserMenuOpen by rememberSaveable { mutableStateOf(false) }
     var openVideoParameter by rememberSaveable { mutableStateOf<String?>(null) }
     var openImageParameter by rememberSaveable { mutableStateOf<String?>(null) }
+    var openAudioParameter by rememberSaveable { mutableStateOf<String?>(null) }
     ModalSideSheet(
         headline = stringResource(R.string.model_settings),
         onDismissRequest = onDismissRequest,
@@ -173,6 +181,12 @@ fun ModelSettingsSheet(
             imageParametersEnabled = imageParametersEnabled,
             openImageParameter = openImageParameter,
             onOpenImageParameterChange = { openImageParameter = it },
+            audioModel = audioModel,
+            audioParameterValues = audioParameterValues,
+            onAudioParameterChange = onAudioParameterChange,
+            audioParametersEnabled = audioParametersEnabled,
+            openAudioParameter = openAudioParameter,
+            onOpenAudioParameterChange = { openAudioParameter = it },
         )
     }
 }
@@ -226,10 +240,17 @@ internal fun ColumnScope.ModelSettingsContent(
     imageParametersEnabled: Boolean = true,
     openImageParameter: String? = null,
     onOpenImageParameterChange: (String?) -> Unit = {},
+    audioModel: OpenRouterModel? = null,
+    audioParameterValues: Map<String, String> = emptyMap(),
+    onAudioParameterChange: (String, String) -> Unit = { _, _ -> },
+    audioParametersEnabled: Boolean = true,
+    openAudioParameter: String? = null,
+    onOpenAudioParameterChange: (String?) -> Unit = {},
+    scrollState: ScrollState = rememberScrollState(),
 ) {
     // The rows scroll as a group, because the sampling rows can make them taller than the sheet.
     Column(
-        modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+        modifier = Modifier.weight(1f).verticalScroll(scrollState),
     ) {
         DropdownValueRow(
             headline = stringResource(R.string.model_settings_provider),
@@ -251,51 +272,57 @@ internal fun ColumnScope.ModelSettingsContent(
             onCheckedChange = onZeroDataRetentionChange,
             onRowClick = { onZeroDataRetentionChange(!zeroDataRetentionEnabled) },
         )
-        SwitchRow(
-            headline = R.string.model_settings_streaming,
-            icon = R.drawable.ic_stream,
-            checked = streamingEnabled,
-            onCheckedChange = onStreamingChange,
-            onRowClick = { onStreamingChange(!streamingEnabled) },
-        )
-        DropdownValueRow(
-            headline = stringResource(R.string.model_settings_file_parser_engine),
-            icon = R.drawable.ic_description,
-            options = fileParserEngineOptions,
-            selected = fileParserEngine,
-            valueLabel = stringResource(fileParserEngine.labelRes()),
-            optionLabel = { stringResource(it.labelRes()) },
-            enabled = true,
-            menuOpen = fileParserMenuOpen,
-            onMenuOpenChange = onFileParserMenuOpenChange,
-            onSelect = onFileParserEngineChange,
-        )
-        SwitchRow(
-            headline = R.string.model_settings_reasoning,
-            icon = R.drawable.ic_psychology,
-            checked = reasoningMandatory || reasoningEnabled,
-            onCheckedChange = onReasoningChange,
-            onRowClick = { onReasoningChange(!reasoningEnabled) },
-            enabled = !reasoningMandatory,
-        )
-        DropdownValueRow(
-            headline = stringResource(R.string.model_settings_reasoning_effort),
-            icon = R.drawable.ic_tune,
-            // The menu lists the efforts lowest first, so the highest effort is the last item.
-            options = reasoningEffortOptions.asReversed(),
-            selected = reasoningEffort,
-            valueLabel = reasoningEffort?.let { effortLabel(it) },
-            optionLabel = { effortLabel(it) },
-            enabled = (reasoningMandatory || reasoningEnabled) && reasoningEffortOptions.isNotEmpty(),
-            menuOpen = effortMenuOpen,
-            onMenuOpenChange = onEffortMenuOpenChange,
-            onSelect = onReasoningEffortChange,
-        )
-        ModelSamplingRows(
-            supportedParameters = samplingParameters,
-            sampling = sampling,
-            onSamplingChange = onSamplingChange,
-        )
+        if (audioModel == null) {
+            SwitchRow(
+                headline = R.string.model_settings_streaming,
+                icon = R.drawable.ic_stream,
+                checked = streamingEnabled,
+                onCheckedChange = onStreamingChange,
+                onRowClick = { onStreamingChange(!streamingEnabled) },
+            )
+        }
+        if (audioModel == null) {
+            DropdownValueRow(
+                headline = stringResource(R.string.model_settings_file_parser_engine),
+                icon = R.drawable.ic_description,
+                options = fileParserEngineOptions,
+                selected = fileParserEngine,
+                valueLabel = stringResource(fileParserEngine.labelRes()),
+                optionLabel = { stringResource(it.labelRes()) },
+                enabled = true,
+                menuOpen = fileParserMenuOpen,
+                onMenuOpenChange = onFileParserMenuOpenChange,
+                onSelect = onFileParserEngineChange,
+            )
+        }
+        if (audioModel == null) {
+            SwitchRow(
+                headline = R.string.model_settings_reasoning,
+                icon = R.drawable.ic_psychology,
+                checked = reasoningMandatory || reasoningEnabled,
+                onCheckedChange = onReasoningChange,
+                onRowClick = { onReasoningChange(!reasoningEnabled) },
+                enabled = !reasoningMandatory,
+            )
+            DropdownValueRow(
+                headline = stringResource(R.string.model_settings_reasoning_effort),
+                icon = R.drawable.ic_tune,
+                // The menu lists the efforts lowest first, so the highest effort is the last item.
+                options = reasoningEffortOptions.asReversed(),
+                selected = reasoningEffort,
+                valueLabel = reasoningEffort?.let { effortLabel(it) },
+                optionLabel = { effortLabel(it) },
+                enabled = (reasoningMandatory || reasoningEnabled) && reasoningEffortOptions.isNotEmpty(),
+                menuOpen = effortMenuOpen,
+                onMenuOpenChange = onEffortMenuOpenChange,
+                onSelect = onReasoningEffortChange,
+            )
+            ModelSamplingRows(
+                supportedParameters = samplingParameters,
+                sampling = sampling,
+                onSamplingChange = onSamplingChange,
+            )
+        }
         GenerationParameterSection(
             parameters = videoParameters,
             values = videoParameterValues,
@@ -313,6 +340,16 @@ internal fun ColumnScope.ModelSettingsContent(
             onOpenParameterChange = onOpenImageParameterChange,
             trailingTextFields = true,
         )
+        if (audioModel != null) {
+            AudioParameterSection(
+                model = audioModel,
+                values = audioParameterValues,
+                enabled = audioParametersEnabled,
+                onValueChange = onAudioParameterChange,
+                openParameter = openAudioParameter,
+                onOpenParameterChange = onOpenAudioParameterChange,
+            )
+        }
     }
 }
 

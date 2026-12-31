@@ -836,6 +836,16 @@ class InputBarTest {
     }
 
     @Test
+    fun availableEmptyInputCanBeSent() {
+        var sends = 0
+        showInputBar(sendAvailable = true, onSend = { sends++ })
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.send)).performClick()
+
+        assertEquals(1, sends)
+    }
+
+    @Test
     fun theSendButtonIsDisabledWhenSendingIsNotAllowed() {
         input.value = "hello"
         showInputBar(sendEnabled = false)
@@ -991,6 +1001,7 @@ class InputBarTest {
     private fun showInputBar(
         onSend: () -> Unit = {},
         sendEnabled: Boolean = true,
+        sendAvailable: Boolean = false,
         streaming: Boolean = false,
         onStop: () -> Unit = {},
         onChatSettingsClick: () -> Unit = {},
@@ -1010,6 +1021,7 @@ class InputBarTest {
                             onTextChange = { input.value = it },
                             onSend = onSend,
                             sendEnabled = sendEnabled,
+                            sendAvailable = sendAvailable,
                             streaming = streaming,
                             onStop = onStop,
                             onChatSettingsClick = onChatSettingsClick,

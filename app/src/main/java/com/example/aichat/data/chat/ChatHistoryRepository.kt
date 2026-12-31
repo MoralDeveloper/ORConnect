@@ -222,6 +222,7 @@ class ChatHistoryRepository(
         images = images.map(::fileReference),
         videos = videos.map(::fileReference),
         generatedVideos = generatedVideos.map(::fileReference),
+        generatedAudios = generatedAudios.map(::fileReference),
         videoPreviews = videoPreviews.map { it?.let(::fileReference) },
         audios = audios.map(::fileReference),
         files = files.map(::fileReference),
@@ -273,4 +274,4 @@ private class LegacyChat(
  * were not moved yet. A value that is not a reference names no file.
  */
 private fun ChatMessage.attachmentValues(): List<String> =
-    images + videos + generatedVideos + videoPreviews.filterNotNull() + audios + files
+    images + videos + generatedVideos + generatedAudios + videoPreviews.filterNotNull() + audios + files

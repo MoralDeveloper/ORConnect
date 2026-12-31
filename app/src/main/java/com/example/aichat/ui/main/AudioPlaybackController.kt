@@ -215,7 +215,9 @@ internal fun rememberAudioPlaybackController(
     }
     LaunchedEffect(messages, audioPlayback, attachments) {
         val reference = restoredAudioReference
-        val message = messages.firstOrNull { reference != null && reference in it.audios }
+        val message = messages.firstOrNull {
+            reference != null && reference in (it.audios + it.generatedAudios)
+        }
         val uri = reference?.let { attachments?.playableUri(it) }
         if (reference != null && message != null && uri != null && audioPlayback.activeReference == null) {
             audioPlayback.restore(
@@ -225,7 +227,7 @@ internal fun rememberAudioPlaybackController(
             )
             restoredAudioReference = null
         }
-        audioPlayback.retain(messages.flatMap { it.audios }.toSet())
+        audioPlayback.retain(messages.flatMap { it.audios + it.generatedAudios }.toSet())
     }
     return audioPlayback
 }

@@ -7,6 +7,7 @@ import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.example.aichat.data.audio.OpenRouterAudioGenerationService
 import com.example.aichat.data.audio.OpenRouterAudioTranscriptionService
 import com.example.aichat.data.chat.ChatAttachments
 import com.example.aichat.data.chat.ChatHistoryRepository
@@ -61,6 +62,11 @@ class MainActivity : ComponentActivity() {
             client = OkHttpClient.Builder().readTimeout(180.seconds).build(),
         )
     }
+    private val audioService by lazy {
+        OpenRouterAudioGenerationService(
+            client = OkHttpClient.Builder().readTimeout(180.seconds).build(),
+        )
+    }
     private val chatAttachments by lazy { ChatAttachments(File(filesDir, AttachmentsDirectoryName)) }
     private val chatHistoryRepository by lazy {
         ChatHistoryRepository(
@@ -98,6 +104,7 @@ class MainActivity : ComponentActivity() {
                     chatAttachments = chatAttachments,
                     videoService = videoService,
                     imageService = imageService,
+                    audioService = audioService,
                     transcriptionService = transcriptionService,
                 )
             }

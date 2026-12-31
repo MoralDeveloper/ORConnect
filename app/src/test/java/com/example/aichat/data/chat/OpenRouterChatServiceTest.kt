@@ -1525,6 +1525,32 @@ class OpenRouterChatServiceTest {
     }
 
     @Test
+    fun generatedAudioIsNotSentBackToTheModel() {
+        enqueueStream(event("[DONE]"))
+
+        runBlocking {
+            service.streamReply(
+                apiKey = "sk-test",
+                model = "openai/gpt-4o",
+                messages = listOf(
+                    ChatMessage(ChatRole.USER, "Say hello"),
+                    ChatMessage(
+                        ChatRole.ASSISTANT,
+                        "",
+                        generatedAudios = listOf("generated-audio.wav"),
+                    ),
+                    ChatMessage(ChatRole.USER, "Thanks"),
+                ),
+            ).collect {}
+        }
+
+        val request = server.takeRequest()
+        assertFalse(requireNotNull(request.body).utf8().contains("generated-audio.wav"))
+        val input = bodyOf(request)["input"]!!.jsonArray.map { it.jsonObject }
+        assertEquals(false, input.any { it["type"]?.jsonPrimitive?.contentOrNull == "input_audio" })
+    }
+
+    @Test
     fun aStreamedRequestHasReasoningOffAndNoProviderPreferenceByDefault() {
         enqueueStream(event("[DONE]"))
 

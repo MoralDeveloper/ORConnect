@@ -28,7 +28,9 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import com.example.aichat.data.audio.AudioGenerationService
 import com.example.aichat.data.audio.AudioTranscriptionService
+import com.example.aichat.data.audio.OpenRouterAudioGenerationService
 import com.example.aichat.data.chat.ChatAttachments
 import com.example.aichat.data.chat.ChatHistoryRepository
 import com.example.aichat.data.chat.ChatService
@@ -59,6 +61,9 @@ fun AppNavigation(
         OkHttpClient.Builder().readTimeout(120.seconds).build(),
     ),
     imageService: ImageGenerationService = OpenRouterImageGenerationService(
+        OkHttpClient.Builder().readTimeout(180.seconds).build(),
+    ),
+    audioService: AudioGenerationService = OpenRouterAudioGenerationService(
         OkHttpClient.Builder().readTimeout(180.seconds).build(),
     ),
     transcriptionService: AudioTranscriptionService? = null,
@@ -112,6 +117,7 @@ fun AppNavigation(
                         onOpenSettings = { backStack.add(SettingsRoute) },
                         videoService = videoService,
                         imageService = imageService,
+                        audioService = audioService,
                         transcriptionService = transcriptionService,
                         recordingDirectory = File(context.cacheDir, "recordings"),
                         microphonePermissionGranted = {

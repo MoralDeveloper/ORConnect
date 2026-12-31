@@ -30,6 +30,7 @@ data class OpenRouterModel(
     val endpoints: List<String> = emptyList(),
     @SerialName("video_generation") val videoGeneration: VideoGenerationCapabilities? = null,
     @SerialName("image_generation") val imageGeneration: ImageGenerationCapabilities? = null,
+    @SerialName("audio_generation") val audioGeneration: AudioGenerationCapabilities? = null,
 ) {
     /** True when the model accepts the `tools` parameter, which lets it call the functions the app offers. */
     val supportsTools: Boolean get() = TOOLS_PARAMETER in supportedParameters
@@ -60,6 +61,47 @@ data class OpenRouterModel(
 
     /** True when the model accepts audio as input. */
     val supportsAudioInput: Boolean get() = AudioModality in architecture.inputModalities
+
+    val hasAudioGenerationSignals: Boolean
+        get() = supportsSpeechGeneration ||
+            (TranscriptionModality in architecture.outputModalities && AudioTranscriptionEndpoint in endpoints)
+
+    val supportsSpeechGeneration: Boolean
+        get() = SpeechModality in architecture.outputModalities && AudioSpeechEndpoint in endpoints
+
+    val supportsTextToSpeechGeneration: Boolean
+        get() = supportsSpeechGeneration && TextModality in architecture.inputModalities
+
+    val supportsAudioTranscription: Boolean
+        get() = supportsAudioInput && TranscriptionModality in architecture.outputModalities &&
+            AudioTranscriptionEndpoint in endpoints
+
+    val supportsAudioOutput: Boolean get() = AudioModality in architecture.outputModalities
+
+    val isUnsupportedAudioModel: Boolean
+        get() = (supportsAudioOutput && !supportsSpeechGeneration && !supportsAudioTranscription) ||
+            (SpeechModality in architecture.outputModalities && !supportsSpeechGeneration) ||
+            (TranscriptionModality in architecture.outputModalities && !supportsAudioTranscription) ||
+            endpoints.any { endpoint ->
+                UnsupportedAudioEndpointParts.any { part -> endpoint.contains(part, ignoreCase = true) }
+            }
+
+    val audioParameters: Map<String, ParameterDescriptor>
+        get() {
+            val generation = audioGeneration ?: return emptyMap()
+            val descriptor = if (supportsAudioTranscription) {
+                generation.outputModalities.firstOrNull { it.type == TranscriptionModality }
+                    ?: generation.outputModalities.firstOrNull { it.type == SpeechModality }
+            } else {
+                generation.outputModalities.firstOrNull { it.type == SpeechModality }
+            } ?: return emptyMap()
+            val excluded = when (descriptor.type) {
+                SpeechModality -> ExcludedAudioParameters + TimestampGranularitiesParameter
+                TranscriptionModality -> ExcludedAudioParameters + ExcludedTranscriptionParameters
+                else -> ExcludedAudioParameters
+            }
+            return descriptor.supportedParameters.filterKeys { it !in excluded }
+        }
 
     /** True when the model accepts images as input, so pictures can be sent with a message. */
     val supportsImageInput: Boolean get() = ImageModality in architecture.inputModalities
@@ -164,6 +206,12 @@ data class ImageEndpointParameters(
 )
 
 @Serializable
+data class AudioGenerationCapabilities(
+    @SerialName("input_modalities") val inputModalities: List<ModalityDescriptor> = emptyList(),
+    @SerialName("output_modalities") val outputModalities: List<ModalityDescriptor> = emptyList(),
+)
+
+@Serializable
 data class VideoGenerationCapabilities(
     @SerialName("required_input_modalities") val requiredInputModalities: List<String> = emptyList(),
     @SerialName("input_modalities") val inputModalities: List<ModalityDescriptor> = emptyList(),
@@ -196,6 +244,8 @@ data class ParameterDescriptor(
     val default: JsonElement? = null,
     val min: Double? = null,
     val max: Double? = null,
+    val items: ParameterDescriptor? = null,
+    @SerialName("max_items") val maxItems: Int? = null,
 )
 
 @Serializable
@@ -208,12 +258,17 @@ private const val NoReasoningEffort = "none"
 
 private const val TOOLS_PARAMETER = "tools"
 private const val AudioModality = "audio"
+private const val SpeechModality = "speech"
+private const val TranscriptionModality = "transcription"
 private const val ImageModality = "image"
 private const val FileModality = "file"
 private const val TextModality = "text"
 private const val VideoModality = "video"
 private const val VideoGenerationEndpoint = "/api/v1/videos"
 private const val ImageGenerationEndpoint = "/api/v1/images"
+private const val AudioSpeechEndpoint = "/api/v1/audio/speech"
+private const val AudioTranscriptionEndpoint = "/api/v1/audio/transcriptions"
+private const val TimestampGranularitiesParameter = "timestamp_granularities"
 private const val InputReferencesParameter = "input_references"
 private const val ImageCountParameter = "n"
 internal const val ImageOutputFormatParameter = "output_format"
@@ -241,6 +296,23 @@ private val ExcludedImageParameters = setOf(
     "markup",
     "provider",
 )
+private val ExcludedAudioParameters = setOf(
+    "model",
+    "input",
+    "file",
+    "input_audio",
+    "prompt",
+    "provider",
+    "user",
+    "session_id",
+    "trace",
+    "stream_format",
+    "output_delivery",
+    "input_references",
+    "separate_tracks",
+)
+private val ExcludedTranscriptionParameters = setOf("response_format", "timestamp_granularities", "diarize")
+private val UnsupportedAudioEndpointParts = listOf("realtime", "music")
 
 /** The `native_tools` key that marks an endpoint which runs web search itself. */
 private const val NativeWebSearchTool = "openrouter:web_search"
@@ -261,6 +333,17 @@ private class VideoModelsPage(
 @Serializable
 private class ImageModelsPage(
     val data: List<JsonElement> = emptyList(),
+)
+
+@Serializable
+private class AudioModelsPage(
+    val data: List<JsonElement> = emptyList(),
+)
+
+@Serializable
+private class AudioGenerationModelMetadata(
+    val id: String,
+    val name: String = "",
 )
 
 @Serializable
@@ -343,6 +426,7 @@ private class WebSearchModePricing(
 enum class OutputModality(val queryValue: String) {
     All("all"),
     Transcription("transcription"),
+    Speech("speech"),
     Image("image"),
     Video("video"),
 }
@@ -387,7 +471,7 @@ class ModelsRepository(
         loadModels(fetchCatalog(output), output)
 
     private suspend fun loadModels(catalog: CatalogFetch, output: OutputModality): List<OpenRouterModel> {
-        val models = catalog.models
+        val models = filterCatalogModels(catalog.models, output)
         if (output == OutputModality.Image) {
             val generalById = models.associateBy { it.id }
             return fetchImageGenerationModels().mapNotNull { dedicated ->
@@ -410,6 +494,20 @@ class ModelsRepository(
             if (!model.hasVideoGenerationSignals) return@mapNotNull null
             val capabilities = dedicatedModels[model.id] ?: return@mapNotNull null
             model.copy(videoGeneration = capabilities)
+        }
+    }
+
+    private fun filterCatalogModels(
+        models: List<OpenRouterModel>,
+        output: OutputModality,
+    ): List<OpenRouterModel> = models.filterNot { model ->
+        model.isUnsupportedAudioModel
+    }.filter { model ->
+        when (output) {
+            OutputModality.All -> true
+            OutputModality.Speech -> model.supportsSpeechGeneration
+            OutputModality.Transcription -> model.supportsAudioTranscription
+            OutputModality.Image, OutputModality.Video -> true
         }
     }
 
@@ -455,15 +553,31 @@ class ModelsRepository(
         } catch (_: SerializationException) {
             emptyList()
         }
+        val speechModels = try {
+            fetchAudioGenerationModels(SpeechModelsUrl, AudioSpeechEndpoint)
+                .filter { it.supportsTextToSpeechGeneration }
+        } catch (_: IOException) {
+            emptyList()
+        } catch (_: SerializationException) {
+            emptyList()
+        }
+        val transcriptionModels = try {
+            fetchAudioGenerationModels(TranscriptionModelsUrl, AudioTranscriptionEndpoint)
+                .filter { it.supportsAudioTranscription }
+        } catch (_: IOException) {
+            emptyList()
+        } catch (_: SerializationException) {
+            emptyList()
+        }
         val merged = LinkedHashMap<String, OpenRouterModel>()
         models.forEach { merged[it.id] = it }
-        val catalogIds = models.mapTo(HashSet()) { it.id }
-        (imageModels + videoModels).forEach { dedicated ->
+        val catalogIds = allCatalog.models.mapTo(HashSet()) { it.id }
+        (imageModels + videoModels + speechModels + transcriptionModels).forEach { dedicated ->
             if (allCatalog.authenticated && dedicated.id !in catalogIds) return@forEach
             val existing = merged[dedicated.id]
             merged[dedicated.id] = existing?.mergedWithGenerationMetadata(dedicated) ?: dedicated
         }
-        return merged.values.toList()
+        return filterCatalogModels(merged.values.toList(), OutputModality.All)
     }
 
     /**
@@ -618,6 +732,28 @@ class ModelsRepository(
         }
     }
 
+    private suspend fun fetchAudioGenerationModels(
+        url: String,
+        endpoint: String,
+    ): List<OpenRouterModel> {
+        val body = transport.get(url, bearerToken = null)
+        val page = json.decodeFromString<AudioModelsPage>(body)
+        return page.data.map { element ->
+            val metadata = json.decodeFromJsonElement(AudioGenerationModelMetadata.serializer(), element)
+            val capabilities = json.decodeFromJsonElement(AudioGenerationCapabilities.serializer(), element)
+            OpenRouterModel(
+                id = metadata.id,
+                name = metadata.name,
+                architecture = ModelArchitecture(
+                    inputModalities = capabilities.inputModalities.map { it.type }.distinct(),
+                    outputModalities = capabilities.outputModalities.map { it.type }.distinct(),
+                ),
+                endpoints = listOf(endpoint),
+                audioGeneration = capabilities,
+            )
+        }
+    }
+
     private fun OpenRouterModel.mergedWithGenerationMetadata(other: OpenRouterModel): OpenRouterModel = copy(
         name = name.ifBlank { other.name },
         supportedParameters = supportedParameters.ifEmpty { other.supportedParameters },
@@ -629,6 +765,7 @@ class ModelsRepository(
         endpoints = (endpoints + other.endpoints).distinct(),
         videoGeneration = other.videoGeneration ?: videoGeneration,
         imageGeneration = other.imageGeneration ?: imageGeneration,
+        audioGeneration = other.audioGeneration ?: audioGeneration,
     )
 
     private suspend fun fetchVideoGenerationCapabilities(): Map<String, VideoGenerationCapabilities> {
@@ -693,6 +830,8 @@ class ModelsRepository(
         const val WebSearchModesUrl = "https://openrouter.ai/api/v1/tools/openrouter:web_search"
         const val ImageModelsUrl = "https://openrouter.ai/api/v1/images/models"
         const val VideoModelsUrl = "https://openrouter.ai/api/v1/videos/models"
+        const val SpeechModelsUrl = "https://openrouter.ai/api/v1/audio/speech/models"
+        const val TranscriptionModelsUrl = "https://openrouter.ai/api/v1/audio/transcriptions/models"
 
         const val PageSize = 1000
         const val MaxPages = 10

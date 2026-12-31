@@ -90,6 +90,7 @@ class SettingsRepository(
     private fun favoriteKey(output: OutputModality): String = when (output) {
         OutputModality.All -> KeyFavoriteModelIds
         OutputModality.Transcription -> KeyFavoriteTranscriptionModelIds
+        OutputModality.Speech -> KeyFavoriteSpeechModelIds
         OutputModality.Video -> KeyFavoriteVideoModelIds
         OutputModality.Image -> KeyFavoriteImageModelIds
     }
@@ -97,6 +98,7 @@ class SettingsRepository(
     private fun recentKey(output: OutputModality): String = when (output) {
         OutputModality.All -> KeyRecentModelIds
         OutputModality.Transcription -> KeyRecentTranscriptionModelIds
+        OutputModality.Speech -> KeyRecentSpeechModelIds
         OutputModality.Video -> KeyRecentVideoModelIds
         OutputModality.Image -> KeyRecentImageModelIds
     }
@@ -338,6 +340,13 @@ class SettingsRepository(
         saveModelEntry(KeyModelImageSettings, modelId, settings, ModelImageSettings.serializer())
     }
 
+    fun loadModelAudioSettings(modelId: String): ModelAudioSettings =
+        loadMap(KeyModelAudioSettings, ModelAudioSettings.serializer())[modelId] ?: ModelAudioSettings()
+
+    fun saveModelAudioSettings(modelId: String, settings: ModelAudioSettings) {
+        saveModelEntry(KeyModelAudioSettings, modelId, settings, ModelAudioSettings.serializer())
+    }
+
     /**
      * Returns the provider tag picked for the model [modelId], or null when none is picked, so OpenRouter chooses the
      * provider. The tag is kept even when the model no longer lists that provider.
@@ -437,6 +446,8 @@ class SettingsRepository(
         private const val KeyRecentModelIds = "recent_model_ids"
         private const val KeyFavoriteTranscriptionModelIds = "favorite_transcription_model_ids"
         private const val KeyRecentTranscriptionModelIds = "recent_transcription_model_ids"
+        private const val KeyFavoriteSpeechModelIds = "favorite_speech_model_ids"
+        private const val KeyRecentSpeechModelIds = "recent_speech_model_ids"
         private const val KeyFavoriteVideoModelIds = "favorite_video_model_ids"
         private const val KeyRecentVideoModelIds = "recent_video_model_ids"
         private const val KeyFavoriteImageModelIds = "favorite_image_model_ids"
@@ -470,6 +481,7 @@ class SettingsRepository(
         private const val KeyModelSampling = "model_sampling"
         private const val KeyModelVideoSettings = "model_video_settings"
         private const val KeyModelImageSettings = "model_image_settings"
+        private const val KeyModelAudioSettings = "model_audio_settings"
         private const val KeyModelProvider = "model_provider"
         private const val KeyInputDrafts = "input_drafts"
         private const val KeyOpenChatId = "open_chat_id"
@@ -493,6 +505,11 @@ data class ModelVideoSettings(
 
 @Serializable
 data class ModelImageSettings(
+    val values: Map<String, String> = emptyMap(),
+)
+
+@Serializable
+data class ModelAudioSettings(
     val values: Map<String, String> = emptyMap(),
 )
 

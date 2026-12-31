@@ -9,8 +9,10 @@ import com.example.aichat.data.settings.testSecretCipher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -1110,6 +1112,11 @@ class ModelsRepositoryTest {
                     "output_modalities":[{"type":"image"}]
                 }]}"""
                 url == VIDEO_MODELS_URL -> """{"data":[]}"""
+                url == SPEECH_MODELS_URL -> """{"data":[{
+                    "id":"a/excluded","name":"Excluded speech","input_modalities":[{"type":"text"}],
+                    "output_modalities":[{"type":"speech"}]
+                }]}"""
+                url == TRANSCRIPTION_MODELS_URL -> """{"data":[]}"""
                 url.startsWith(USER_URL) && url.contains("output_modalities=image") ->
                     throw IOException("image catalog unavailable")
                 url.startsWith(USER_URL) && url.contains("output_modalities=all") ->
@@ -1237,6 +1244,335 @@ class ModelsRepositoryTest {
         assertNull(models[1].imageGeneration)
         assertEquals(1, transport.requests.count { it.url == IMAGE_MODELS_URL })
         assertEquals(1, transport.requests.count { it.url == VIDEO_MODELS_URL })
+    }
+
+    @Test
+    fun audioCatalogIoFailurePreservesGeneralAndTranscriptionModels() {
+        val transport = FakeTransport { url, _ ->
+            when {
+                url == SPEECH_MODELS_URL -> throw IOException("offline")
+                url == TRANSCRIPTION_MODELS_URL -> """{"data":[{
+                    "id":"a/transcription","input_modalities":[{"type":"audio"}],
+                    "output_modalities":[{"type":"transcription"}]
+                }]}"""
+                url == IMAGE_MODELS_URL || url == VIDEO_MODELS_URL -> """{"data":[]}"""
+                url.contains("output_modalities=all") && url.contains("offset=0") -> """{"data":[
+                    {"id":"a/chat"},
+                    {"id":"a/general-speech","architecture":{"input_modalities":["text"],
+                        "output_modalities":["speech"]},"endpoints":["/api/v1/audio/speech"]}
+                ]}"""
+                else -> catalogJson()
+            }
+        }
+
+        val models = runBlocking {
+            ModelsRepository(settings, transport).loadModelsWithGenerationCapabilities()
+        }
+
+        assertEquals(listOf("a/chat", "a/general-speech", "a/transcription"), models.map { it.id })
+        assertEquals(true, models[1].supportsSpeechGeneration)
+        assertNull(models[1].audioGeneration)
+    }
+
+    @Test
+    fun audioCatalogSerializationFailurePreservesGeneralAndSpeechModels() {
+        val transport = FakeTransport { url, _ ->
+            when {
+                url == SPEECH_MODELS_URL -> """{"data":[{
+                    "id":"a/speech","input_modalities":[{"type":"text"}],
+                    "output_modalities":[{"type":"speech"}]
+                }]}"""
+                url == TRANSCRIPTION_MODELS_URL -> "not json"
+                url == IMAGE_MODELS_URL || url == VIDEO_MODELS_URL -> """{"data":[]}"""
+                url.contains("output_modalities=all") && url.contains("offset=0") -> """{"data":[
+                    {"id":"a/chat"},
+                    {"id":"a/general-transcription","architecture":{"input_modalities":["audio"],
+                        "output_modalities":["transcription"]},"endpoints":["/api/v1/audio/transcriptions"]}
+                ]}"""
+                else -> catalogJson()
+            }
+        }
+
+        val models = runBlocking {
+            ModelsRepository(settings, transport).loadModelsWithGenerationCapabilities()
+        }
+
+        assertEquals(listOf("a/chat", "a/general-transcription", "a/speech"), models.map { it.id })
+        assertEquals(true, models[1].supportsAudioTranscription)
+        assertNull(models[1].audioGeneration)
+    }
+
+    @Test
+    fun generationMergeReadsDedicatedAudioCatalogsAndPreservesGeneralMetadata() {
+        val transport = FakeTransport { url, _ ->
+            when {
+                url == SPEECH_MODELS_URL -> """{"data":[
+                    {"id":"a/shared","name":"Dedicated shared",
+                        "architecture":{"input_modalities":["audio"],"output_modalities":["audio"]},
+                        "input_modalities":[{"type":"text"}],"output_modalities":[{"type":"speech",
+                            "supported_parameters":{
+                                "voice":{"type":"enum","values":["alloy"],"default":"alloy"},
+                                "speed":{"type":"number","min":0.25,"max":4},
+                                "stream_format":{"type":"enum","values":["audio"]}
+                            }}]},
+                    {"id":"a/speech","name":"Speech only",
+                        "architecture":{"input_modalities":["audio"],"output_modalities":["audio"]},
+                        "input_modalities":[{"type":"text"}],"output_modalities":[{"type":"speech",
+                            "supported_parameters":{"instructions":{"type":"string"}}}]}
+                ]}"""
+                url == TRANSCRIPTION_MODELS_URL -> """{"data":[{
+                    "id":"a/transcription","name":"Transcription","input_modalities":[{"type":"audio"}],
+                    "output_modalities":[{"type":"transcription","supported_parameters":{
+                        "response_format":{"type":"enum","values":["json","verbose_json"]},
+                        "timestamp_granularities":{"type":"array","items":{
+                            "type":"enum","values":["word","segment"]},"max_items":2},
+                        "diarize":{"type":"boolean"},
+                        "keyterms":{"type":"array","max_items":100},
+                        "file":{"type":"string"}
+                    }}]
+                }]}"""
+                url == IMAGE_MODELS_URL || url == VIDEO_MODELS_URL -> """{"data":[]}"""
+                url.contains("output_modalities=all") && url.contains("offset=0") -> """{"data":[
+                    {"id":"a/chat","name":"Chat","architecture":{"input_modalities":["text"],
+                        "output_modalities":["text"]},"endpoints":["/api/v1/chat"]},
+                    {"id":"a/shared","name":"General shared","supported_parameters":["tools"],
+                        "architecture":{"input_modalities":["text"],"output_modalities":["text"]},
+                        "endpoints":["/api/v1/chat"]}
+                ]}"""
+                else -> catalogJson()
+            }
+        }
+
+        val models = runBlocking {
+            ModelsRepository(settings, transport).loadModelsWithGenerationCapabilities()
+        }
+
+        assertEquals(listOf("a/chat", "a/shared", "a/speech", "a/transcription"), models.map { it.id })
+        val shared = models[1]
+        assertEquals("General shared", shared.name)
+        assertEquals(listOf("tools"), shared.supportedParameters)
+        assertEquals(listOf("/api/v1/chat", "/api/v1/audio/speech"), shared.endpoints)
+        assertEquals(true, shared.supportsTextToSpeechGeneration)
+        assertEquals(setOf("voice", "speed"), shared.audioParameters.keys)
+        assertNotNull(shared.audioGeneration)
+        val speech = models[2]
+        assertEquals(ModelArchitecture(listOf("text"), listOf("speech")), speech.architecture)
+        assertEquals(listOf("/api/v1/audio/speech"), speech.endpoints)
+        assertEquals(listOf("text"), speech.audioGeneration?.inputModalities?.map { it.type })
+        assertEquals(listOf("speech"), speech.audioGeneration?.outputModalities?.map { it.type })
+        val transcription = models[3]
+        assertEquals(ModelArchitecture(listOf("audio"), listOf("transcription")), transcription.architecture)
+        assertEquals(listOf("/api/v1/audio/transcriptions"), transcription.endpoints)
+        assertEquals(
+            setOf("keyterms"),
+            transcription.audioParameters.keys,
+        )
+        assertNull(transcription.audioParameters["response_format"])
+        assertNull(transcription.audioParameters["timestamp_granularities"])
+        assertNull(transcription.audioParameters["diarize"])
+        assertEquals(100, transcription.audioParameters["keyterms"]?.maxItems)
+        assertEquals(1, transport.requests.count { it.url == SPEECH_MODELS_URL })
+        assertEquals(1, transport.requests.count { it.url == TRANSCRIPTION_MODELS_URL })
+        assertEquals(
+            listOf(null, null),
+            transport.requests.filter { it.url == SPEECH_MODELS_URL || it.url == TRANSCRIPTION_MODELS_URL }
+                .map { it.bearerToken },
+        )
+    }
+
+    @Test
+    fun speechAndTranscriptionCatalogsFilterByLocalCapabilities() {
+        val transport = FakeTransport { url, _ ->
+            if (url.contains("offset=0")) {
+                """{"data":[
+                    {"id":"a/speech","architecture":{"input_modalities":["text"],"output_modalities":["speech"]},
+                        "endpoints":["/api/v1/audio/speech"]},
+                    {"id":"a/transcription","architecture":{"input_modalities":["audio"],
+                        "output_modalities":["transcription"]},"endpoints":["/api/v1/audio/transcriptions"]},
+                    {"id":"a/speech-wrong-endpoint","architecture":{"output_modalities":["speech"]},
+                        "endpoints":["/api/v1/chat"]},
+                    {"id":"a/transcription-no-input","architecture":{"input_modalities":["text"],
+                        "output_modalities":["transcription"]},"endpoints":["/api/v1/audio/transcriptions"]},
+                    {"id":"a/audio-output","architecture":{"output_modalities":["audio"]},
+                        "endpoints":["/api/v1/audio/speech"]},
+                    {"id":"a/text-audio-input","architecture":{"input_modalities":["text","audio"],
+                        "output_modalities":["text"]},"endpoints":["/api/v1/chat"]}
+                ]}"""
+            } else {
+                catalogJson()
+            }
+        }
+        val repository = ModelsRepository(settings, transport)
+
+        val speech = runBlocking { repository.loadModels(OutputModality.Speech) }
+        val transcription = runBlocking { repository.loadModels(OutputModality.Transcription) }
+
+        assertEquals(listOf("a/speech"), speech.map { it.id })
+        assertEquals(listOf("a/transcription"), transcription.map { it.id })
+        assertEquals(
+            "$PUBLIC_URL?output_modalities=speech&limit=1000&offset=0",
+            transport.requests.first().url,
+        )
+    }
+
+    @Test
+    fun allCatalogExcludesGeneralAudioRealtimeAndMusicButKeepsAudioInputTextModels() {
+        val transport = FakeTransport { url, _ ->
+            if (url.contains("offset=0")) {
+                """{"data":[
+                    {"id":"a/text-audio-input","architecture":{"input_modalities":["text","audio"],
+                        "output_modalities":["text"]},"endpoints":["/api/v1/chat"]},
+                    {"id":"a/general-audio","architecture":{"input_modalities":["text"],
+                        "output_modalities":["audio"]},"endpoints":["/api/v1/chat"]},
+                    {"id":"a/speech","architecture":{"input_modalities":["text"],"output_modalities":["speech"]},
+                        "endpoints":["/api/v1/audio/speech"]},
+                    {"id":"a/transcription","architecture":{"input_modalities":["audio"],
+                        "output_modalities":["transcription"]},"endpoints":["/api/v1/audio/transcriptions"]},
+                    {"id":"a/realtime","architecture":{"output_modalities":["text"]},
+                        "endpoints":["/api/v1/audio/realtime"]},
+                    {"id":"a/music","architecture":{"output_modalities":["text"]},
+                        "endpoints":["/api/v1/music"]},
+                    {"id":"a/speech-wrong-endpoint","architecture":{"input_modalities":["text"],
+                        "output_modalities":["speech"]},"endpoints":["/api/v1/batches"]},
+                    {"id":"a/transcription-wrong-endpoint","architecture":{"input_modalities":["audio"],
+                        "output_modalities":["transcription"]},"endpoints":["/api/v1/batches"]}
+                ]}"""
+            } else {
+                catalogJson()
+            }
+        }
+
+        val models = runBlocking { ModelsRepository(settings, transport).loadModels() }
+
+        assertEquals(listOf("a/text-audio-input", "a/speech", "a/transcription"), models.map { it.id })
+    }
+
+    @Test
+    fun audioGenerationDecodesFromItsSerializedModelFieldAndDefaultsToNull() {
+        val model = Json.Default.decodeFromString<OpenRouterModel>(
+            """{"id":"a/speech","audio_generation":{
+                "input_modalities":[{"type":"text"}],"output_modalities":[{"type":"speech"}]
+            }}""",
+        )
+
+        assertEquals(listOf("text"), model.audioGeneration?.inputModalities?.map { it.type })
+        assertEquals(listOf("speech"), model.audioGeneration?.outputModalities?.map { it.type })
+        assertNull(Json.Default.decodeFromString<OpenRouterModel>("""{"id":"a/plain"}""").audioGeneration)
+    }
+
+    @Test
+    fun audioArrayDescriptorsDecodeNestedItemsAndMaximumSize() {
+        val descriptor = Json.Default.decodeFromString<ParameterDescriptor>(
+            """{"type":"array","items":{"type":"enum","values":["word","segment"]},"max_items":2}""",
+        )
+
+        assertEquals(
+            ParameterDescriptor(
+                type = "array",
+                items = ParameterDescriptor(
+                    type = "enum",
+                    values = listOf(JsonPrimitive("word"), JsonPrimitive("segment")),
+                ),
+                maxItems = 2,
+            ),
+            descriptor,
+        )
+    }
+
+    @Test
+    fun dedicatedAudioRoutingUsesModalitiesAndEndpointsWithoutRequiringCapabilities() {
+        val speech = OpenRouterModel(
+            "a/speech",
+            architecture = ModelArchitecture(
+                inputModalities = listOf("text"),
+                outputModalities = listOf("speech"),
+            ),
+            endpoints = listOf("/api/v1/audio/speech"),
+        )
+        val transcription = OpenRouterModel(
+            "a/transcription",
+            architecture = ModelArchitecture(
+                inputModalities = listOf("audio"),
+                outputModalities = listOf("transcription"),
+            ),
+            endpoints = listOf("/api/v1/audio/transcriptions"),
+        )
+
+        assertEquals(true, speech.hasAudioGenerationSignals)
+        assertEquals(true, speech.supportsSpeechGeneration)
+        assertEquals(true, speech.supportsTextToSpeechGeneration)
+        assertEquals(false, speech.supportsAudioTranscription)
+        assertEquals(emptyMap<String, ParameterDescriptor>(), speech.audioParameters)
+        assertEquals(true, transcription.hasAudioGenerationSignals)
+        assertEquals(true, transcription.supportsAudioTranscription)
+        assertEquals(false, transcription.supportsSpeechGeneration)
+        assertEquals(false, speech.copy(endpoints = listOf("/api/v1/chat")).supportsSpeechGeneration)
+        assertEquals(
+            false,
+            transcription.copy(architecture = ModelArchitecture(listOf("text"), listOf("transcription")))
+                .supportsAudioTranscription,
+        )
+    }
+
+    @Test
+    fun audioParametersPreferTranscriptionAndFilterManagedKeys() {
+        val managed = listOf(
+            "model",
+            "input",
+            "file",
+            "input_audio",
+            "prompt",
+            "provider",
+            "user",
+            "session_id",
+            "trace",
+            "stream_format",
+            "output_delivery",
+            "input_references",
+            "separate_tracks",
+        ).associateWith { ParameterDescriptor() }
+        val speechParameters = managed + mapOf(
+            "voice" to ParameterDescriptor(type = "enum"),
+            "instructions" to ParameterDescriptor(type = "string"),
+            "response_format" to ParameterDescriptor(type = "enum"),
+            "speed" to ParameterDescriptor(type = "number"),
+            "timestamp_granularities" to ParameterDescriptor(type = "array"),
+        )
+        val transcriptionParameters = managed + mapOf(
+            "response_format" to ParameterDescriptor(type = "enum"),
+            "timestamp_granularities" to ParameterDescriptor(type = "array"),
+            "diarize" to ParameterDescriptor(type = "boolean"),
+            "keyterms" to ParameterDescriptor(type = "array"),
+        )
+        val speech = OpenRouterModel(
+            "a/speech",
+            architecture = ModelArchitecture(listOf("text"), listOf("speech")),
+            endpoints = listOf("/api/v1/audio/speech"),
+            audioGeneration = AudioGenerationCapabilities(
+                outputModalities = listOf(
+                    ModalityDescriptor(type = "speech", supportedParameters = speechParameters),
+                ),
+            ),
+        )
+        val both = speech.copy(
+            architecture = ModelArchitecture(
+                inputModalities = listOf("text", "audio"),
+                outputModalities = listOf("speech", "transcription"),
+            ),
+            endpoints = listOf("/api/v1/audio/speech", "/api/v1/audio/transcriptions"),
+            audioGeneration = AudioGenerationCapabilities(
+                outputModalities = listOf(
+                    ModalityDescriptor(type = "speech", supportedParameters = speechParameters),
+                    ModalityDescriptor(type = "transcription", supportedParameters = transcriptionParameters),
+                ),
+            ),
+        )
+
+        assertEquals(setOf("voice", "instructions", "response_format", "speed"), speech.audioParameters.keys)
+        assertEquals(
+            setOf("keyterms"),
+            both.audioParameters.keys,
+        )
     }
 
     @Test
@@ -1691,6 +2027,8 @@ class ModelsRepositoryTest {
         const val BASE_URL = "https://openrouter.ai/api/v1"
         const val IMAGE_MODELS_URL = "https://openrouter.ai/api/v1/images/models"
         const val VIDEO_MODELS_URL = "https://openrouter.ai/api/v1/videos/models"
+        const val SPEECH_MODELS_URL = "https://openrouter.ai/api/v1/audio/speech/models"
+        const val TRANSCRIPTION_MODELS_URL = "https://openrouter.ai/api/v1/audio/transcriptions/models"
         const val WEB_SEARCH_MODES_URL = "https://openrouter.ai/api/v1/tools/openrouter:web_search"
         const val WEB_SEARCH_MODES_JSON =
             """{"data":{"engines":[{"id":"exa","default_mode":"auto","pricing":[{"mode":"auto"}]}]}}"""

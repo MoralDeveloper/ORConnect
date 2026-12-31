@@ -106,6 +106,7 @@ data class ChatMessage(
     /** Videos sent with a user message, as references to their files in [ChatAttachments]. */
     val videos: List<String> = emptyList(),
     val generatedVideos: List<String> = emptyList(),
+    val generatedAudios: List<String> = emptyList(),
     /**
      * The preview of each video in [videos], in the same order, as a reference to a JPEG file. It is the thumbnail the
      * input showed for the video, and a saved chat shows it in place of the video. Null for a video without a preview.

@@ -168,6 +168,20 @@ class ChatHistoryRepositoryTest {
     }
 
     @Test
+    fun generatedAudioIsSavedAndDeletedWithItsChat() {
+        val audio = attachments.save("audio/wav", byteArrayOf(1, 2, 3))
+        val repository = repository()
+        val message = ChatMessage(ChatRole.ASSISTANT, "", generatedAudios = listOf(audio))
+        repository.saveChat(SavedChat("chat-1", "Generated", listOf(message)))
+
+        assertEquals(listOf(audio), repository.loadChat("chat-1")!!.messages.single().generatedAudios)
+
+        repository.deleteChat("chat-1")
+
+        assertNull(attachments.read(audio))
+    }
+
+    @Test
     fun theMostRecentlySavedChatComesFirst() {
         val repository = repository()
         repository.saveChat(chat("first"))

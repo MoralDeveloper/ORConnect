@@ -32,13 +32,22 @@ class AudioPlaybackControllerLifecycleTest {
         verifyRestoration(pauseBeforeRecreation = true)
     }
 
-    private fun verifyRestoration(pauseBeforeRecreation: Boolean) {
+    @Test
+    fun generatedAudioSurvivesActivityRecreation() {
+        verifyRestoration(pauseBeforeRecreation = false, generated = true)
+    }
+
+    private fun verifyRestoration(pauseBeforeRecreation: Boolean, generated: Boolean = false) {
         val attachments = ChatAttachments(context.filesDir)
         val reference = attachments.save("audio/wav", byteArrayOf(1, 2, 3))
         val uri = attachments.playableUri(reference)!!
-        val messages = listOf(
-            ChatMessage(ChatRole.USER, "Audio", audios = listOf(reference), audioNames = listOf("one.wav")),
-        )
+        val messages = if (generated) {
+            listOf(ChatMessage(ChatRole.ASSISTANT, "", generatedAudios = listOf(reference)))
+        } else {
+            listOf(
+                ChatMessage(ChatRole.USER, "Audio", audios = listOf(reference), audioNames = listOf("one.wav")),
+            )
+        }
         val players = mutableListOf<AudioPlaybackControllerTest.FakePlayer>()
         lateinit var controller: AudioPlaybackController
         fun setAudioContent() {

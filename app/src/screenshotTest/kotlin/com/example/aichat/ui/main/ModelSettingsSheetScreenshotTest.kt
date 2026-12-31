@@ -3,16 +3,22 @@ package com.example.aichat.ui.main
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.example.aichat.R
+import com.example.aichat.data.models.AudioGenerationCapabilities
+import com.example.aichat.data.models.ModalityDescriptor
+import com.example.aichat.data.models.ModelArchitecture
 import com.example.aichat.data.models.ModelProvider
+import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.data.models.ParameterDescriptor
 import com.example.aichat.data.settings.FileParserEngine
 import com.example.aichat.data.settings.ModelSamplingSettings
@@ -462,6 +468,78 @@ fun ModelSettingsPngImageParametersLandscape() {
     }
 }
 
+private val SampleSpeechAudioModel = OpenRouterModel(
+    id = "speech-model",
+    architecture = ModelArchitecture(
+        inputModalities = listOf("text"),
+        outputModalities = listOf("speech"),
+    ),
+    endpoints = listOf("/api/v1/audio/speech"),
+    audioGeneration = AudioGenerationCapabilities(
+        inputModalities = listOf(ModalityDescriptor(type = "text")),
+        outputModalities = listOf(
+            ModalityDescriptor(
+                type = "speech",
+                supportedParameters = mapOf(
+                    "voice" to ParameterDescriptor(
+                        type = "enum",
+                        values = listOf(JsonPrimitive("alloy"), JsonPrimitive("nova")),
+                    ),
+                    "speed" to ParameterDescriptor(type = "range", min = 0.7, max = 1.2),
+                    "instructions" to ParameterDescriptor(type = "unknown"),
+                    "response_format" to ParameterDescriptor(
+                        type = "enum",
+                        values = listOf(JsonPrimitive("mp3"), JsonPrimitive("wav")),
+                    ),
+                ),
+            ),
+        ),
+    ),
+)
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun ModelSettingsAudioParametersPortrait() {
+    AIChatTheme {
+        ModelSettingsOnScreen(
+            audioModel = SampleSpeechAudioModel,
+            audioParameterValues = mapOf(
+                "voice" to "alloy",
+                "speed" to "1.1",
+                "instructions" to "Warm and friendly",
+                "response_format" to "mp3",
+            ),
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun ModelSettingsAudioParametersLandscape() {
+    AIChatTheme {
+        ModelSettingsOnScreen(
+            audioModel = SampleSpeechAudioModel,
+            audioParameterValues = mapOf("voice" to "alloy", "speed" to "1.1"),
+            scrollToEnd = true,
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun ModelSettingsAudioVoiceMenuPortrait() {
+    AIChatTheme {
+        ModelSettingsOnScreen(
+            audioModel = SampleSpeechAudioModel,
+            audioParameterValues = mapOf("voice" to "alloy"),
+            openAudioParameter = "voice",
+        )
+    }
+}
+
 // Places the sheet panel at the end edge, as the dialog does on screen.
 @Composable
 private fun ModelSettingsOnScreen(
@@ -485,7 +563,15 @@ private fun ModelSettingsOnScreen(
     imageParameters: Map<String, ParameterDescriptor> = emptyMap(),
     imageParameterValues: Map<String, String> = emptyMap(),
     openImageParameter: String? = null,
+    audioModel: OpenRouterModel? = null,
+    audioParameterValues: Map<String, String> = emptyMap(),
+    openAudioParameter: String? = null,
+    scrollToEnd: Boolean = false,
 ) {
+    val scrollState = rememberScrollState()
+    LaunchedEffect(scrollToEnd, scrollState.maxValue) {
+        if (scrollToEnd) scrollState.scrollTo(scrollState.maxValue)
+    }
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
         ModalSideSheetContent(headline = stringResource(R.string.model_settings), onCloseClick = {}) {
             ModelSettingsContent(
@@ -524,6 +610,12 @@ private fun ModelSettingsOnScreen(
                 onImageParameterChange = { _, _ -> },
                 openImageParameter = openImageParameter,
                 onOpenImageParameterChange = {},
+                audioModel = audioModel,
+                audioParameterValues = audioParameterValues,
+                onAudioParameterChange = { _, _ -> },
+                openAudioParameter = openAudioParameter,
+                onOpenAudioParameterChange = {},
+                scrollState = scrollState,
             )
         }
     }

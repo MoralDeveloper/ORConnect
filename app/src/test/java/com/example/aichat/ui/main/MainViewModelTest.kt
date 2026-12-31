@@ -4,7 +4,11 @@ import android.content.Context
 import android.net.Uri
 import android.os.Looper
 import androidx.lifecycle.SavedStateHandle
+import com.example.aichat.data.audio.AudioGenerationService
 import com.example.aichat.data.audio.AudioRecorder
+import com.example.aichat.data.audio.AudioSpeechRequest
+import com.example.aichat.data.audio.AudioSpeechResult
+import com.example.aichat.data.audio.AudioTranscriptionRequest
 import com.example.aichat.data.audio.AudioTranscriptionService
 import com.example.aichat.data.chat.ChatAttachments
 import com.example.aichat.data.chat.ChatHistoryRepository
@@ -19,6 +23,7 @@ import com.example.aichat.data.chat.SavedChat
 import com.example.aichat.data.image.ImageGenerationRequest
 import com.example.aichat.data.image.ImageGenerationResult
 import com.example.aichat.data.image.ImageGenerationService
+import com.example.aichat.data.models.AudioGenerationCapabilities
 import com.example.aichat.data.models.ImageGenerationCapabilities
 import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.models.ModelArchitecture
@@ -33,6 +38,7 @@ import com.example.aichat.data.settings.DefaultWebFetchMaxContentTokens
 import com.example.aichat.data.settings.DefaultWebFetchMaxUses
 import com.example.aichat.data.settings.FileParserEngine
 import com.example.aichat.data.settings.MaxWebSearchResults
+import com.example.aichat.data.settings.ModelAudioSettings
 import com.example.aichat.data.settings.ModelImageSettings
 import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.data.settings.SettingsRepository
@@ -46,6 +52,7 @@ import com.example.aichat.data.video.VideoGenerationRequest
 import com.example.aichat.data.video.VideoGenerationService
 import com.example.aichat.data.video.VideoJob
 import com.example.aichat.data.video.VideoJobStatus
+import com.example.aichat.ui.audio.AudioGenerationError
 import com.example.aichat.ui.components.pngBytes
 import com.example.aichat.ui.components.pngDataUrl
 import com.example.aichat.ui.generation.GenerationParameterErrorReason
@@ -60,11 +67,20 @@ import com.example.aichat.ui.reply.toJson
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -111,6 +127,7 @@ class MainViewModelTest {
         readMedia: (Uri) -> MediaRead = { uri -> readyPicture("${uri.lastPathSegment}") },
         videoService: VideoGenerationService? = null,
         imageService: ImageGenerationService? = null,
+        audioService: AudioGenerationService? = null,
         savedStateHandle: SavedStateHandle = SavedStateHandle(),
         videoPollDelay: suspend (Long) -> Unit = {},
         transcriptionService: AudioTranscriptionService? = null,
@@ -128,6 +145,7 @@ class MainViewModelTest {
         imageDispatcher = Dispatchers.Unconfined,
         videoService = videoService,
         imageService = imageService,
+        audioService = audioService,
         savedStateHandle = savedStateHandle,
         videoWorkDispatcher = Dispatchers.Unconfined,
         videoPollDelay = videoPollDelay,
@@ -135,6 +153,17 @@ class MainViewModelTest {
         recordingDirectory = recordingDirectory,
         recorderFactory = recorderFactory,
     )
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun withControlledMain(block: (TestCoroutineScheduler) -> Unit) {
+        val dispatcher = StandardTestDispatcher()
+        Dispatchers.setMain(dispatcher)
+        try {
+            block(dispatcher.scheduler)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
 
     private fun newVoiceViewModel(
         recorder: AudioRecorder,
@@ -3883,6 +3912,783 @@ class MainViewModelTest {
         assertNull(viewModel.uiState.value.replyError)
     }
 
+    @Test
+    fun speechSendUsesDedicatedServiceAndPersistsPlayableAudio() {
+        val bytes = byteArrayOf(1, 2, 3, 4)
+        val service = FakeAudioGenerationService().apply {
+            speechResult = AudioSpeechResult(bytes, "audio/mpeg")
+        }
+        val viewModel = newViewModel(audioService = service)
+        viewModel.onModelSelect(SPEECH_GENERATION)
+        viewModel.onAudioParameterChange("voice", "alloy")
+        viewModel.onAudioParameterChange("speed", "1.5")
+        viewModel.onInputChange("  Read this  ")
+
+        viewModel.onSend()
+
+        val call = service.speechCalls.single()
+        assertEquals("sk-test", call.first)
+        assertEquals(SPEECH_GENERATION.id, call.second.model)
+        assertEquals("Read this", call.second.input)
+        assertEquals(
+            mapOf("voice" to JsonPrimitive("alloy"), "speed" to JsonPrimitive(1.5)),
+            call.second.parameters,
+        )
+        assertTrue(service.transcriptionCalls.isEmpty())
+        assertTrue(chatService.requests.isEmpty())
+        val messages = viewModel.uiState.value.messages
+        assertEquals(ChatMessage(ChatRole.USER, "Read this"), messages.first())
+        val assistant = messages.last()
+        assertEquals(ChatRole.ASSISTANT, assistant.role)
+        assertEquals("", assistant.content)
+        val reference = assistant.generatedAudios.single()
+        assertArrayEquals(bytes, attachments.read(reference))
+        assertEquals("data:audio/mpeg;base64,AQIDBA==", dataUrlOf(reference))
+        assertEquals(messages, savedMessagesOf(viewModel.uiState.value.currentChatId!!))
+
+        val reloaded = newViewModel(audioService = service)
+
+        assertEquals(messages, reloaded.uiState.value.messages)
+        assertArrayEquals(bytes, attachments.read(reloaded.uiState.value.messages.last().generatedAudios.single()))
+    }
+
+    @Test
+    fun transcriptionSendUsesExactAudioPromptAndParameters() {
+        val bytes = byteArrayOf(9, 8, 7)
+        val service = FakeAudioGenerationService()
+        val viewModel = newViewModel(
+            audioService = service,
+            readMedia = {
+                ready(
+                    "data:audio/mpeg;base64,${Base64.getEncoder().encodeToString(bytes)}",
+                    name = "original clip.mp3",
+                )
+            },
+        )
+        viewModel.onModelSelect(TRANSCRIPTION)
+        viewModel.onAudioParameterChange("language", "en")
+        viewModel.onMediaSelected(listOf(Uri.parse("content://picked/audio")))
+        viewModel.onInputChange("  Transcribe exactly  ")
+
+        viewModel.onSend()
+
+        val call = service.transcriptionCalls.single()
+        assertEquals("sk-test", call.first)
+        val request = call.second
+        assertEquals(TRANSCRIPTION.id, request.model)
+        assertEquals("Transcribe exactly", request.prompt)
+        assertArrayEquals(bytes, request.audio.bytes)
+        assertEquals("audio/mpeg", request.audio.mimeType)
+        assertEquals("mp3", request.audio.format)
+        assertEquals("original clip.mp3", request.audio.name)
+        assertEquals(
+            mapOf("language" to JsonPrimitive("en")),
+            request.parameters,
+        )
+        assertTrue(service.speechCalls.isEmpty())
+        assertTrue(chatService.requests.isEmpty())
+        val messages = viewModel.uiState.value.messages
+        val user = messages.first()
+        assertEquals("Transcribe exactly", user.content)
+        assertEquals(listOf("original clip.mp3"), user.audioNames)
+        assertArrayEquals(bytes, attachments.read(user.audios.single()))
+        assertEquals("Transcribed text", messages.last().content)
+        assertEquals(messages, savedMessagesOf(viewModel.uiState.value.currentChatId!!))
+    }
+
+    @Test
+    fun audioOnlyTranscriptionSendNeedsNoPrompt() {
+        val service = FakeAudioGenerationService()
+        val viewModel = newViewModel(
+            audioService = service,
+            readMedia = { ready("data:audio/wav;base64,AQID", name = "clip.wav") },
+        )
+        viewModel.onModelSelect(TRANSCRIPTION)
+        viewModel.onMediaSelected(listOf(Uri.parse("content://picked/audio")))
+
+        viewModel.onSend()
+
+        val request = service.transcriptionCalls.single().second
+        assertEquals("", request.prompt)
+        assertEquals("wav", request.audio.format)
+        assertEquals("clip.wav", request.audio.name)
+        assertEquals("", viewModel.uiState.value.messages.first().content)
+        assertEquals("Transcribed text", viewModel.uiState.value.messages.last().content)
+        assertEquals("clip.wav", viewModel.uiState.value.chats.single().title)
+        assertTrue(chatService.requests.isEmpty())
+    }
+
+    @Test
+    fun transcriptionTakesPriorityWhenModelAlsoGeneratesSpeech() {
+        val service = FakeAudioGenerationService()
+        val viewModel = newViewModel(
+            audioService = service,
+            readMedia = { ready("data:audio/wav;base64,AQID", name = "clip.wav") },
+        )
+        viewModel.onModelSelect(dualAudioModel())
+        viewModel.onMediaSelected(listOf(Uri.parse("content://picked/audio")))
+        viewModel.onInputChange("Transcribe")
+
+        viewModel.onSend()
+
+        assertEquals(1, service.transcriptionCalls.size)
+        assertTrue(service.speechCalls.isEmpty())
+        assertTrue(chatService.requests.isEmpty())
+    }
+
+    @Test
+    fun transcriptionSendRejectsWrongAttachmentCountsAndTypes() {
+        val service = FakeAudioGenerationService()
+        val viewModel = newViewModel(audioService = service)
+        val first = Uri.parse("content://picked/first")
+        val second = Uri.parse("content://picked/second")
+        viewModel.onModelSelect(TRANSCRIPTION)
+        viewModel.onInputChange("Transcribe")
+
+        viewModel.onSend()
+
+        assertEquals(ReplyError.TranscriptionMediaNotSupported, viewModel.uiState.value.replyError)
+        viewModel.onMediaSelected(listOf(first, second))
+        viewModel.onSend()
+        assertEquals(ReplyError.TranscriptionMediaNotSupported, viewModel.uiState.value.replyError)
+        viewModel.onMediaRemoved(second)
+        viewModel.onSend()
+
+        assertEquals(ReplyError.TranscriptionMediaNotSupported, viewModel.uiState.value.replyError)
+        assertEquals("Transcribe", viewModel.uiState.value.inputText)
+        assertEquals(listOf(first), viewModel.uiState.value.pickedMedia)
+        assertTrue(service.transcriptionCalls.isEmpty())
+        assertTrue(chatService.requests.isEmpty())
+    }
+
+    @Test
+    fun speechSendRejectsAttachmentsWithoutARequest() {
+        val service = FakeAudioGenerationService()
+        val viewModel = newViewModel(audioService = service)
+        val picked = Uri.parse("content://picked/image")
+        viewModel.onModelSelect(SPEECH_GENERATION)
+        viewModel.onMediaSelected(listOf(picked))
+        viewModel.onInputChange("Read this")
+
+        viewModel.onSend()
+
+        val state = viewModel.uiState.value
+        assertEquals(ReplyError.SpeechMediaNotSupported, state.replyError)
+        assertEquals("Read this", state.inputText)
+        assertEquals(listOf(picked), state.pickedMedia)
+        assertTrue(state.messages.isEmpty())
+        assertTrue(service.speechCalls.isEmpty())
+        assertTrue(chatService.requests.isEmpty())
+    }
+
+    @Test
+    fun refreshRestoresDedicatedAudioMetadataAndFilteredSettings() {
+        val speechModelsUrl = "https://openrouter.ai/api/v1/audio/speech/models"
+        val requests = mutableListOf<String>()
+        val transport = object : ModelsTransport {
+            override suspend fun get(url: String, bearerToken: String?): String {
+                requests += url
+                return when (url) {
+                    speechModelsUrl -> """
+                        {"data":[{
+                          "id":"test/dedicated-speech",
+                          "name":"Refreshed speech",
+                          "input_modalities":[{"type":"text"}],
+                          "output_modalities":[{
+                            "type":"speech",
+                            "supported_parameters":{
+                              "voice":{"type":"enum","values":["alloy","verse"]},
+                              "speed":{"type":"number","min":0.25,"max":4.0}
+                            }
+                          }]
+                        }]}
+                    """.trimIndent()
+                    "https://openrouter.ai/api/v1/audio/transcriptions/models",
+                    "https://openrouter.ai/api/v1/images/models",
+                    "https://openrouter.ai/api/v1/videos/models" -> EmptyCatalog
+                    else -> """
+                        {"data":[{
+                          "id":"test/dedicated-speech",
+                          "name":"Saved speech",
+                          "architecture":{
+                            "input_modalities":["text"],
+                            "output_modalities":["speech"]
+                          },
+                          "endpoints":["/api/v1/audio/speech"]
+                        }]}
+                    """.trimIndent()
+                }
+            }
+        }
+        settings.saveSelectedModel(SPEECH_GENERATION.copy(audioGeneration = null))
+        settings.saveSelectedModelFromCatalog(false)
+        settings.saveModelAudioSettings(
+            SPEECH_GENERATION.id,
+            ModelAudioSettings(
+                mapOf("voice" to " alloy ", "speed" to "99", "undeclared" to "ignored"),
+            ),
+        )
+
+        val viewModel = newViewModel(
+            settingsRepository = settings,
+            modelsTransport = transport,
+        )
+
+        val selected = viewModel.uiState.value.selectedModel
+        assertNotNull(selected?.audioGeneration)
+        assertEquals(true, selected?.supportsTextToSpeechGeneration)
+        assertEquals(mapOf("voice" to "alloy"), viewModel.uiState.value.audioParameterValues)
+        assertNotNull(settings.loadSelectedModel()?.audioGeneration)
+        assertTrue(requests.contains(speechModelsUrl))
+    }
+
+    @Test
+    fun audioParametersAreFilteredSavedPerModelAndClearedOnRemove() {
+        settings.saveModelAudioSettings(
+            SPEECH_GENERATION.id,
+            ModelAudioSettings(
+                mapOf("voice" to " alloy ", "speed" to "99", "undeclared" to "ignored"),
+            ),
+        )
+        settings.saveSelectedModel(SPEECH_GENERATION)
+        settings.saveSelectedModelFromCatalog(true)
+        val service = FakeAudioGenerationService()
+        val restored = newViewModel(audioService = service)
+        assertEquals(mapOf("voice" to "alloy"), restored.uiState.value.audioParameterValues)
+        restored.onAudioParameterChange("speed", "1.25")
+        restored.onAudioParameterChange("undeclared", "ignored")
+        val expected = mapOf("voice" to "alloy", "speed" to "1.25")
+        assertEquals(expected, restored.uiState.value.audioParameterValues)
+        assertEquals(ModelAudioSettings(expected), settings.loadModelAudioSettings(SPEECH_GENERATION.id))
+        val other = SPEECH_GENERATION.copy(id = "test/other-speech")
+
+        restored.onModelSelect(other)
+
+        assertTrue(restored.uiState.value.audioParameterValues.isEmpty())
+        restored.onAudioParameterChange("voice", "verse")
+        restored.onModelSelect(SPEECH_GENERATION)
+        assertEquals(expected, restored.uiState.value.audioParameterValues)
+        val recreated = newViewModel(
+            SettingsRepository(preferences, testSecretCipher()),
+            audioService = service,
+        )
+        assertEquals(expected, recreated.uiState.value.audioParameterValues)
+        recreated.onModelRemove()
+        assertTrue(recreated.uiState.value.audioParameterValues.isEmpty())
+        recreated.onModelSelect(GPT)
+        recreated.onAudioParameterChange("voice", "alloy")
+        assertTrue(recreated.uiState.value.audioParameterValues.isEmpty())
+    }
+
+    @Test
+    fun audioParameterChangesAreRejectedWhileReplying() {
+        val service = FakeAudioGenerationService().apply {
+            speechBlock = { awaitCancellation() }
+        }
+        val viewModel = newViewModel(audioService = service)
+        viewModel.onModelSelect(SPEECH_GENERATION)
+        viewModel.onInputChange("Read this")
+        viewModel.onSend()
+        assertTrue(viewModel.uiState.value.replying)
+
+        viewModel.onAudioParameterChange("voice", "alloy")
+
+        assertTrue(viewModel.uiState.value.audioParameterValues.isEmpty())
+        assertTrue(settings.loadModelAudioSettings(SPEECH_GENERATION.id).values.isEmpty())
+        viewModel.onStopReply()
+        assertEquals(listOf(ChatMessage(ChatRole.USER, "Read this")), viewModel.uiState.value.messages)
+        assertFalse(viewModel.uiState.value.replying)
+    }
+
+    @Test
+    fun invalidAudioParameterKeepsInputAndReportsAudioGenerationError() {
+        val service = FakeAudioGenerationService()
+        val viewModel = newViewModel(audioService = service)
+        viewModel.onModelSelect(SPEECH_GENERATION)
+        viewModel.onAudioParameterChange("speed", "99")
+        viewModel.onInputChange("Read this")
+
+        viewModel.onSend()
+
+        val state = viewModel.uiState.value
+        assertEquals(
+            ReplyError.AudioGeneration(
+                AudioGenerationError.InvalidParameter(
+                    parameter = "speed",
+                    reason = GenerationParameterErrorReason.Range,
+                    min = 0.25,
+                    max = 4.0,
+                ),
+            ),
+            state.replyError,
+        )
+        assertEquals("Read this", state.inputText)
+        assertTrue(state.messages.isEmpty())
+        assertTrue(service.speechCalls.isEmpty())
+        assertTrue(chatService.requests.isEmpty())
+    }
+
+    @Test
+    fun audioSendWithoutServiceReportsUnavailable() {
+        viewModel.onModelSelect(SPEECH_GENERATION)
+        viewModel.onInputChange("Read this")
+
+        viewModel.onSend()
+
+        assertEquals(ReplyError.AudioGenerationUnavailable, viewModel.uiState.value.replyError)
+        assertEquals("Read this", viewModel.uiState.value.inputText)
+        assertTrue(chatService.requests.isEmpty())
+    }
+
+    @Test
+    fun retryingSpeechUsesOnlyAudioServiceAndDeletesReplacedAttachment() {
+        val service = FakeAudioGenerationService()
+        val viewModel = newViewModel(audioService = service)
+        viewModel.onModelSelect(SPEECH_GENERATION)
+        viewModel.onAudioParameterChange("voice", "alloy")
+        viewModel.onInputChange("Read this")
+        viewModel.onSend()
+        val firstRequest = service.speechCalls.single().second
+        val firstReference = viewModel.uiState.value.messages.last().generatedAudios.single()
+        val secondBytes = byteArrayOf(5, 6, 7)
+        service.speechResult = AudioSpeechResult(secondBytes, "audio/wav")
+
+        viewModel.onRetryReply()
+
+        assertEquals(2, service.speechCalls.size)
+        assertEquals(firstRequest, service.speechCalls.last().second)
+        assertTrue(chatService.requests.isEmpty())
+        val messages = viewModel.uiState.value.messages
+        assertEquals(2, messages.size)
+        assertEquals("", messages.last().content)
+        val secondReference = messages.last().generatedAudios.single()
+        assertNotEquals(firstReference, secondReference)
+        assertNull(attachments.read(firstReference))
+        assertArrayEquals(secondBytes, attachments.read(secondReference))
+        assertEquals("audio/wav", attachments.labelOf(secondReference))
+        assertEquals(messages, savedMessagesOf(viewModel.uiState.value.currentChatId!!))
+    }
+
+    @Test
+    fun retryingTranscriptionReloadsSavedAudioAndNeverUsesChat() {
+        val bytes = byteArrayOf(9, 8, 7)
+        val service = FakeAudioGenerationService()
+        val viewModel = newViewModel(
+            audioService = service,
+            readMedia = {
+                ready(
+                    "data:audio/mpeg;base64,${Base64.getEncoder().encodeToString(bytes)}",
+                    name = "original clip.mp3",
+                )
+            },
+        )
+        viewModel.onModelSelect(TRANSCRIPTION)
+        viewModel.onAudioParameterChange("language", "en")
+        viewModel.onMediaSelected(listOf(Uri.parse("content://picked/audio")))
+        viewModel.onInputChange("Transcribe exactly")
+        viewModel.onSend()
+        val firstRequest = service.transcriptionCalls.single().second
+        val savedReference = viewModel.uiState.value.messages.first().audios.single()
+        service.transcriptionResult = "Second transcription"
+
+        viewModel.onRetryReply()
+
+        assertEquals(2, service.transcriptionCalls.size)
+        val secondRequest = service.transcriptionCalls.last().second
+        assertEquals(firstRequest.model, secondRequest.model)
+        assertEquals(firstRequest.prompt, secondRequest.prompt)
+        assertEquals(firstRequest.parameters, secondRequest.parameters)
+        assertArrayEquals(bytes, secondRequest.audio.bytes)
+        assertEquals("audio/mpeg", secondRequest.audio.mimeType)
+        assertEquals("mp3", secondRequest.audio.format)
+        assertEquals("original clip.mp3", secondRequest.audio.name)
+        assertTrue(chatService.requests.isEmpty())
+        val messages = viewModel.uiState.value.messages
+        assertEquals(savedReference, messages.first().audios.single())
+        assertEquals("Second transcription", messages.last().content)
+        assertEquals(messages, savedMessagesOf(viewModel.uiState.value.currentChatId!!))
+    }
+
+    @Test
+    fun retryingTranscriptionWithMissingAudioRestoresPreviousReply() {
+        val service = FakeAudioGenerationService()
+        val viewModel = newViewModel(
+            audioService = service,
+            readMedia = { ready("data:audio/wav;base64,AQID", name = "clip.wav") },
+        )
+        viewModel.onModelSelect(TRANSCRIPTION)
+        viewModel.onMediaSelected(listOf(Uri.parse("content://picked/audio")))
+        viewModel.onSend()
+        val previousMessages = viewModel.uiState.value.messages
+        attachments.delete(previousMessages.first().audios)
+
+        viewModel.onRetryReply()
+
+        val state = viewModel.uiState.value
+        assertEquals(ReplyError.UnreadableImage, state.replyError)
+        assertEquals(previousMessages, state.messages)
+        assertEquals(previousMessages, savedMessagesOf(state.currentChatId!!))
+        assertEquals(1, service.transcriptionCalls.size)
+        assertTrue(chatService.requests.isEmpty())
+        assertFalse(state.replying)
+    }
+
+    @Test
+    fun retryingTranscriptionWithWrongSavedMediaDoesNotCallServices() {
+        val service = FakeAudioGenerationService()
+        val viewModel = newViewModel(audioService = service)
+        viewModel.onModelSelect(VISION)
+        viewModel.onMediaSelected(listOf(Uri.parse("content://picked/image")))
+        viewModel.onInputChange("Look")
+        viewModel.onSend()
+        val previousMessages = viewModel.uiState.value.messages
+        chatService.requests.clear()
+        viewModel.onModelSelect(TRANSCRIPTION)
+
+        viewModel.onRetryReply()
+
+        val state = viewModel.uiState.value
+        assertEquals(ReplyError.TranscriptionMediaNotSupported, state.replyError)
+        assertEquals(previousMessages, state.messages)
+        assertTrue(service.transcriptionCalls.isEmpty())
+        assertTrue(service.speechCalls.isEmpty())
+        assertTrue(chatService.requests.isEmpty())
+    }
+
+    @Test
+    fun blankTranscriptionRemovesPlaceholderAndPersistsOnlyUserAudio() {
+        val service = FakeAudioGenerationService().apply {
+            transcriptionResult = "  \n "
+        }
+        val viewModel = newViewModel(
+            audioService = service,
+            readMedia = { ready("data:audio/wav;base64,AQID", name = "clip.wav") },
+        )
+        viewModel.onModelSelect(TRANSCRIPTION)
+        viewModel.onMediaSelected(listOf(Uri.parse("content://picked/audio")))
+        viewModel.onInputChange("Transcribe")
+
+        viewModel.onSend()
+
+        val state = viewModel.uiState.value
+        assertEquals(ReplyError.EmptyTranscription, state.replyError)
+        assertEquals(1, state.messages.size)
+        assertEquals(ChatRole.USER, state.messages.single().role)
+        assertEquals("Transcribe", state.messages.single().content)
+        assertArrayEquals(byteArrayOf(1, 2, 3), attachments.read(state.messages.single().audios.single()))
+        assertEquals(state.messages, savedMessagesOf(state.currentChatId!!))
+        assertTrue(chatService.requests.isEmpty())
+    }
+
+    @Test
+    fun speechIOExceptionRemovesPlaceholderAndPersistsOnlyUser() {
+        val service = FakeAudioGenerationService().apply {
+            speechFailure = IOException("network down")
+        }
+        val viewModel = newViewModel(audioService = service)
+        viewModel.onModelSelect(SPEECH_GENERATION)
+        viewModel.onInputChange("Read this")
+
+        viewModel.onSend()
+
+        val state = viewModel.uiState.value
+        val expected = listOf(ChatMessage(ChatRole.USER, "Read this"))
+        assertEquals(expected, state.messages)
+        assertEquals(ReplyError.Failed("network down"), state.replyError)
+        assertEquals(expected, savedMessagesOf(state.currentChatId!!))
+        assertEquals("", state.inputText)
+        assertFalse(state.replying)
+        assertTrue(chatService.requests.isEmpty())
+    }
+
+    @Test
+    fun transcriptionIOExceptionRemovesPlaceholderAndKeepsUserAudio() {
+        val service = FakeAudioGenerationService().apply {
+            transcriptionFailure = IOException("network down")
+        }
+        val viewModel = newViewModel(
+            audioService = service,
+            readMedia = { ready("data:audio/wav;base64,AQID", name = "clip.wav") },
+        )
+        viewModel.onModelSelect(TRANSCRIPTION)
+        viewModel.onMediaSelected(listOf(Uri.parse("content://picked/audio")))
+        viewModel.onInputChange("Transcribe")
+
+        viewModel.onSend()
+
+        val state = viewModel.uiState.value
+        assertEquals(ReplyError.Failed("network down"), state.replyError)
+        assertEquals(1, state.messages.size)
+        assertEquals(ChatRole.USER, state.messages.single().role)
+        assertArrayEquals(byteArrayOf(1, 2, 3), attachments.read(state.messages.single().audios.single()))
+        assertEquals(state.messages, savedMessagesOf(state.currentChatId!!))
+        assertFalse(state.replying)
+        assertTrue(chatService.requests.isEmpty())
+    }
+
+    @Test
+    fun failedSpeechRetryRestoresPreviousReplyAndAttachment() {
+        val service = FakeAudioGenerationService()
+        val viewModel = newViewModel(audioService = service)
+        viewModel.onModelSelect(SPEECH_GENERATION)
+        viewModel.onInputChange("Read this")
+        viewModel.onSend()
+        val previousMessages = viewModel.uiState.value.messages
+        val reference = previousMessages.last().generatedAudios.single()
+        service.speechFailure = IOException("retry failed")
+
+        viewModel.onRetryReply()
+
+        val state = viewModel.uiState.value
+        assertEquals(previousMessages, state.messages)
+        assertEquals(ReplyError.Failed("retry failed"), state.replyError)
+        assertEquals(previousMessages, savedMessagesOf(state.currentChatId!!))
+        assertArrayEquals(byteArrayOf(1, 2, 3, 4), attachments.read(reference))
+        assertEquals(2, service.speechCalls.size)
+        assertTrue(chatService.requests.isEmpty())
+    }
+
+    @Test
+    fun cancelledTranscriptionRetryRestoresPreviousReply() {
+        val service = FakeAudioGenerationService()
+        val viewModel = newViewModel(
+            audioService = service,
+            readMedia = { ready("data:audio/wav;base64,AQID", name = "clip.wav") },
+        )
+        viewModel.onModelSelect(TRANSCRIPTION)
+        viewModel.onMediaSelected(listOf(Uri.parse("content://picked/audio")))
+        viewModel.onSend()
+        val previousMessages = viewModel.uiState.value.messages
+        service.transcriptionBlock = { awaitCancellation() }
+        viewModel.onRetryReply()
+        assertTrue(viewModel.uiState.value.replying)
+
+        viewModel.onStopReply()
+
+        val state = viewModel.uiState.value
+        assertEquals(previousMessages, state.messages)
+        assertEquals(previousMessages, savedMessagesOf(state.currentChatId!!))
+        assertEquals(2, service.transcriptionCalls.size)
+        assertFalse(state.replying)
+        assertTrue(chatService.requests.isEmpty())
+    }
+
+    @Test
+    fun deletingSpeechReplyDeletesItsGeneratedAudio() {
+        val service = FakeAudioGenerationService()
+        val viewModel = newViewModel(audioService = service)
+        viewModel.onModelSelect(SPEECH_GENERATION)
+        viewModel.onInputChange("Read this")
+        viewModel.onSend()
+        val reference = viewModel.uiState.value.messages.last().generatedAudios.single()
+
+        viewModel.onDeleteReply()
+
+        val state = viewModel.uiState.value
+        assertEquals(listOf(ChatMessage(ChatRole.USER, "Read this")), state.messages)
+        assertNull(attachments.read(reference))
+        assertEquals(state.messages, savedMessagesOf(state.currentChatId!!))
+    }
+
+    @Test
+    fun speechSaveFailureRestoresInputAndDoesNotCallService() {
+        chatDirectory.deleteRecursively()
+        File(chatDirectory, "index.json").mkdirs()
+        val service = FakeAudioGenerationService()
+        val viewModel = newViewModel(audioService = service)
+        viewModel.onModelSelect(SPEECH_GENERATION)
+        viewModel.onInputChange("Read this")
+
+        viewModel.onSend()
+
+        val state = viewModel.uiState.value
+        assertEquals(ReplyError.ChatSaveFailed, state.replyError)
+        assertEquals("Read this", state.inputText)
+        assertTrue(state.messages.isEmpty())
+        assertNull(state.currentChatId)
+        assertTrue(state.chats.isEmpty())
+        assertTrue(service.speechCalls.isEmpty())
+        assertFalse(state.replying)
+    }
+
+    @Test
+    fun speechFinalSaveFailureRestoresUserMessageAndDeletesNewAudio() {
+        val dispatcher = FinalSaveFailureDispatcher()
+        val service = FakeAudioGenerationService().apply {
+            speechBlock = { dispatcher.armed = true }
+        }
+        val viewModel = newViewModel(audioService = service, storageDispatcher = dispatcher)
+        viewModel.onModelSelect(SPEECH_GENERATION)
+        viewModel.onInputChange("Read this")
+
+        viewModel.onSend()
+
+        val state = viewModel.uiState.value
+        val expected = listOf(ChatMessage(ChatRole.USER, "Read this"))
+        assertEquals(expected, state.messages)
+        assertEquals(expected, savedMessagesOf(state.currentChatId!!))
+        assertEquals(ReplyError.ChatSaveFailed, state.replyError)
+        assertTrue(attachmentFiles().isEmpty())
+        assertFalse(state.replying)
+    }
+
+    @Test
+    fun speechRetryFinalSaveFailureRestoresPreviousAudio() {
+        val dispatcher = FinalSaveFailureDispatcher()
+        val service = FakeAudioGenerationService()
+        val viewModel = newViewModel(audioService = service, storageDispatcher = dispatcher)
+        viewModel.onModelSelect(SPEECH_GENERATION)
+        viewModel.onInputChange("Read this")
+        viewModel.onSend()
+        val previousMessages = viewModel.uiState.value.messages
+        val previousReference = previousMessages.last().generatedAudios.single()
+        val previousFiles = attachmentFiles()
+        service.speechBlock = { dispatcher.armed = true }
+
+        viewModel.onRetryReply()
+
+        val state = viewModel.uiState.value
+        assertEquals(previousMessages, state.messages)
+        assertEquals(previousMessages, savedMessagesOf(state.currentChatId!!))
+        assertEquals(ReplyError.ChatSaveFailed, state.replyError)
+        assertEquals(previousFiles, attachmentFiles())
+        assertTrue(attachments.read(previousReference) != null)
+        assertEquals(2, service.speechCalls.size)
+        assertFalse(state.replying)
+    }
+
+    @Test
+    fun cancellationAfterSpeechAttachmentSaveDeletesUnreferencedAudio() {
+        withControlledMain { scheduler ->
+            lateinit var viewModel: MainViewModel
+            val dispatcher = CancelStorageDispatcher(cancelOperation = 1) { viewModel.onStopReply() }
+            val service = FakeAudioGenerationService().apply {
+                speechBlock = { dispatcher.armed = true }
+            }
+            viewModel = newViewModel(audioService = service, storageDispatcher = dispatcher)
+            viewModel.onModelSelect(SPEECH_GENERATION)
+            viewModel.onInputChange("Read this")
+
+            viewModel.onSend()
+            scheduler.advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            val expected = listOf(ChatMessage(ChatRole.USER, "Read this"))
+            assertEquals(expected, state.messages)
+            assertEquals(expected, savedMessagesOf(state.currentChatId!!))
+            assertTrue(attachmentFiles().isEmpty())
+            assertFalse(state.replying)
+        }
+    }
+
+    @Test
+    fun cancellationDuringTranscriptionAttachmentSavePreservesDraftAndDeletesFile() {
+        withControlledMain { scheduler ->
+            lateinit var viewModel: MainViewModel
+            val dispatcher = CancelStorageDispatcher(cancelOperation = 2) { viewModel.onStopReply() }.apply {
+                armed = true
+            }
+            val service = FakeAudioGenerationService()
+            viewModel = newViewModel(
+                audioService = service,
+                storageDispatcher = dispatcher,
+                readMedia = {
+                    ready(
+                        "data:audio/mpeg;base64,${Base64.getEncoder().encodeToString(byteArrayOf(1, 2, 3))}",
+                        name = "clip.mp3",
+                    )
+                },
+            )
+            viewModel.onModelSelect(TRANSCRIPTION)
+            viewModel.onMediaSelected(listOf(Uri.parse("content://picked/audio")))
+            viewModel.onInputChange("Transcribe")
+
+            viewModel.onSend()
+            scheduler.advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals("Transcribe", state.inputText)
+            assertEquals(1, state.pickedMedia.size)
+            assertTrue(state.messages.isEmpty())
+            assertTrue(attachmentFiles().isEmpty())
+            assertTrue(service.transcriptionCalls.isEmpty())
+            assertFalse(state.replying)
+        }
+    }
+
+    @Test
+    fun audioRequestUsesSelectedProviderAndZeroDataRetention() {
+        val service = FakeAudioGenerationService()
+        val viewModel = newViewModel(
+            audioService = service,
+            modelsTransport = EndpointsTransport(EndpointsWithProviders),
+        )
+        viewModel.onModelSelect(SPEECH_GENERATION)
+        viewModel.onProviderChange(ANTHROPIC_PROVIDER)
+        viewModel.onZeroDataRetentionChange(true)
+        viewModel.onInputChange("Read this")
+
+        viewModel.onSend()
+
+        val expected = buildJsonObject {
+            put("zdr", true)
+            put("only", JsonArray(listOf(JsonPrimitive(ANTHROPIC_PROVIDER.tag))))
+        }
+        assertEquals(expected, service.speechCalls.single().second.provider)
+    }
+
+    @Test
+    fun unsupportedAudioModelsNeverFallBackToChat() {
+        val service = FakeAudioGenerationService()
+        val viewModel = newViewModel(audioService = service)
+        val music = GPT.copy(
+            id = "test/music",
+            architecture = ModelArchitecture(
+                inputModalities = listOf("text"),
+                outputModalities = listOf("audio"),
+            ),
+            endpoints = listOf("/api/v1/responses"),
+        )
+        val realtime = SPEECH_GENERATION.copy(
+            id = "test/realtime",
+            endpoints = listOf("/api/v1/audio/speech", "/api/v1/realtime"),
+        )
+        val wrongSpeechEndpoint = SPEECH_GENERATION.copy(
+            id = "test/wrong-speech-endpoint",
+            endpoints = listOf("/api/v1/batches"),
+        )
+        val wrongTranscriptionEndpoint = TRANSCRIPTION.copy(
+            id = "test/wrong-transcription-endpoint",
+            endpoints = listOf("/api/v1/batches"),
+        )
+
+        listOf(music, realtime, wrongSpeechEndpoint, wrongTranscriptionEndpoint).forEach { model ->
+            viewModel.onModelSelect(model)
+            viewModel.onInputChange("Hi")
+            viewModel.onSend()
+
+            assertEquals(ReplyError.AudioModelNotSupported, viewModel.uiState.value.replyError)
+        }
+        assertTrue(chatService.requests.isEmpty())
+        assertTrue(service.speechCalls.isEmpty())
+        assertTrue(service.transcriptionCalls.isEmpty())
+    }
+
+    @Test
+    fun ordinaryModelStillUsesChatWithAudioServiceAvailable() {
+        val service = FakeAudioGenerationService()
+        val viewModel = newViewModel(audioService = service)
+        viewModel.onModelSelect(GPT)
+        viewModel.onInputChange("Hi")
+
+        viewModel.onSend()
+
+        assertEquals(GPT.id, chatService.requests.single().model)
+        assertEquals("Hello", viewModel.uiState.value.messages.last().content)
+        assertTrue(service.speechCalls.isEmpty())
+        assertTrue(service.transcriptionCalls.isEmpty())
+    }
+
     private fun imageModelRequiringReferences(): OpenRouterModel {
         val capabilities = requireNotNull(IMAGE_GENERATION.imageGeneration)
         return IMAGE_GENERATION.copy(
@@ -3897,6 +4703,10 @@ class MainViewModelTest {
     /** The messages saved for chat [id], read back from storage. */
     private fun savedMessagesOf(id: String): List<ChatMessage> =
         requireNotNull(ChatHistoryRepository(chatDirectory, attachments).loadChat(id)).messages
+
+    private fun attachmentFiles(): Set<String> =
+        File(RuntimeEnvironment.getApplication().filesDir, "attachments").listFiles()
+            ?.map { it.name }?.toSet().orEmpty()
 
     /** A picked picture whose bytes are the data URL's base64 payload of [name], as a PNG label. */
     private fun readyPicture(name: String): MediaRead.Ready =
@@ -3961,6 +4771,72 @@ class MainViewModelTest {
             failure?.let { throw it }
             generateBlock?.invoke()
             return results
+        }
+    }
+
+    private inner class FinalSaveFailureDispatcher : CoroutineDispatcher() {
+        var armed = false
+        private var operations = 0
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            if (armed) operations++
+            if (armed && operations == 2) {
+                File(chatDirectory, "index.json").deleteRecursively()
+                File(chatDirectory, "index.json").mkdirs()
+            }
+            block.run()
+            if (armed && operations == 2) {
+                File(chatDirectory, "index.json").deleteRecursively()
+                armed = false
+            }
+        }
+    }
+
+    private class CancelStorageDispatcher(
+        private val cancelOperation: Int,
+        private val onCancel: () -> Unit,
+    ) : CoroutineDispatcher() {
+        var armed = false
+        private var operations = 0
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            if (armed) operations++
+            if (armed && operations == cancelOperation) {
+                armed = false
+                onCancel()
+            }
+            block.run()
+        }
+    }
+
+    private class FakeAudioGenerationService : AudioGenerationService {
+        val speechCalls = mutableListOf<Pair<String, AudioSpeechRequest>>()
+        val transcriptionCalls = mutableListOf<Pair<String, AudioTranscriptionRequest>>()
+        var speechResult = AudioSpeechResult(byteArrayOf(1, 2, 3, 4), "audio/mpeg")
+        var transcriptionResult = "Transcribed text"
+        var speechFailure: IOException? = null
+        var transcriptionFailure: IOException? = null
+        var speechBlock: (suspend () -> Unit)? = null
+        var transcriptionBlock: (suspend () -> Unit)? = null
+
+        override suspend fun generateSpeech(
+            apiKey: String,
+            request: AudioSpeechRequest,
+        ): AudioSpeechResult {
+            speechCalls += apiKey to request
+            speechFailure?.let { throw it }
+            speechBlock?.invoke()
+            return speechResult
+        }
+
+        override suspend fun transcribe(
+            apiKey: String,
+            request: AudioTranscriptionRequest,
+        ): String {
+            transcriptionCalls += apiKey to request
+            transcriptionFailure?.let { throw it }
+            transcriptionBlock?.invoke()
+            return transcriptionResult
         }
     }
 
@@ -4227,6 +5103,57 @@ class MainViewModelTest {
                 ),
             ),
         )
+        val SPEECH_GENERATION = OpenRouterModel(
+            id = "test/dedicated-speech",
+            name = "Test: Dedicated Speech",
+            architecture = ModelArchitecture(
+                inputModalities = listOf("text"),
+                outputModalities = listOf("speech"),
+            ),
+            endpoints = listOf("/api/v1/audio/speech"),
+            audioGeneration = AudioGenerationCapabilities(
+                inputModalities = listOf(ModalityDescriptor(type = "text")),
+                outputModalities = listOf(
+                    ModalityDescriptor(
+                        type = "speech",
+                        supportedParameters = mapOf(
+                            "voice" to ParameterDescriptor(
+                                type = "enum",
+                                values = listOf(JsonPrimitive("alloy"), JsonPrimitive("verse")),
+                            ),
+                            "speed" to ParameterDescriptor(type = "number", min = 0.25, max = 4.0),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val TRANSCRIPTION = OpenRouterModel(
+            id = "test/dedicated-transcription",
+            name = "Test: Dedicated Transcription",
+            architecture = ModelArchitecture(
+                inputModalities = listOf("audio"),
+                outputModalities = listOf("transcription"),
+            ),
+            endpoints = listOf("/api/v1/audio/transcriptions"),
+            audioGeneration = AudioGenerationCapabilities(
+                inputModalities = listOf(ModalityDescriptor(type = "audio")),
+                outputModalities = listOf(
+                    ModalityDescriptor(
+                        type = "transcription",
+                        supportedParameters = mapOf(
+                            "response_format" to ParameterDescriptor(
+                                type = "enum",
+                                values = listOf(JsonPrimitive("json"), JsonPrimitive("verbose_json")),
+                            ),
+                            "language" to ParameterDescriptor(
+                                type = "enum",
+                                values = listOf(JsonPrimitive("en"), JsonPrimitive("es")),
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
         val AUDIO = OpenRouterModel(
             "openai/gpt-audio",
             "OpenAI: GPT Audio",
@@ -4270,6 +5197,23 @@ class MainViewModelTest {
             endpoints = listOf("/api/v1/images", "/api/v1/videos"),
             videoGeneration = VIDEO_GENERATION.videoGeneration,
         )
+
+        fun dualAudioModel(): OpenRouterModel {
+            val speech = requireNotNull(SPEECH_GENERATION.audioGeneration)
+            val transcription = requireNotNull(TRANSCRIPTION.audioGeneration)
+            return SPEECH_GENERATION.copy(
+                id = "test/dual-audio",
+                architecture = ModelArchitecture(
+                    inputModalities = listOf("text", "audio"),
+                    outputModalities = listOf("speech", "transcription"),
+                ),
+                endpoints = listOf("/api/v1/audio/speech", "/api/v1/audio/transcriptions"),
+                audioGeneration = AudioGenerationCapabilities(
+                    inputModalities = speech.inputModalities + transcription.inputModalities,
+                    outputModalities = speech.outputModalities + transcription.outputModalities,
+                ),
+            )
+        }
 
         fun imageGenerationWithCount(): OpenRouterModel {
             val capabilities = requireNotNull(IMAGE_GENERATION.imageGeneration)

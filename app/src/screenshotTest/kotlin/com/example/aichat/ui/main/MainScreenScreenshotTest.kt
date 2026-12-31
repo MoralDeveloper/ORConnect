@@ -1,5 +1,6 @@
 package com.example.aichat.ui.main
 
+import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +18,8 @@ import com.android.tools.screenshot.PreviewTest
 import com.example.aichat.data.chat.ChatAttachments
 import com.example.aichat.data.chat.ChatMessage
 import com.example.aichat.data.chat.ChatRole
+import com.example.aichat.data.models.ModelArchitecture
+import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.ui.reply.SampleImageUrl
 import com.example.aichat.ui.theme.AIChatTheme
 import com.example.aichat.ui.video.VideoGenerationOwner
@@ -33,6 +36,7 @@ private val SampleVideoReference = SampleAttachments.save("video/mp4", ByteArray
 private val SampleGeneratedVideoReference = SampleAttachments.save("video/mp4", ByteArray(4))
 private val SampleGeneratedVideoWithoutPreviewReference = SampleAttachments.save("video/mp4", ByteArray(4))
 private val SampleAudioReference = SampleAttachments.save("audio/wav", ByteArray(4))
+private val SampleGeneratedAudioReference = SampleAttachments.save("audio/wav", ByteArray(4))
 private val SampleDocumentReference = SampleAttachments.save("application/pdf", ByteArray(4))
 
 /** The theme of the sample screens, which reads the sample attachments as the chat screen does. */
@@ -942,6 +946,94 @@ fun MainScreenFilesNotSupportedPortrait() {
             onOpenSettings = {},
         )
     }
+}
+
+private val GeneratedSpeechConversation = listOf(
+    ChatMessage(ChatRole.USER, "Say hello in a warm voice."),
+    ChatMessage(
+        ChatRole.ASSISTANT,
+        "",
+        generatedAudios = listOf(SampleGeneratedAudioReference),
+        modelName = "Speech model",
+    ),
+)
+
+@Composable
+private fun GeneratedSpeechSample() {
+    SampleTheme {
+        MainContent(
+            uiState = MainUiState(
+                messages = GeneratedSpeechConversation,
+                currentChatId = "generated-speech",
+            ),
+            onInputChange = {},
+            onSend = {},
+            onAddModelOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelRemove = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
+            onOpenSettings = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun MainScreenGeneratedSpeechPortrait() {
+    GeneratedSpeechSample()
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun MainScreenGeneratedSpeechLandscape() {
+    GeneratedSpeechSample()
+}
+
+private val SampleTranscriptionModel = OpenRouterModel(
+    id = "transcription-model",
+    name = "Transcription model",
+    architecture = ModelArchitecture(
+        inputModalities = listOf("audio"),
+        outputModalities = listOf("transcription"),
+    ),
+    endpoints = listOf("/api/v1/audio/transcriptions"),
+)
+
+@Composable
+private fun TranscriptionPickedAudioSample() {
+    SampleTheme {
+        MainContent(
+            uiState = MainUiState(
+                selectedModel = SampleTranscriptionModel,
+                pickedMedia = listOf(Uri.parse("content://sample/audio.wav")),
+            ),
+            onInputChange = {},
+            onSend = {},
+            onAddModelOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelRemove = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
+            onOpenSettings = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun MainScreenTranscriptionPickedAudioPortrait() {
+    TranscriptionPickedAudioSample()
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun MainScreenTranscriptionPickedAudioLandscape() {
+    TranscriptionPickedAudioSample()
 }
 
 private val GeneratedVideoConversation = listOf(

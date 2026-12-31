@@ -93,6 +93,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.aichat.R
+import com.example.aichat.data.audio.AudioGenerationService
 import com.example.aichat.data.audio.AudioTranscriptionService
 import com.example.aichat.data.chat.ChatAttachments
 import com.example.aichat.data.chat.ChatHistoryRepository
@@ -108,6 +109,7 @@ import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.data.settings.SettingsRepository
 import com.example.aichat.data.video.VideoGenerationService
+import com.example.aichat.ui.audio.audioGenerationErrorText
 import com.example.aichat.ui.components.AdaptiveContent
 import com.example.aichat.ui.image.imageGenerationErrorText
 import com.example.aichat.ui.reply.AssistantReply
@@ -176,6 +178,7 @@ fun MainScreen(
     microphonePermissionGranted: () -> Boolean = { true },
     videoService: VideoGenerationService? = null,
     imageService: ImageGenerationService? = null,
+    audioService: AudioGenerationService? = null,
     viewModel: MainViewModel = viewModel {
         MainViewModel(
             settingsRepository,
@@ -186,6 +189,7 @@ fun MainScreen(
             chatAttachments,
             videoService = videoService,
             imageService = imageService,
+            audioService = audioService,
             savedStateHandle = createSavedStateHandle(),
             transcriptionService = transcriptionService,
             recordingDirectory = recordingDirectory,
@@ -288,6 +292,12 @@ fun MainScreen(
             imageParameterValues = uiState.imageParameterValues,
             onImageParameterChange = viewModel::onImageParameterChange,
             imageParametersEnabled = !uiState.replying,
+            audioModel = uiState.selectedModel?.takeIf {
+                it.supportsTextToSpeechGeneration || it.supportsAudioTranscription
+            },
+            audioParameterValues = uiState.audioParameterValues,
+            onAudioParameterChange = viewModel::onAudioParameterChange,
+            audioParametersEnabled = !uiState.replying,
         )
     }
     if (uiState.webSearchSettingsOpen) {
@@ -454,6 +464,8 @@ fun MainContent(
                     onTextChange = onInputChange,
                     onSend = onSend,
                     sendEnabled = !uiState.replying && uiState.voiceInput.status == VoiceInputStatus.Idle,
+                    sendAvailable = uiState.selectedModel?.supportsAudioTranscription == true &&
+                        uiState.pickedMedia.isNotEmpty(),
                     streaming = uiState.replying,
                     onStop = onStop,
                     onStartRecording = onStartRecording,
@@ -606,7 +618,8 @@ private fun Conversation(
                     actionsVisible = !replying && voiceInputIdle &&
                         position == messages.lastIndex &&
                         message.role == ChatRole.ASSISTANT &&
-                        (message.content.isNotEmpty() || message.generatedVideos.isNotEmpty()),
+                        (message.content.isNotEmpty() || message.generatedVideos.isNotEmpty() ||
+                            message.generatedAudios.isNotEmpty()),
                     userMenuOpen = openUserMessage?.index == position && openUserMessage?.message === message,
                     onUserMenuOpenChange = { open ->
                         openUserMessage = if (open) OpenUserMessage(position, message) else null
@@ -758,6 +771,13 @@ private fun MessageBubble(
                 GeneratedVideo(
                     reference = reference,
                     modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            message.generatedAudios.forEach { reference ->
+                SentAudio(
+                    reference = reference,
+                    name = stringResource(R.string.generated_audio),
+                    controller = audioPlayback,
                 )
             }
             if (actionsVisible) {
@@ -959,9 +979,14 @@ private fun ReplyError.message(): String = when (this) {
     ReplyError.VideoGenerationUnavailable -> stringResource(R.string.reply_error_video_generation_unavailable)
     ReplyError.ImageMediaNotSupported -> stringResource(R.string.reply_error_image_media_not_supported)
     ReplyError.ImageGenerationUnavailable -> stringResource(R.string.reply_error_image_generation_unavailable)
+    ReplyError.SpeechMediaNotSupported -> stringResource(R.string.reply_error_speech_media_not_supported)
+    ReplyError.TranscriptionMediaNotSupported -> stringResource(R.string.reply_error_transcription_media_not_supported)
+    ReplyError.AudioGenerationUnavailable -> stringResource(R.string.reply_error_audio_generation_unavailable)
+    ReplyError.AudioModelNotSupported -> stringResource(R.string.reply_error_audio_model_not_supported)
     ReplyError.ChatSaveFailed -> stringResource(R.string.reply_error_chat_save_failed)
     is ReplyError.VideoGeneration -> videoGenerationErrorText(error)
     is ReplyError.ImageGeneration -> imageGenerationErrorText(error)
+    is ReplyError.AudioGeneration -> audioGenerationErrorText(error)
 }
 
 /** True when the intro shows instead of the conversation: no message and no send problem to report. */
