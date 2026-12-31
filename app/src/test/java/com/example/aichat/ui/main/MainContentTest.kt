@@ -711,16 +711,21 @@ class MainContentTest {
     }
 
     @Test
-    fun aSentAudioFileIsShownAsACardWithItsName() {
+    fun aSentAudioFileIsShownAsACardWithItsNameAndPlaybackControls() {
         val audio = ChatMessage(
             ChatRole.USER,
             "Summarize this",
-            audios = listOf("data:audio/wav;base64,AAAA"),
+            audios = listOf(attachments.save("audio/wav", byteArrayOf(1, 2, 3))),
             audioNames = listOf("interview.wav"),
         )
         setMain(MainUiState(messages = listOf(audio)))
 
         composeTestRule.onNodeWithText("interview.wav").assertIsDisplayed()
+        composeTestRule.onNodeWithTag(AudioAttachmentCardTestTag, useUnmergedTree = true).assertExists()
+        composeTestRule.onNodeWithContentDescription(
+            context.getString(R.string.play_audio, "interview.wav"),
+        ).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(AudioAttachmentSliderTestTag, useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test

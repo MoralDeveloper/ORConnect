@@ -262,6 +262,10 @@
     <string name="pause_video">Pause video</string>
     <string name="video_playback_error">Couldn\'t play video</string>
     <string name="audio_file">Audio file</string>
+    <string name="play_audio">Play %1$s</string>
+    <string name="pause_audio">Pause %1$s</string>
+    <string name="audio_playback_error">Couldn\'t play audio</string>
+    <string name="audio_progress">Audio progress for %1$s</string>
     <string name="file">File</string>
     <plurals name="web_search_results">
         <item quantity="one">%d result</item>

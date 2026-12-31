@@ -568,6 +568,7 @@ private fun Conversation(
         messages
     }
     val context = LocalContext.current.applicationContext
+    val audioPlayback = rememberAudioPlaybackController(messages)
     val replyColor = replyTextColor()
     LaunchedEffect(settled, replyColor) {
         // Parses and decodes the replies just outside the screen in the background, so they are
@@ -601,6 +602,7 @@ private fun Conversation(
                 val message = messages[position]
                 MessageBubble(
                     message = message,
+                    audioPlayback = audioPlayback,
                     actionsVisible = !replying && voiceInputIdle &&
                         position == messages.lastIndex &&
                         message.role == ChatRole.ASSISTANT &&
@@ -713,6 +715,7 @@ private class OpenUserMessage(val index: Int, val message: ChatMessage)
 @Composable
 private fun MessageBubble(
     message: ChatMessage,
+    audioPlayback: AudioPlaybackController,
     actionsVisible: Boolean = false,
     userMenuOpen: Boolean = false,
     onUserMenuOpenChange: (Boolean) -> Unit = {},
@@ -726,6 +729,7 @@ private fun MessageBubble(
     if (message.role == ChatRole.USER) {
         UserMessageBubble(
             message = message,
+            audioPlayback = audioPlayback,
             menuOpen = userMenuOpen,
             onMenuOpenChange = onUserMenuOpenChange,
             mutationsEnabled = userMutationsEnabled,
@@ -771,6 +775,7 @@ private fun MessageBubble(
 @Composable
 private fun UserMessageBubble(
     message: ChatMessage,
+    audioPlayback: AudioPlaybackController,
     menuOpen: Boolean,
     onMenuOpenChange: (Boolean) -> Unit,
     mutationsEnabled: Boolean,
@@ -810,8 +815,12 @@ private fun UserMessageBubble(
                     message.videos.forEachIndexed { index, reference ->
                         SentVideo(reference, message.videoPreviews.getOrNull(index), message.videoSizes.getOrNull(index))
                     }
-                    message.audios.forEachIndexed { index, _ ->
-                        FileCard(name = message.audioNames.getOrNull(index), isAudio = true)
+                    message.audios.forEachIndexed { index, reference ->
+                        SentAudio(
+                            reference = reference,
+                            name = message.audioNames.getOrNull(index),
+                            controller = audioPlayback,
+                        )
                     }
                     message.files.forEachIndexed { index, _ ->
                         FileCard(name = message.fileNames.getOrNull(index), isAudio = false)
