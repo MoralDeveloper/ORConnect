@@ -22,6 +22,7 @@ import com.example.aichat.data.chat.SavedChat
 import com.example.aichat.data.chat.shortTitle
 import com.example.aichat.data.image.ImageGenerationRequest
 import com.example.aichat.data.image.ImageGenerationService
+import com.example.aichat.data.models.EndpointImageParameterNames
 import com.example.aichat.data.models.ModelProvider
 import com.example.aichat.data.models.ModelsRepository
 import com.example.aichat.data.models.OpenRouterModel
@@ -1561,9 +1562,19 @@ class MainViewModel(
     fun onImageParameterChange(name: String, value: String) {
         val state = _uiState.value
         val model = state.selectedModel ?: return
-        if (!model.supportsTextToImageGeneration || name !in model.imageParameters || state.replying) return
+        if (
+            !model.supportsTextToImageGeneration ||
+            model.supportsVideoGeneration ||
+            name !in model.imageParameters ||
+            state.replying
+        ) {
+            return
+        }
         if (state.imageParameterValues[name].orEmpty() == value) return
-        val values = state.imageParameterValues.toMutableMap()
+        val savedEndpointValues = settingsRepository.loadModelImageSettings(model.id).values.filterKeys {
+            it in EndpointImageParameterNames && it !in model.catalogImageParameters
+        }
+        val values = (savedEndpointValues + state.imageParameterValues).toMutableMap()
         if (value.isBlank()) values.remove(name) else values[name] = value
         settingsRepository.saveModelImageSettings(model.id, ModelImageSettings(values))
         _uiState.update { it.copy(imageParameterValues = values) }
@@ -1926,24 +1937,33 @@ class MainViewModel(
     private fun loadImageEndpointParameters() {
         imageEndpointParametersJob?.cancel()
         val model = _uiState.value.selectedModel ?: return
-        if (!model.supportsTextToImageGeneration) return
+        if (!model.supportsTextToImageGeneration || model.supportsVideoGeneration) return
         val modelId = model.id
         imageEndpointParametersJob = viewModelScope.launch {
-            val singleImageOnly = try {
-                modelsRepository.loadSingleImageOnly(modelId)
+            val endpointParameters = try {
+                modelsRepository.loadImageEndpointParameters(modelId)
             } catch (error: IOException) {
                 return@launch
             } catch (error: SerializationException) {
                 return@launch
             }
+            val savedImageValues = settingsRepository.loadModelImageSettings(modelId).values
             _uiState.update { state ->
                 val selected = state.selectedModel
                 if (selected == null || selected.id != modelId) return@update state
                 val capabilities = selected.imageGeneration ?: return@update state
-                state.copy(
-                    selectedModel = selected.copy(
-                        imageGeneration = capabilities.copy(singleImageOnly = singleImageOnly),
+                val updatedModel = selected.copy(
+                    imageGeneration = capabilities.copy(
+                        singleImageOnly = endpointParameters.singleImageOnly,
+                        endpointParameterRanges = endpointParameters.parameterRanges,
                     ),
+                )
+                val restoredEndpointValues = savedImageValues.filterKeys {
+                    it in endpointParameters.parameterRanges && it in updatedModel.imageParameters
+                }
+                state.copy(
+                    selectedModel = updatedModel,
+                    imageParameterValues = state.imageParameterValues + restoredEndpointValues,
                 )
             }
         }

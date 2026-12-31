@@ -122,6 +122,17 @@ class AppNavigationTest {
         composeTestRule.onNodeWithText("2K").assertIsDisplayed()
     }
 
+    @Test
+    fun dualCapabilityModelShowsOnlyVideoParameters() {
+        setNavigation(selectedModel = navigationDualModel())
+        openModelSettingsSheet()
+
+        composeTestRule.onNodeWithText(context.getString(R.string.video_parameter_resolution))
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.image_parameter_count))
+            .assertDoesNotExist()
+    }
+
     private fun openModelSettingsSheet() {
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.add)).performClick()
         composeTestRule.onNodeWithContentDescription(context.getString(R.string.model_settings)).performClick()
@@ -204,6 +215,30 @@ class AppNavigationTest {
                 ),
             ),
         )
+
+        fun navigationDualModel(): OpenRouterModel {
+            val video = navigationVideoModel()
+            val image = navigationImageModel()
+            val imageCapabilities = requireNotNull(image.imageGeneration)
+            return video.copy(
+                id = "vendor/dual",
+                architecture = ModelArchitecture(
+                    inputModalities = listOf("text"),
+                    outputModalities = listOf("image", "video"),
+                ),
+                endpoints = listOf("/api/v1/images", "/api/v1/videos"),
+                imageGeneration = imageCapabilities.copy(
+                    outputModalities = listOf(
+                        ModalityDescriptor(
+                            type = "image",
+                            supportedParameters = mapOf(
+                                "n" to ParameterDescriptor(type = "integer", min = 1.0, max = 4.0),
+                            ),
+                        ),
+                    ),
+                ),
+            )
+        }
 
         fun navigationVideoModel() = OpenRouterModel(
             id = "vendor/video",

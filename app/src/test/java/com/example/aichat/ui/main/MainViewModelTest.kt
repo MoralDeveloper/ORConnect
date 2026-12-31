@@ -2,6 +2,7 @@ package com.example.aichat.ui.main
 
 import android.content.Context
 import android.net.Uri
+import android.os.Looper
 import androidx.lifecycle.SavedStateHandle
 import com.example.aichat.data.audio.AudioRecorder
 import com.example.aichat.data.audio.AudioTranscriptionService
@@ -55,6 +56,7 @@ import com.example.aichat.ui.reply.asBlock
 import com.example.aichat.ui.reply.cachedGeneratedImage
 import com.example.aichat.ui.reply.generatedImageOfBlock
 import com.example.aichat.ui.reply.toJson
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -73,6 +75,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
@@ -3075,6 +3078,237 @@ class MainViewModelTest {
     }
 
     @Test
+    fun imageEndpointRangesSetBoundsAndRestoreCompression() {
+        val model = imageGenerationWithCount()
+        settings.saveModelImageSettings(
+            model.id,
+            ModelImageSettings(mapOf("n" to "3", "output_compression" to "65")),
+        )
+        val transport = ImageEndpointsTransport {
+            """{"endpoints":[
+                {"supported_parameters":{
+                    "n":{"type":"range","min":1,"max":4},
+                    "output_compression":{"type":"range","min":0,"max":100}
+                }},
+                {"supported_parameters":{
+                    "n":{"type":"range","min":1,"max":4},
+                    "output_compression":{"type":"range","min":0,"max":100}
+                }}
+            ]}"""
+        }
+        val service = FakeImageGenerationService()
+        viewModel = newViewModel(modelsTransport = transport, imageService = service)
+
+        viewModel.onModelSelect(model)
+
+        val parameters = viewModel.uiState.value.selectedModel?.imageParameters.orEmpty()
+        assertEquals(ParameterDescriptor(type = "integer", min = 1.0, max = 4.0), parameters["n"])
+        assertEquals(
+            ParameterDescriptor(type = "integer", min = 0.0, max = 100.0),
+            parameters["output_compression"],
+        )
+        assertEquals("65", viewModel.uiState.value.imageParameterValues["output_compression"])
+
+        viewModel.onInputChange("Draw a cat")
+        viewModel.onSend()
+
+        assertEquals(
+            mapOf("n" to JsonPrimitive(3), "output_compression" to JsonPrimitive(65)),
+            service.calls.single().second.parameters,
+        )
+    }
+
+    @Test
+    fun restoredImageModelRestoresEndpointOnlyCompression() {
+        val model = imageGenerationWithCount()
+        settings.saveSelectedModel(model)
+        settings.saveSelectedModelFromCatalog(true)
+        settings.saveModelImageSettings(
+            model.id,
+            ModelImageSettings(mapOf("output_compression" to "65")),
+        )
+        val transport = ImageEndpointsTransport {
+            """{"endpoints":[{"supported_parameters":{
+                "output_compression":{"type":"range","min":0,"max":100}
+            }}]}"""
+        }
+
+        viewModel = newViewModel(modelsTransport = transport)
+
+        assertEquals("65", viewModel.uiState.value.imageParameterValues["output_compression"])
+        assertEquals(
+            ParameterDescriptor(type = "integer", min = 0.0, max = 100.0),
+            viewModel.uiState.value.selectedModel?.imageParameters?.get("output_compression"),
+        )
+    }
+
+    @Test
+    fun editingBeforeImageEndpointsArrivePreservesSavedEndpointOnlyValues() {
+        val model = imageGenerationWithCount()
+        settings.saveModelImageSettings(
+            model.id,
+            ModelImageSettings(mapOf("n" to "3", "output_compression" to "65")),
+        )
+        val endpointResponse = CompletableDeferred<String>()
+        val transport = ImageEndpointsTransport { endpointResponse.await() }
+        viewModel = newViewModel(modelsTransport = transport)
+        viewModel.onModelSelect(model)
+        assertNull(viewModel.uiState.value.imageParameterValues["output_compression"])
+
+        viewModel.onImageParameterChange("seed", "42")
+
+        val saved = settings.loadModelImageSettings(model.id).values
+        assertEquals("3", saved["n"])
+        assertEquals("65", saved["output_compression"])
+        assertEquals("42", saved["seed"])
+
+        endpointResponse.complete(
+            """{"endpoints":[{"supported_parameters":{
+                "n":{"type":"range","min":1,"max":4},
+                "output_compression":{"type":"range","min":0,"max":100}
+            }}]}""",
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals("65", viewModel.uiState.value.imageParameterValues["output_compression"])
+        assertEquals("42", viewModel.uiState.value.imageParameterValues["seed"])
+    }
+
+    @Test
+    fun failedEndpointFetchKeepsCatalogFilteredValuesOutOfLaterEdits() {
+        val model = imageGenerationWithCount()
+        settings.saveModelImageSettings(
+            model.id,
+            ModelImageSettings(mapOf("n" to "11", "output_compression" to "65")),
+        )
+        val transport = ImageEndpointsTransport { throw IOException("offline") }
+        val service = FakeImageGenerationService()
+        viewModel = newViewModel(modelsTransport = transport, imageService = service)
+        viewModel.onModelSelect(model)
+        assertNull(viewModel.uiState.value.imageParameterValues["n"])
+
+        viewModel.onImageParameterChange("seed", "42")
+
+        assertNull(viewModel.uiState.value.imageParameterValues["n"])
+        assertNull(settings.loadModelImageSettings(model.id).values["n"])
+        assertEquals("65", settings.loadModelImageSettings(model.id).values["output_compression"])
+
+        viewModel.onInputChange("Draw a cat")
+        viewModel.onSend()
+
+        assertNull(viewModel.uiState.value.replyError)
+        val parameters = service.calls.single().second.parameters
+        assertFalse(parameters.containsKey("n"))
+        assertFalse(parameters.containsKey("output_compression"))
+        assertEquals(JsonPrimitive(42L), parameters["seed"])
+    }
+
+    @Test
+    fun mixedEndpointCountRangesKeepCatalogFallbackWithoutResurrectingFilteredValues() {
+        val model = imageGenerationWithCount()
+        settings.saveModelImageSettings(
+            model.id,
+            ModelImageSettings(mapOf("n" to "11", "output_compression" to "65")),
+        )
+        val transport = ImageEndpointsTransport {
+            """{"endpoints":[
+                {"supported_parameters":{
+                    "n":{"type":"range","min":1,"max":4},
+                    "output_compression":{"type":"range","min":0,"max":100}
+                }},
+                {"supported_parameters":{
+                    "n":{"type":"range","min":1,"max":8},
+                    "output_compression":{"type":"range","min":0,"max":100}
+                }}
+            ]}"""
+        }
+        val service = FakeImageGenerationService()
+        viewModel = newViewModel(modelsTransport = transport, imageService = service)
+        viewModel.onModelSelect(model)
+
+        viewModel.onImageParameterChange("seed", "42")
+
+        val state = viewModel.uiState.value
+        assertNull(state.imageParameterValues["n"])
+        assertEquals("65", state.imageParameterValues["output_compression"])
+        assertEquals(10.0, state.selectedModel?.imageParameters?.get("n")?.max)
+        assertNull(settings.loadModelImageSettings(model.id).values["n"])
+
+        viewModel.onInputChange("Draw a cat")
+        viewModel.onSend()
+
+        assertNull(viewModel.uiState.value.replyError)
+        val parameters = service.calls.single().second.parameters
+        assertFalse(parameters.containsKey("n"))
+        assertEquals(JsonPrimitive(65L), parameters["output_compression"])
+        assertEquals(JsonPrimitive(42L), parameters["seed"])
+    }
+
+    @Test
+    fun endpointCompressionRangeRejectsSavedOutOfRangeValue() {
+        val model = imageGenerationWithCount()
+        settings.saveModelImageSettings(
+            model.id,
+            ModelImageSettings(mapOf("output_compression" to "5")),
+        )
+        val transport = ImageEndpointsTransport {
+            """{"endpoints":[{"supported_parameters":{
+                "output_compression":{"type":"range","min":10,"max":20}
+            }}]}"""
+        }
+        val service = FakeImageGenerationService()
+        viewModel = newViewModel(modelsTransport = transport, imageService = service)
+        viewModel.onModelSelect(model)
+        viewModel.onInputChange("Draw a cat")
+
+        viewModel.onSend()
+
+        val state = viewModel.uiState.value
+        assertEquals("5", state.imageParameterValues["output_compression"])
+        assertEquals(
+            ReplyError.ImageGeneration(
+                ImageGenerationError.InvalidParameter(
+                    parameter = "output_compression",
+                    reason = GenerationParameterErrorReason.Range,
+                    min = 10.0,
+                    max = 20.0,
+                ),
+            ),
+            state.replyError,
+        )
+        assertEquals("Draw a cat", state.inputText)
+        assertTrue(service.calls.isEmpty())
+    }
+
+    @Test
+    fun invalidImageEditCannotSendPreviousValidValue() {
+        val model = imageGenerationWithCount()
+        val service = FakeImageGenerationService()
+        viewModel = newViewModel(imageService = service)
+        viewModel.onModelSelect(model)
+        viewModel.onImageParameterChange("n", "2")
+        viewModel.onImageParameterChange("n", "11")
+        viewModel.onInputChange("Draw a cat")
+
+        viewModel.onSend()
+
+        val state = viewModel.uiState.value
+        assertEquals("11", state.imageParameterValues["n"])
+        assertEquals(
+            ReplyError.ImageGeneration(
+                ImageGenerationError.InvalidParameter(
+                    parameter = "n",
+                    reason = GenerationParameterErrorReason.Range,
+                    min = 1.0,
+                    max = 10.0,
+                ),
+            ),
+            state.replyError,
+        )
+        assertTrue(service.calls.isEmpty())
+    }
+
+    @Test
     fun imageSendSavesMultipleImagesInOrderAndReloadsTheChatHistory() {
         val first = pngDataUrl(width = 1, height = 1)
         val second = pngDataUrl(width = 2, height = 3)
@@ -3427,14 +3661,7 @@ class MainViewModelTest {
         viewModel.onModelSelect(IMAGE_GENERATION)
         viewModel.onInputChange("Draw a cat")
         viewModel.onSend()
-        val dualModel = IMAGE_GENERATION.copy(
-            id = "test/dual",
-            architecture = IMAGE_GENERATION.architecture.copy(
-                outputModalities = listOf("image", "video"),
-            ),
-            endpoints = listOf("/api/v1/images", "/api/v1/videos"),
-            videoGeneration = VIDEO_GENERATION.videoGeneration,
-        )
+        val dualModel = dualCapabilityModel()
         viewModel.onModelSelect(dualModel)
 
         viewModel.onRetryReply()
@@ -3442,6 +3669,19 @@ class MainViewModelTest {
         assertEquals(1, service.calls.size)
         assertEquals(dualModel.id, chatService.requests.single().model)
         assertEquals("Hello", viewModel.uiState.value.messages.last().content)
+    }
+
+    @Test
+    fun dualCapabilityModelDoesNotFetchOrEditImageParameters() {
+        val transport = ImageEndpointsTransport { """{"endpoints":[]}""" }
+        val viewModel = newViewModel(modelsTransport = transport)
+        val model = dualCapabilityModel()
+
+        viewModel.onModelSelect(model)
+        viewModel.onImageParameterChange("seed", "99")
+
+        assertTrue(transport.imageRequests.isEmpty())
+        assertTrue(viewModel.uiState.value.imageParameterValues.isEmpty())
     }
 
     @Test
@@ -3827,6 +4067,15 @@ class MainViewModelTest {
             {"provider_name": "Google", "tag": "google-vertex/global"},
             {"provider_name": "Anthropic", "tag": "anthropic"}
         ]}}"""
+
+        fun dualCapabilityModel(): OpenRouterModel = IMAGE_GENERATION.copy(
+            id = "test/dual",
+            architecture = IMAGE_GENERATION.architecture.copy(
+                outputModalities = listOf("image", "video"),
+            ),
+            endpoints = listOf("/api/v1/images", "/api/v1/videos"),
+            videoGeneration = VIDEO_GENERATION.videoGeneration,
+        )
 
         fun imageGenerationWithCount(): OpenRouterModel {
             val capabilities = requireNotNull(IMAGE_GENERATION.imageGeneration)

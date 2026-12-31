@@ -6,6 +6,7 @@ import com.example.aichat.data.models.ImageGenerationCapabilities
 import com.example.aichat.data.models.ModelArchitecture
 import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.data.models.OutputModality
+import com.example.aichat.data.models.ParameterDescriptor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -213,6 +214,24 @@ class SettingsRepositoryTest {
 
         assertNotNull(loaded?.imageGeneration)
         assertNull(loaded?.imageGeneration?.singleImageOnly)
+    }
+
+    @Test
+    fun runtimeEndpointParameterRangesAreNotPersisted() {
+        val model = OpenRouterModel(
+            "a/image",
+            imageGeneration = ImageGenerationCapabilities(
+                endpointParameterRanges = mapOf(
+                    "output_compression" to ParameterDescriptor(type = "integer", min = 10.0, max = 90.0),
+                ),
+            ),
+        )
+        repository.saveSelectedModel(model)
+
+        val loaded = SettingsRepository(preferences, testSecretCipher()).loadSelectedModel()
+
+        assertNotNull(loaded?.imageGeneration)
+        assertEquals(emptyMap<String, ParameterDescriptor>(), loaded?.imageGeneration?.endpointParameterRanges)
     }
 
     @Test

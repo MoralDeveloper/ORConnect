@@ -81,6 +81,91 @@ class ImageRequestBuilderTest {
     }
 
     @Test
+    fun endpointOutputCompressionBoundsAreInclusiveAndIntegral() {
+        val model = imageModel(
+            endpointParameterRanges = mapOf(
+                "output_compression" to ParameterDescriptor(type = "integer", min = 10.0, max = 90.0),
+            ),
+        )
+
+        val minimum = buildImageGenerationRequest(model, "Prompt", mapOf("output_compression" to "10"))
+        val maximum = buildImageGenerationRequest(model, "Prompt", mapOf("output_compression" to "90"))
+        val failure = assertThrows(ImageRequestValidationException::class.java) {
+            buildImageGenerationRequest(model, "Prompt", mapOf("output_compression" to "10.5"))
+        }
+
+        assertEquals(JsonPrimitive(10L), minimum.parameters["output_compression"])
+        assertEquals(JsonPrimitive(90L), maximum.parameters["output_compression"])
+        val error = failure.error as ImageGenerationError.InvalidParameter
+        assertEquals("output_compression", error.parameter)
+        assertEquals(GenerationParameterErrorReason.Integer, error.reason)
+    }
+
+    @Test
+    fun endpointOutputCompressionOverlayReportsItsBounds() {
+        val model = imageModel(
+            parameters = defaultParameters() + mapOf(
+                "output_compression" to ParameterDescriptor(type = "integer", min = 0.0, max = 100.0),
+            ),
+            endpointParameterRanges = mapOf(
+                "output_compression" to ParameterDescriptor(type = "integer", min = 10.0, max = 90.0),
+            ),
+        )
+
+        val failure = assertThrows(ImageRequestValidationException::class.java) {
+            buildImageGenerationRequest(model, "Prompt", mapOf("output_compression" to "91"))
+        }
+
+        val error = failure.error as ImageGenerationError.InvalidParameter
+        assertEquals("output_compression", error.parameter)
+        assertEquals(GenerationParameterErrorReason.Range, error.reason)
+        assertEquals(10.0, error.min)
+        assertEquals(90.0, error.max)
+    }
+
+    @Test
+    fun narrowedIntegerChoicesEnforceSyntaxBoundsAndMembership() {
+        val model = imageModel(
+            parameters = mapOf(
+                "n" to ParameterDescriptor(
+                    type = "integer",
+                    values = listOf(JsonPrimitive(1), JsonPrimitive(4)),
+                    min = 1.0,
+                    max = 4.0,
+                ),
+            ),
+            endpointParameterRanges = mapOf(
+                "n" to ParameterDescriptor(type = "integer", min = 1.0, max = 2.0),
+            ),
+        )
+
+        val request = buildImageGenerationRequest(model, "Prompt", mapOf("n" to "1"))
+        val outsideBounds = assertThrows(ImageRequestValidationException::class.java) {
+            buildImageGenerationRequest(model, "Prompt", mapOf("n" to "4"))
+        }
+        val nonInteger = assertThrows(ImageRequestValidationException::class.java) {
+            buildImageGenerationRequest(model, "Prompt", mapOf("n" to "1.5"))
+        }
+        val notAdvertised = assertThrows(ImageRequestValidationException::class.java) {
+            buildImageGenerationRequest(model, "Prompt", mapOf("n" to "2"))
+        }
+
+        assertEquals(JsonPrimitive(1L), request.parameters["n"])
+        assertEquals(
+            GenerationParameterErrorReason.Range,
+            (outsideBounds.error as ImageGenerationError.InvalidParameter).reason,
+        )
+        assertEquals(
+            GenerationParameterErrorReason.Integer,
+            (nonInteger.error as ImageGenerationError.InvalidParameter).reason,
+        )
+        assertEquals(
+            GenerationParameterErrorReason.Choice,
+            (notAdvertised.error as ImageGenerationError.InvalidParameter).reason,
+        )
+    }
+
+    @Test
     fun unknownDescriptorsForKnownStringParametersRemainEditable() {
         val model = imageModel(
             mapOf("size" to ParameterDescriptor(type = "unknown")),
@@ -191,6 +276,7 @@ class ImageRequestBuilderTest {
     private fun imageModel(
         parameters: Map<String, ParameterDescriptor> = defaultParameters(),
         singleImageOnly: Boolean? = null,
+        endpointParameterRanges: Map<String, ParameterDescriptor> = emptyMap(),
     ) = OpenRouterModel(
         id = "vendor/image",
         architecture = ModelArchitecture(
@@ -204,6 +290,7 @@ class ImageRequestBuilderTest {
                 ModalityDescriptor(type = "image", supportedParameters = parameters),
             ),
             singleImageOnly = singleImageOnly,
+            endpointParameterRanges = endpointParameterRanges,
         ),
     )
 

@@ -18,10 +18,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CheckableDropdownMenuItem
 import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -29,24 +33,41 @@ import androidx.compose.material3.MenuAnchorPosition
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.aichat.R
 import com.example.aichat.data.models.ModelProvider
@@ -55,12 +76,17 @@ import com.example.aichat.data.settings.FileParserEngine
 import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.ui.components.ModalSideSheet
 import com.example.aichat.ui.components.ModalSideSheetContent
+import com.example.aichat.ui.image.imageParameterLabel
+import com.example.aichat.ui.image.isValidImageParameterValue
 import com.example.aichat.ui.theme.AIChatTheme
 import com.example.aichat.ui.video.VideoParameterInput
 import com.example.aichat.ui.video.VideoParameterOption
+import com.example.aichat.ui.video.formatVideoNumber
 import com.example.aichat.ui.video.videoParameterLabel
 import com.example.aichat.ui.video.videoParameterOptions
 import com.example.aichat.ui.video.videoParameterValueLabel
+import kotlin.math.roundToLong
+import kotlinx.coroutines.flow.drop
 
 /**
  * The model settings side sheet, opened from the "Model Settings" item in the input bar's plus menu. It slides in
@@ -302,91 +328,286 @@ internal fun GenerationParameterSection(
 ) {
     Column(modifier = modifier) {
         parameters.forEach { (name, descriptor) ->
-            val options = videoParameterOptions(name, descriptor)
-            if (options.isNotEmpty()) {
-                val selectedValue = values[name]?.takeIf { it.isNotEmpty() }
-                DropdownValueRow(
-                    headline = videoParameterLabel(name),
-                    icon = R.drawable.ic_tune,
-                    options = options,
-                    selected = VideoParameterOption(selectedValue),
-                    valueLabel = videoParameterValueLabel(VideoParameterOption(selectedValue)),
-                    optionLabel = { videoParameterValueLabel(it) },
-                    enabled = enabled,
-                    menuOpen = openParameter == name,
-                    onMenuOpenChange = { open -> onOpenParameterChange(if (open) name else null) },
-                    onSelect = { option -> onValueChange(name, option.rawValue.orEmpty()) },
-                )
-            } else if (trailingTextFields) {
-                ImageParameterInput(
-                    name = name,
-                    descriptor = descriptor,
-                    value = values[name].orEmpty(),
-                    enabled = enabled,
-                    onValueChange = { value -> onValueChange(name, value) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = ServerToolsRowStartPadding, vertical = 8.dp),
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = ServerToolsRowStartPadding, vertical = 8.dp),
-                ) {
-                    VideoParameterInput(
+            key(name) {
+                val label = if (trailingTextFields) imageParameterLabel(name) else videoParameterLabel(name)
+                val options = videoParameterOptions(name, descriptor).filter { option ->
+                    val raw = option.rawValue
+                    !trailingTextFields || raw == null || isValidImageParameterValue(name, descriptor, raw)
+                }
+                if (options.isNotEmpty()) {
+                    val selectedValue = values[name]?.takeIf { it.isNotEmpty() }
+                    DropdownValueRow(
+                        headline = label,
+                        icon = R.drawable.ic_tune,
+                        options = options,
+                        selected = VideoParameterOption(selectedValue),
+                        valueLabel = videoParameterValueLabel(VideoParameterOption(selectedValue)),
+                        optionLabel = { videoParameterValueLabel(it) },
+                        enabled = enabled,
+                        menuOpen = openParameter == name,
+                        onMenuOpenChange = { open -> onOpenParameterChange(if (open) name else null) },
+                        onSelect = { option -> onValueChange(name, option.rawValue.orEmpty()) },
+                    )
+                } else if (trailingTextFields) {
+                    ImageParameterInput(
                         name = name,
+                        label = label,
                         descriptor = descriptor,
                         value = values[name].orEmpty(),
                         enabled = enabled,
                         onValueChange = { value -> onValueChange(name, value) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = ServerToolsRowStartPadding, vertical = 8.dp),
                     )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = ServerToolsRowStartPadding, vertical = 8.dp),
+                    ) {
+                        VideoParameterInput(
+                            name = name,
+                            descriptor = descriptor,
+                            value = values[name].orEmpty(),
+                            enabled = enabled,
+                            onValueChange = { value -> onValueChange(name, value) },
+                        )
+                    }
                 }
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ImageParameterInput(
     name: String,
+    label: String,
     descriptor: ParameterDescriptor,
     value: String,
     enabled: Boolean,
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val label = videoParameterLabel(name)
     val type = descriptor.type.lowercase()
-    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = label,
-            modifier = Modifier.weight(1f).padding(end = ServerToolsRowTrailingGap),
-            style = MaterialTheme.typography.bodyLarge,
-        )
-        OutlinedTextField(
-            value = value,
-            onValueChange = onValueChange,
-            enabled = enabled,
-            modifier = Modifier
-                .width(ImageParameterFieldWidth)
-                .testTag(imageParameterFieldTestTag(name))
-                .semantics { contentDescription = label },
-            textStyle = MaterialTheme.typography.bodyLarge.copy(textAlign = TextAlign.End),
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = when (type) {
-                    "integer" -> KeyboardType.Number
-                    "number", "range", "float", "double" -> KeyboardType.Decimal
-                    else -> KeyboardType.Text
+    val wholeNumber = type == "integer" || type == "range"
+    val state = rememberTextFieldState(initialText = value)
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
+
+    fun parsedInteger(text: String): Long? {
+        val parsed = text.toLongOrNull() ?: return null
+        val number = parsed.toDouble()
+        return parsed.takeIf {
+            descriptor.min?.let { min -> number < min } != true &&
+                descriptor.max?.let { max -> number > max } != true
+        }
+    }
+
+    LaunchedEffect(value, descriptor) {
+        val current = state.text.toString()
+        val currentInteger = if (wholeNumber) parsedInteger(current) else null
+        val valueInteger = if (wholeNumber) parsedInteger(value) else null
+        val sameInteger = currentInteger != null && currentInteger == valueInteger
+        if (current != value && !sameInteger) {
+            state.edit { replace(0, length, value) }
+        }
+    }
+    LaunchedEffect(state) {
+        snapshotFlow { state.text.toString() }
+            .drop(1)
+            .collect { text -> currentOnValueChange(text) }
+    }
+
+    val text = state.text.toString()
+    val integer = text.toLongOrNull()
+    val belowMin = integer != null && descriptor.min?.let { integer.toDouble() < it } == true
+    val aboveMax = integer != null && descriptor.max?.let { integer.toDouble() > it } == true
+    val errorText = if (!wholeNumber || text.isEmpty() || parsedInteger(text) != null) {
+        null
+    } else {
+        when {
+            integer == null -> stringResource(R.string.image_parameter_error_integer)
+            descriptor.min != null && descriptor.max != null -> stringResource(
+                R.string.image_parameter_error_range,
+                formatVideoNumber(descriptor.min),
+                formatVideoNumber(descriptor.max),
+            )
+            belowMin -> stringResource(
+                R.string.image_parameter_error_min,
+                formatVideoNumber(descriptor.min),
+            )
+            aboveMax -> stringResource(
+                R.string.image_parameter_error_max,
+                formatVideoNumber(descriptor.max),
+            )
+            else -> stringResource(R.string.image_parameter_error_integer)
+        }
+    }
+    val sliderRange = descriptor.integerSliderRange(
+        showSlider = name == "output_compression" && wholeNumber,
+    )
+
+    Column(modifier = modifier) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = label,
+                modifier = Modifier.weight(1f).padding(end = ServerToolsRowTrailingGap),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            OutlinedTextField(
+                state = state,
+                enabled = enabled,
+                modifier = Modifier
+                    .width(ImageParameterFieldWidth)
+                    .testTag(imageParameterFieldTestTag(name))
+                    .semantics { contentDescription = label },
+                textStyle = MaterialTheme.typography.bodyLarge.copy(textAlign = TextAlign.End),
+                lineLimits = TextFieldLineLimits.SingleLine,
+                inputTransformation = when {
+                    !wholeNumber -> InputTransformation { }
+                    descriptor.min?.let { it < 0.0 } == true -> SignedWholeInput
+                    else -> WholeInput
                 },
-            ),
-            shape = OutlinedTextFieldDefaults.roundedShape,
-        )
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = when {
+                        wholeNumber -> KeyboardType.Number
+                        type == "number" || type == "float" || type == "double" -> KeyboardType.Decimal
+                        else -> KeyboardType.Text
+                    },
+                ),
+                isError = errorText != null,
+                supportingText = if (errorText == null) null else { { Text(errorText) } },
+                shape = OutlinedTextFieldDefaults.roundedShape,
+            )
+        }
+        if (sliderRange != null) {
+            key(descriptor.min, descriptor.max) {
+                val layoutDirection = LocalLayoutDirection.current
+                val initialValue = value.toLongOrNull()
+                    ?.coerceIn(sliderRange.minimum, sliderRange.maximum)
+                    ?: sliderRange.minimum
+                var exactValue by remember { mutableLongStateOf(initialValue) }
+                val sliderState = rememberSliderState(
+                    value = exactValue.toFloat().coerceIn(sliderRange.trackRange),
+                    trackRange = sliderRange.trackRange,
+                )
+                SideEffect {
+                    val parentValue = value.toLongOrNull()
+                        ?.coerceIn(sliderRange.minimum, sliderRange.maximum)
+                        ?: sliderRange.minimum
+                    exactValue = parentValue
+                    sliderState.value = parentValue.toFloat().coerceIn(sliderRange.trackRange)
+                }
+                Slider(
+                    state = sliderState,
+                    onValueChange = { newValue ->
+                        val newExactValue = newValue.roundToLong()
+                            .coerceIn(sliderRange.minimum, sliderRange.maximum)
+                        exactValue = newExactValue
+                        sliderState.value = newExactValue.toFloat().coerceIn(sliderRange.trackRange)
+                        currentOnValueChange(newExactValue.toString())
+                    },
+                    enabled = enabled,
+                    modifier = Modifier
+                        .padding(vertical = SliderPadding)
+                        .testTag(imageParameterSliderTestTag(name))
+                        .semantics {
+                            contentDescription = label
+                            stateDescription = exactValue.toString()
+                        }
+                        .onPreviewKeyEvent { event ->
+                            val isPage = event.key == Key.PageUp ||
+                                event.key == Key.NumPadPageUp ||
+                                event.key == Key.PageDown ||
+                                event.key == Key.NumPadPageDown
+                            val direction = when (event.key) {
+                                Key.DirectionRight, Key.NumPadDirectionRight,
+                                Key.PageUp, Key.NumPadPageUp -> 1
+                                Key.DirectionLeft, Key.NumPadDirectionLeft,
+                                Key.PageDown, Key.NumPadPageDown -> -1
+                                else -> 0
+                            }
+                            if (!enabled || event.type != KeyEventType.KeyDown || direction == 0) {
+                                false
+                            } else {
+                                val minimum = sliderRange.minimum
+                                val maximum = sliderRange.maximum
+                                val delta = if (isPage) {
+                                    ((maximum.toDouble() - minimum.toDouble()) / 10.0)
+                                        .roundToLong()
+                                        .coerceAtLeast(1L)
+                                } else {
+                                    1L
+                                }
+                                val sign = if (!isPage && layoutDirection == LayoutDirection.Rtl) {
+                                    -direction
+                                } else {
+                                    direction
+                                }
+                                val current = exactValue.coerceIn(minimum, maximum)
+                                val newValue = if (sign > 0) {
+                                    if (current >= maximum - delta) maximum else current + delta
+                                } else {
+                                    if (current <= minimum + delta) minimum else current - delta
+                                }
+                                exactValue = newValue
+                                sliderState.value = newValue.toFloat().coerceIn(sliderRange.trackRange)
+                                currentOnValueChange(newValue.toString())
+                                true
+                            }
+                        },
+                )
+            }
+        }
     }
 }
 
+private const val MaxExactFloatInteger = 16_777_216L
+
+private data class IntegerSliderRange(
+    val minimum: Long,
+    val maximum: Long,
+    val trackRange: ClosedFloatingPointRange<Float>,
+)
+
+private fun ParameterDescriptor.integerSliderRange(showSlider: Boolean): IntegerSliderRange? {
+    val minimum = min
+    val maximum = max
+    if (
+        !showSlider ||
+        minimum == null ||
+        maximum == null ||
+        !minimum.isFinite() ||
+        !maximum.isFinite() ||
+        minimum >= maximum ||
+        minimum % 1.0 != 0.0 ||
+        maximum % 1.0 != 0.0 ||
+        minimum < Long.MIN_VALUE.toDouble() ||
+        maximum > Long.MAX_VALUE.toDouble()
+    ) {
+        return null
+    }
+    val exactMinimum = minimum.toLong()
+    val exactMaximum = maximum.toLong()
+    if (exactMinimum < -MaxExactFloatInteger || exactMaximum > MaxExactFloatInteger) return null
+    val trackRange = exactMinimum.toFloat()..exactMaximum.toFloat()
+    if (
+        !trackRange.start.isFinite() ||
+        !trackRange.endInclusive.isFinite() ||
+        trackRange.start >= trackRange.endInclusive ||
+        trackRange.start.toLong() != exactMinimum ||
+        trackRange.endInclusive.toLong() != exactMaximum
+    ) {
+        return null
+    }
+    return IntegerSliderRange(exactMinimum, exactMaximum, trackRange)
+}
+
 internal fun imageParameterFieldTestTag(name: String): String = "image_parameter_field_$name"
+
+internal fun imageParameterSliderTestTag(name: String): String = "image_parameter_slider_$name"
 
 private val ImageParameterFieldWidth = 120.dp
 

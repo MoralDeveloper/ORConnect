@@ -53,15 +53,10 @@ internal fun filterCompatibleImageParameters(
 ): Map<String, String> {
     val filtered = model.imageParameters.mapNotNull { (name, descriptor) ->
         val raw = values[name]?.trim().orEmpty()
-        if (raw.isEmpty()) {
-            null
+        if (raw.isNotEmpty() && isValidImageParameterValue(name, descriptor, raw)) {
+            name to raw
         } else {
-            try {
-                parseImageParameter(name, descriptor, raw)
-                name to raw
-            } catch (_: ImageRequestValidationException) {
-                null
-            }
+            null
         }
     }.toMap().toMutableMap()
     if (SizeParameter in filtered) {
@@ -71,6 +66,17 @@ internal fun filterCompatibleImageParameters(
         }
     }
     return filtered
+}
+
+internal fun isValidImageParameterValue(
+    name: String,
+    descriptor: ParameterDescriptor,
+    raw: String,
+): Boolean = try {
+    parseImageParameter(name, descriptor, raw)
+    true
+} catch (_: ImageRequestValidationException) {
+    false
 }
 
 private fun parseImageParameter(

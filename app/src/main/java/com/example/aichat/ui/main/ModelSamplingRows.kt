@@ -327,16 +327,16 @@ private val SamplingFieldWidth = 120.dp
  * The space between a slider and the text fields above and below it. The slider's 48dp touch area has its 44dp handle
  * centred in it, so the handle starts 2dp inside that area. 6dp of padding puts each handle 8dp from the fields.
  */
-private val SliderPadding = 6.dp
+internal val SliderPadding = 6.dp
 
 /** Accepts digits, one decimal separator (a dot or a comma), and a minus sign at the start. */
 private val DecimalInput = numberInput(decimal = true, signed = true)
 
 /** Accepts digits only. */
-private val WholeInput = numberInput(decimal = false, signed = false)
+internal val WholeInput = numberInput(decimal = false, signed = false)
 
 /** Accepts digits and a minus sign at the start. */
-private val SignedWholeInput = numberInput(decimal = false, signed = true)
+internal val SignedWholeInput = numberInput(decimal = false, signed = true)
 
 /** Rejects a change that leaves text the pattern does not match, so the text stays as it was. */
 private fun numberInput(decimal: Boolean, signed: Boolean): InputTransformation {

@@ -11,6 +11,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.io.IOException
 
 /**
@@ -96,15 +98,24 @@ data class OpenRouterModel(
             imageGeneration?.inputModalities?.any { it.type == TextModality } == true &&
             (imageGeneration.supportedParameters[InputReferencesParameter]?.min ?: 0.0) < 1.0
 
-    val imageParameters: Map<String, ParameterDescriptor>
+    internal val catalogImageParameters: Map<String, ParameterDescriptor>
         get() = imageGeneration?.outputModalities
             ?.firstOrNull { it.type == ImageModality }
             ?.supportedParameters
             .orEmpty()
-            .filterKeys {
-                it !in ExcludedImageParameters &&
-                    (it != ImageCountParameter || imageGeneration?.singleImageOnly != true)
+
+    val imageParameters: Map<String, ParameterDescriptor>
+        get() {
+            val generation = imageGeneration ?: return emptyMap()
+            val catalog = catalogImageParameters
+            val endpointRanges = generation.endpointParameterRanges.mapValues { (name, range) ->
+                catalog[name]?.copy(min = range.min, max = range.max) ?: range
             }
+            return (catalog + endpointRanges).filterKeys {
+                it !in ExcludedImageParameters &&
+                    (it != ImageCountParameter || generation.singleImageOnly != true)
+            }
+        }
 }
 
 /**
@@ -142,6 +153,12 @@ data class ImageGenerationCapabilities(
     @SerialName("allowed_passthrough_parameters") val allowedPassthroughParameters: List<String> = emptyList(),
     @SerialName("supports_streaming") val supportsStreaming: Boolean = false,
     @Transient val singleImageOnly: Boolean? = null,
+    @Transient val endpointParameterRanges: Map<String, ParameterDescriptor> = emptyMap(),
+)
+
+data class ImageEndpointParameters(
+    val singleImageOnly: Boolean?,
+    val parameterRanges: Map<String, ParameterDescriptor>,
 )
 
 @Serializable
@@ -197,6 +214,8 @@ private const val VideoGenerationEndpoint = "/api/v1/videos"
 private const val ImageGenerationEndpoint = "/api/v1/images"
 private const val InputReferencesParameter = "input_references"
 private const val ImageCountParameter = "n"
+private const val OutputCompressionParameter = "output_compression"
+internal val EndpointImageParameterNames = listOf(ImageCountParameter, OutputCompressionParameter)
 private val ExcludedImageParameters = setOf(
     "response_format",
     "stream",
@@ -241,7 +260,7 @@ private class ImageGenerationEndpointsPage(
 
 @Serializable
 private class ImageGenerationEndpointMetadata(
-    @SerialName("supported_parameters") val supportedParameters: Map<String, ParameterDescriptor> = emptyMap(),
+    @SerialName("supported_parameters") val supportedParameters: Map<String, JsonElement> = emptyMap(),
 )
 
 private data class CatalogFetch(
@@ -484,18 +503,62 @@ class ModelsRepository(
         return json.decodeFromString<EndpointsPage>(body).data.endpoints
     }
 
-    suspend fun loadSingleImageOnly(modelId: String): Boolean? {
+    suspend fun loadImageEndpointParameters(modelId: String): ImageEndpointParameters {
         val body = transport.get("$ImageModelsUrl/$modelId/endpoints", bearerToken = null)
         val endpoints = json.decodeFromString<ImageGenerationEndpointsPage>(body).endpoints
-        val counts = endpoints.mapNotNull { it.supportedParameters[ImageCountParameter] }
-        if (
+        val parameters = endpoints.map { endpoint ->
+            endpoint.supportedParameters.mapValues { (_, element) ->
+                decodeEndpointParameter(element)
+            }
+        }
+        val counts = parameters.mapNotNull { it[ImageCountParameter] }
+        val singleImageOnly = if (
             endpoints.isEmpty() ||
             counts.size != endpoints.size ||
             counts.any { it.min == null || it.max == null }
         ) {
+            null
+        } else {
+            counts.all { it.min == 1.0 && it.max == 1.0 }
+        }
+        val parameterRanges = EndpointImageParameterNames.mapNotNull { name ->
+            uniformIntegerRange(parameters.map { it[name] })?.let { range -> name to range }
+        }.toMap()
+        return ImageEndpointParameters(singleImageOnly, parameterRanges)
+    }
+
+    private fun decodeEndpointParameter(element: JsonElement): ParameterDescriptor? {
+        val obj = element as? JsonObject ?: return null
+        if (obj["min"]?.isJsonNumber() == false || obj["max"]?.isJsonNumber() == false) return null
+        return runCatching {
+            json.decodeFromJsonElement(ParameterDescriptor.serializer(), element)
+        }.getOrNull()
+    }
+
+    private fun JsonElement.isJsonNumber(): Boolean =
+        this is JsonPrimitive && !isString && content.toDoubleOrNull() != null
+
+    private fun uniformIntegerRange(descriptors: List<ParameterDescriptor?>): ParameterDescriptor? {
+        val values = descriptors.filterNotNull()
+        if (values.isEmpty() || values.size != descriptors.size) return null
+        val first = values.first()
+        val min = first.min ?: return null
+        val max = first.max ?: return null
+        if (
+            !min.isFinite() ||
+            !max.isFinite() ||
+            min > max ||
+            min % 1.0 != 0.0 ||
+            max % 1.0 != 0.0 ||
+            values.any {
+                val type = it.type
+                !type.equals("range", ignoreCase = true) && !type.equals("integer", ignoreCase = true)
+            } ||
+            values.any { it.min != min || it.max != max }
+        ) {
             return null
         }
-        return counts.all { it.min == 1.0 && it.max == 1.0 }
+        return ParameterDescriptor(type = "integer", min = min, max = max)
     }
 
     private suspend fun fetchImageGenerationModels(): List<DedicatedImageModel> {

@@ -658,6 +658,41 @@ class ModelsRepositoryTest {
     }
 
     @Test
+    fun imageParametersOverlayEndpointRangesAndPreserveCatalogDescriptors() {
+        val count = ParameterDescriptor(
+            type = "integer",
+            values = listOf(JsonPrimitive(1), JsonPrimitive(2)),
+            default = JsonPrimitive(1),
+            min = 1.0,
+            max = 2.0,
+        )
+        val compression = ParameterDescriptor(type = "integer", min = 10.0, max = 90.0)
+        val model = OpenRouterModel(
+            "a/image",
+            imageGeneration = ImageGenerationCapabilities(
+                outputModalities = listOf(
+                    ModalityDescriptor(
+                        type = "image",
+                        supportedParameters = mapOf("n" to count),
+                    ),
+                ),
+                endpointParameterRanges = mapOf(
+                    "n" to ParameterDescriptor(type = "range", min = 1.0, max = 4.0),
+                    "output_compression" to compression,
+                ),
+            ),
+        )
+
+        assertEquals(
+            mapOf(
+                "n" to count.copy(min = 1.0, max = 4.0),
+                "output_compression" to compression,
+            ),
+            model.imageParameters,
+        )
+    }
+
+    @Test
     fun imageCountEndpointReportsSingleOnlyWhenEveryProviderAllowsJustOne() {
         settings.saveOpenRouterKey("sk-or-v1-valid")
         val url = "$IMAGE_MODELS_URL/a/image/endpoints"
@@ -672,9 +707,9 @@ class ModelsRepositoryTest {
             }
         }
 
-        val single = runBlocking { ModelsRepository(settings, transport).loadSingleImageOnly("a/image") }
+        val parameters = runBlocking { ModelsRepository(settings, transport).loadImageEndpointParameters("a/image") }
 
-        assertEquals(true, single)
+        assertEquals(true, parameters.singleImageOnly)
         assertEquals(listOf(url), transport.requests.map { it.url })
         assertEquals(listOf(null), transport.requests.map { it.bearerToken })
     }
@@ -688,9 +723,9 @@ class ModelsRepositoryTest {
             ]}"""
         }
 
-        val single = runBlocking { ModelsRepository(settings, transport).loadSingleImageOnly("a/image") }
+        val parameters = runBlocking { ModelsRepository(settings, transport).loadImageEndpointParameters("a/image") }
 
-        assertEquals(false, single)
+        assertEquals(false, parameters.singleImageOnly)
     }
 
     @Test
@@ -702,18 +737,107 @@ class ModelsRepositoryTest {
             ]}"""
         }
 
-        val single = runBlocking { ModelsRepository(settings, transport).loadSingleImageOnly("a/image") }
+        val parameters = runBlocking { ModelsRepository(settings, transport).loadImageEndpointParameters("a/image") }
 
-        assertNull(single)
+        assertNull(parameters.singleImageOnly)
     }
 
     @Test
     fun imageCountEndpointWithoutEndpointsReturnsNull() {
         val transport = FakeTransport { _, _ -> """{"endpoints":[]}""" }
 
-        val single = runBlocking { ModelsRepository(settings, transport).loadSingleImageOnly("a/image") }
+        val parameters = runBlocking { ModelsRepository(settings, transport).loadImageEndpointParameters("a/image") }
 
-        assertNull(single)
+        assertNull(parameters.singleImageOnly)
+    }
+
+    @Test
+    fun uniformEndpointRangesAreLoadedAsIntegerDescriptors() {
+        val endpoint = """{"n":{"type":"range","min":1,"max":4},
+            "output_compression":{"type":"range","min":10,"max":90}}"""
+
+        val parameters = loadImageEndpointParameters(endpoint, endpoint)
+
+        assertEquals(false, parameters.singleImageOnly)
+        assertEquals(
+            mapOf(
+                "n" to ParameterDescriptor(type = "integer", min = 1.0, max = 4.0),
+                "output_compression" to ParameterDescriptor(type = "integer", min = 10.0, max = 90.0),
+            ),
+            parameters.parameterRanges,
+        )
+    }
+
+    @Test
+    fun mixedEndpointRangesFallBackIndependentlyForEachKey() {
+        val compression = ParameterDescriptor(type = "integer", min = 10.0, max = 90.0)
+        val mixedCounts = loadImageEndpointParameters(
+            """{"n":{"type":"range","min":1,"max":4},
+                "output_compression":{"type":"range","min":10,"max":90}}""",
+            """{"n":{"type":"range","min":1,"max":2},
+                "output_compression":{"type":"range","min":10,"max":90}}""",
+        )
+        val mixedCompression = loadImageEndpointParameters(
+            """{"n":{"type":"range","min":1,"max":4},
+                "output_compression":{"type":"range","min":10,"max":90}}""",
+            """{"n":{"type":"range","min":1,"max":4},
+                "output_compression":{"type":"range","min":20,"max":90}}""",
+        )
+
+        assertEquals(mapOf("output_compression" to compression), mixedCounts.parameterRanges)
+        assertEquals(
+            mapOf("n" to ParameterDescriptor(type = "integer", min = 1.0, max = 4.0)),
+            mixedCompression.parameterRanges,
+        )
+    }
+
+    @Test
+    fun incompleteEndpointMetadataDoesNotBlockTheOtherKey() {
+        val compressionJson = """{"type":"range","min":10,"max":90}"""
+        val compression = ParameterDescriptor(type = "integer", min = 10.0, max = 90.0)
+        val missingCount = loadImageEndpointParameters(
+            """{"output_compression":$compressionJson}""",
+            """{"n":{"type":"range","min":1,"max":1},"output_compression":$compressionJson}""",
+        )
+        val missingCompression = loadImageEndpointParameters(
+            """{"n":{"type":"range","min":1,"max":1}}""",
+            """{"n":{"type":"range","min":1,"max":1},"output_compression":$compressionJson}""",
+        )
+
+        assertNull(missingCount.singleImageOnly)
+        assertEquals(mapOf("output_compression" to compression), missingCount.parameterRanges)
+        assertEquals(true, missingCompression.singleImageOnly)
+        assertEquals(
+            mapOf("n" to ParameterDescriptor(type = "integer", min = 1.0, max = 1.0)),
+            missingCompression.parameterRanges,
+        )
+    }
+
+    @Test
+    fun invalidEndpointBoundsOnlyInvalidateTheirOwnKey() {
+        val invalidCounts = listOf(
+            """{"type":"range","min":"1","max":4}""",
+            """{"type":"range","min":1}""",
+            """{"type":"range","min":1.5,"max":4}""",
+            """{"type":"range","min":1,"max":4.5}""",
+            """{"type":"range","min":5,"max":4}""",
+            """{"type":"range","min":1e999,"max":4}""",
+        )
+        val compressionJson = """{"type":"range","min":10,"max":90}"""
+        val compression = ParameterDescriptor(type = "integer", min = 10.0, max = 90.0)
+
+        invalidCounts.forEach { invalidCount ->
+            val parameters = loadImageEndpointParameters(
+                """{"n":$invalidCount,"output_compression":$compressionJson}""",
+                """{"n":{"type":"range","min":1,"max":4},"output_compression":$compressionJson}""",
+            )
+
+            assertEquals(
+                "Invalid n bounds: $invalidCount",
+                mapOf("output_compression" to compression),
+                parameters.parameterRanges,
+            )
+        }
     }
 
     @Test
@@ -1390,6 +1514,18 @@ class ModelsRepositoryTest {
 
             assertEquals(first.await(), second.await())
             assertEquals(1, transport.requests.size)
+        }
+    }
+
+    private fun loadImageEndpointParameters(vararg supportedParameters: String): ImageEndpointParameters {
+        val response = supportedParameters.joinToString(
+            prefix = "{\"endpoints\":[",
+            postfix = "]}",
+            separator = ",",
+        ) { """{"supported_parameters":$it}""" }
+        val transport = FakeTransport { _, _ -> response }
+        return runBlocking {
+            ModelsRepository(settings, transport).loadImageEndpointParameters("a/image")
         }
     }
 

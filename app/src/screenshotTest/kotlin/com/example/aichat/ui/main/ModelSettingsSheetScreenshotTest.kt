@@ -330,6 +330,53 @@ fun ModelSettingsSingleImageParametersLandscape() {
     }
 }
 
+private val SampleImageCompressionParameters = mapOf(
+    "output_compression" to ParameterDescriptor(type = "integer", min = 0.0, max = 100.0),
+)
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun ModelSettingsImageCompressionPortrait() {
+    AIChatTheme {
+        ModelSettingsOnScreen(
+            imageParameters = SampleImageCompressionParameters,
+            imageParameterValues = mapOf("output_compression" to "60"),
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun ModelSettingsImageCompressionLandscape() {
+    AIChatTheme {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
+            ModalSideSheetContent(headline = stringResource(R.string.model_settings), onCloseClick = {}) {
+                GenerationParameterSection(
+                    parameters = SampleImageCompressionParameters,
+                    values = mapOf("output_compression" to "60"),
+                    enabled = true,
+                    onValueChange = { _, _ -> },
+                    trailingTextFields = true,
+                )
+            }
+        }
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun ModelSettingsImageCompressionErrorPortrait() {
+    AIChatTheme {
+        ModelSettingsOnScreen(
+            imageParameters = SampleImageCompressionParameters,
+            imageParameterValues = mapOf("output_compression" to "101"),
+        )
+    }
+}
+
 // Places the sheet panel at the end edge, as the dialog does on screen.
 @Composable
 private fun ModelSettingsOnScreen(

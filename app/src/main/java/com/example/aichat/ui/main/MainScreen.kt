@@ -282,7 +282,7 @@ fun MainScreen(
             onVideoParameterChange = viewModel::onVideoParameterChange,
             videoParametersEnabled = !uiState.replying,
             imageParameters = uiState.selectedModel
-                ?.takeIf { it.supportsTextToImageGeneration }
+                ?.takeIf { it.supportsTextToImageGeneration && !it.supportsVideoGeneration }
                 ?.imageParameters
                 .orEmpty(),
             imageParameterValues = uiState.imageParameterValues,

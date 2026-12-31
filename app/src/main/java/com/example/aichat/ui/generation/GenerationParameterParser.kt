@@ -32,18 +32,34 @@ internal fun parseGenerationParameter(
             else -> throw invalidChoice(name)
         }
     }
-    if (descriptor.values.isNotEmpty() || descriptor.type.equals("enum", ignoreCase = true)) {
+    val type = descriptor.type.lowercase()
+    when (type) {
+        "integer" -> return parseInteger(name, descriptor, raw).also {
+            validateChoice(name, descriptor, raw)
+        }
+        "number", "range", "float", "double" -> return parseNumber(name, descriptor, raw).also {
+            validateChoice(name, descriptor, raw)
+        }
+    }
+    if (descriptor.values.isNotEmpty() || type == "enum") {
         return descriptor.values.firstOrNull { (it as? JsonPrimitive)?.contentOrNull == raw }
             ?: throw invalidChoice(name)
     }
-    return when (descriptor.type.lowercase()) {
-        "integer" -> parseInteger(name, descriptor, raw)
-        "number", "range", "float", "double" -> parseNumber(name, descriptor, raw)
+    return when (type) {
         "string", "text" -> JsonPrimitive(raw)
         else -> throw GenerationParameterValidationException(
             name,
             GenerationParameterErrorReason.UnsupportedType,
         )
+    }
+}
+
+private fun validateChoice(name: String, descriptor: ParameterDescriptor, raw: String) {
+    if (
+        descriptor.values.isNotEmpty() &&
+        descriptor.values.none { (it as? JsonPrimitive)?.contentOrNull == raw }
+    ) {
+        throw invalidChoice(name)
     }
 }
 

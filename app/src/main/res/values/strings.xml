@@ -226,6 +226,10 @@
     <string name="image_parameter_output_compression">Output compression</string>
     <string name="image_parameter_background">Background</string>
     <string name="image_parameter_frame_duration">Frame duration (ms)</string>
+    <string name="image_parameter_error_integer">Enter a whole number</string>
+    <string name="image_parameter_error_range">Enter a value from %1$s to %2$s</string>
+    <string name="image_parameter_error_min">Enter %1$s or more</string>
+    <string name="image_parameter_error_max">Enter %1$s or less</string>
     <string name="video_parameter_automatic">Automatic</string>
     <string name="video_parameter_true">True</string>
     <string name="video_parameter_false">False</string>

@@ -1,10 +1,13 @@
 package com.example.aichat.ui.main
 
 import androidx.annotation.StringRes
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -12,7 +15,9 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasContentDescription
@@ -24,9 +29,12 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.aichat.R
 import com.example.aichat.data.models.ModelProvider
@@ -568,10 +576,27 @@ class ModelSettingsSheetTest {
         hasTestTag(imageParameterFieldTestTag(name)),
     )
 
+    private fun imageSlider(name: String) = composeTestRule.onNode(
+        hasTestTag(imageParameterSliderTestTag(name)),
+    )
+
     private fun assertImageFieldText(name: String, expected: String) {
         val text = imageField(name).fetchSemanticsNode().config[SemanticsProperties.EditableText].text
         assertEquals(expected, text)
     }
+
+    private fun assertImageSliderProgress(name: String, current: Float, min: Float, max: Float) {
+        val progress = imageSlider(name).fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
+        assertEquals(current, progress.current, 0f)
+        assertEquals(min, progress.range.start, 0f)
+        assertEquals(max, progress.range.endInclusive, 0f)
+    }
+
+    private fun imageCountRangeError() = context.getString(
+        R.string.image_parameter_error_range,
+        "1",
+        "4",
+    )
 
     /** The bounds of the text node [text], in the unmerged tree, so a row's clickable area does not hide it. */
     private fun textBounds(text: String) = composeTestRule.onNodeWithText(text, useUnmergedTree = true)
@@ -682,8 +707,472 @@ class ModelSettingsSheetTest {
         )
 
         imageField("seed").performTextInput("42")
+        composeTestRule.waitForIdle()
 
         assertEquals("seed" to "42", changes.last())
+    }
+
+    @Test
+    fun imageIntegerFieldEmitsRawTextWithLeadingZeros() {
+        val changes = mutableListOf<Pair<String, String>>()
+        setSheet(
+            imageParameters = mapOf(
+                "n" to ParameterDescriptor(type = "integer", min = 1.0, max = 4.0),
+            ),
+            onImageParameterChange = { name, value -> changes += name to value },
+        )
+
+        typeInto(imageField("n"), "04")
+
+        assertImageFieldText("n", "04")
+        assertEquals(listOf("n" to "0", "n" to "04"), changes)
+    }
+
+    @Test
+    fun outOfRangeImageIntegerRemainsVisibleAndReplacesSavedValue() {
+        val changes = mutableListOf<Pair<String, String>>()
+        setSheet(
+            imageParameters = mapOf(
+                "n" to ParameterDescriptor(type = "integer", min = 1.0, max = 4.0),
+            ),
+            imageParameterValues = mapOf("n" to "2"),
+            onImageParameterChange = { name, value -> changes += name to value },
+        )
+
+        imageField("n").performTextClearance()
+        imageField("n").performTextInput("5")
+        composeTestRule.waitForIdle()
+
+        assertImageFieldText("n", "5")
+        assertEquals("n" to "5", changes.last())
+        composeTestRule.onNodeWithText(imageCountRangeError()).assertIsDisplayed()
+    }
+
+    @Test
+    fun clearingAnImageIntegerEmitsBlankAndLeavesItBlank() {
+        val changes = mutableListOf<Pair<String, String>>()
+        setSheet(
+            imageParameters = mapOf(
+                "n" to ParameterDescriptor(type = "integer", min = 1.0, max = 4.0),
+            ),
+            imageParameterValues = mapOf("n" to "2"),
+            onImageParameterChange = { name, value -> changes += name to value },
+        )
+
+        imageField("n").performTextClearance()
+        composeTestRule.waitForIdle()
+
+        assertImageFieldText("n", "")
+        assertEquals(listOf("n" to ""), changes)
+        composeTestRule.onNodeWithText(imageCountRangeError()).assertDoesNotExist()
+    }
+
+    @Test
+    fun unsignedImageIntegerRejectsMinusLettersAndDecimals() {
+        val changes = mutableListOf<Pair<String, String>>()
+        setSheet(
+            imageParameters = mapOf("seed" to ParameterDescriptor(type = "integer")),
+            onImageParameterChange = { name, value -> changes += name to value },
+        )
+
+        typeInto(imageField("seed"), "1-a.2")
+
+        assertImageFieldText("seed", "12")
+        assertEquals(listOf("seed" to "1", "seed" to "12"), changes)
+    }
+
+    @Test
+    fun imageRangeFieldRejectsLettersAndDecimals() {
+        val changes = mutableListOf<Pair<String, String>>()
+        setSheet(
+            imageParameters = mapOf("n" to ParameterDescriptor(type = "range")),
+            onImageParameterChange = { name, value -> changes += name to value },
+        )
+
+        typeInto(imageField("n"), "3b.4")
+
+        assertImageFieldText("n", "34")
+        assertEquals(listOf("n" to "3", "n" to "34"), changes)
+    }
+
+    @Test
+    fun signedImageIntegerAcceptsALeadingMinusAndEmitsRawEdits() {
+        val changes = mutableListOf<Pair<String, String>>()
+        setSheet(
+            imageParameters = mapOf(
+                "seed" to ParameterDescriptor(type = "integer", min = -10.0, max = 10.0),
+            ),
+            onImageParameterChange = { name, value -> changes += name to value },
+        )
+
+        typeInto(imageField("seed"), "-")
+
+        assertImageFieldText("seed", "-")
+        assertEquals(listOf("seed" to "-"), changes)
+
+        typeInto(imageField("seed"), "7")
+
+        assertImageFieldText("seed", "-7")
+        assertEquals(listOf("seed" to "-", "seed" to "-7"), changes)
+    }
+
+    @Test
+    fun imageParameterStateFollowsNamesWhenRowsAreHiddenAndRestored() {
+        val descriptor = ParameterDescriptor(type = "integer", min = 0.0, max = 10.0)
+        val initialParameters = linkedMapOf("n" to descriptor, "seed" to descriptor)
+        val parameters = mutableStateOf(initialParameters)
+        val values = mutableStateOf<Map<String, String>>(mapOf("n" to "2", "seed" to "7"))
+        composeTestRule.setContent {
+            AIChatTheme {
+                GenerationParameterSection(
+                    parameters = parameters.value,
+                    values = values.value,
+                    enabled = true,
+                    onValueChange = { name, value ->
+                        values.value = values.value.toMutableMap().apply {
+                            if (value.isBlank()) remove(name) else this[name] = value
+                        }
+                    },
+                    trailingTextFields = true,
+                )
+            }
+        }
+        imageField("n").performSemanticsAction(SemanticsActions.RequestFocus) { assertTrue(it()) }
+        imageField("n").assertIsFocused()
+
+        parameters.value = linkedMapOf("seed" to descriptor)
+        composeTestRule.waitForIdle()
+
+        assertImageFieldText("seed", "7")
+        imageField("seed").assertIsNotFocused()
+        imageField("seed").performTextClearance()
+        imageField("seed").performTextInput("8")
+        composeTestRule.waitForIdle()
+
+        parameters.value = initialParameters
+        composeTestRule.waitForIdle()
+
+        assertImageFieldText("n", "2")
+        assertImageFieldText("seed", "8")
+        imageField("n").assertIsNotFocused()
+        imageField("n").performTextClearance()
+        imageField("n").performTextInput("3")
+        composeTestRule.waitForIdle()
+        assertEquals(mapOf("n" to "3", "seed" to "8"), values.value)
+    }
+
+    @Test
+    fun nonIntegerImageFieldKeepsItsExistingTextBehavior() {
+        val changes = mutableListOf<Pair<String, String>>()
+        setSheet(
+            imageParameters = mapOf("ratio" to ParameterDescriptor(type = "number")),
+            onImageParameterChange = { name, value -> changes += name to value },
+        )
+
+        imageField("ratio").performTextInput("1.5")
+        composeTestRule.waitForIdle()
+
+        assertImageFieldText("ratio", "1.5")
+        assertEquals("ratio" to "1.5", changes.last())
+    }
+
+    @Test
+    fun imageCompressionFieldRejectsLettersAndDecimals() {
+        val changes = mutableListOf<Pair<String, String>>()
+        setSheet(
+            imageParameters = mapOf(
+                "output_compression" to ParameterDescriptor(type = "integer", min = 0.0, max = 100.0),
+            ),
+            onImageParameterChange = { name, value -> changes += name to value },
+        )
+
+        typeInto(imageField("output_compression"), "4a.2")
+
+        assertImageFieldText("output_compression", "42")
+        assertEquals(
+            listOf("output_compression" to "4", "output_compression" to "42"),
+            changes,
+        )
+    }
+
+    @Test
+    fun imageCompressionSliderEmitsRoundedValueAndSynchronizesField() {
+        val changes = mutableListOf<Pair<String, String>>()
+        setSheet(
+            imageParameters = mapOf(
+                "output_compression" to ParameterDescriptor(type = "integer", min = 0.0, max = 100.0),
+            ),
+            imageParameterValues = mapOf("output_compression" to "20"),
+            onImageParameterChange = { name, value -> changes += name to value },
+        )
+        val slider = imageSlider("output_compression")
+
+        slider.assertIsDisplayed().assertIsEnabled()
+        assertImageSliderProgress("output_compression", current = 20f, min = 0f, max = 100f)
+
+        slider.performSemanticsAction(SemanticsActions.SetProgress) {
+            assertTrue(it(62.6f))
+        }
+        composeTestRule.waitForIdle()
+
+        assertEquals("output_compression" to "63", changes.last())
+        assertImageFieldText("output_compression", "63")
+        assertImageSliderProgress("output_compression", current = 63f, min = 0f, max = 100f)
+    }
+
+    @Test
+    fun imageCompressionSliderKeyboardMovesOneIntegerInBothDirections() {
+        setSheet(
+            imageParameters = mapOf(
+                "output_compression" to ParameterDescriptor(type = "integer", min = 0.0, max = 10.0),
+            ),
+            imageParameterValues = mapOf("output_compression" to "5"),
+        )
+        val slider = imageSlider("output_compression")
+        slider.performSemanticsAction(SemanticsActions.RequestFocus) { assertTrue(it()) }
+
+        slider.performKeyInput { pressKey(Key.DirectionRight) }
+        composeTestRule.waitForIdle()
+        assertImageFieldText("output_compression", "6")
+
+        slider.performKeyInput { pressKey(Key.DirectionLeft) }
+        composeTestRule.waitForIdle()
+        assertImageFieldText("output_compression", "5")
+    }
+
+    @Test
+    fun imageCompressionSliderKeyboardAutoRepeatDoesNotCollapseSteps() {
+        setSheet(
+            imageParameters = mapOf(
+                "output_compression" to ParameterDescriptor(type = "integer", min = 0.0, max = 10.0),
+            ),
+            imageParameterValues = mapOf("output_compression" to "5"),
+        )
+        val slider = imageSlider("output_compression")
+        slider.performSemanticsAction(SemanticsActions.RequestFocus) { assertTrue(it()) }
+
+        slider.performKeyInput {
+            pressKey(Key.DirectionRight)
+            pressKey(Key.DirectionRight)
+        }
+        composeTestRule.waitForIdle()
+        assertImageFieldText("output_compression", "7")
+
+        slider.performKeyInput {
+            pressKey(Key.DirectionLeft)
+            pressKey(Key.DirectionLeft)
+        }
+        composeTestRule.waitForIdle()
+        assertImageFieldText("output_compression", "5")
+    }
+
+    @Test
+    fun imageCompressionSliderPageKeysMoveIntegerOnNarrowRange() {
+        setSheet(
+            imageParameters = mapOf(
+                "output_compression" to ParameterDescriptor(type = "integer", min = 0.0, max = 1.0),
+            ),
+            imageParameterValues = mapOf("output_compression" to "0"),
+        )
+        val slider = imageSlider("output_compression")
+        slider.performSemanticsAction(SemanticsActions.RequestFocus) { assertTrue(it()) }
+
+        slider.performKeyInput { pressKey(Key.PageUp) }
+        composeTestRule.waitForIdle()
+        assertImageFieldText("output_compression", "1")
+
+        slider.performKeyInput { pressKey(Key.PageDown) }
+        composeTestRule.waitForIdle()
+        assertImageFieldText("output_compression", "0")
+    }
+
+    @Test
+    fun imageCompressionSliderFallsBackToTextWhenFloatBoundsCollapse() {
+        val changes = mutableListOf<Pair<String, String>>()
+        setSheet(
+            imageParameters = mapOf(
+                "output_compression" to ParameterDescriptor(
+                    type = "integer",
+                    min = 16_777_216.0,
+                    max = 16_777_217.0,
+                ),
+            ),
+            onImageParameterChange = { name, value -> changes += name to value },
+        )
+
+        imageSlider("output_compression").assertDoesNotExist()
+        typeInto(imageField("output_compression"), "16777217")
+
+        assertImageFieldText("output_compression", "16777217")
+        assertEquals("output_compression" to "16777217", changes.last())
+    }
+
+    @Test
+    fun imageCompressionSliderFallsBackWhenFloatDomainIsInexact() {
+        val changes = mutableListOf<Pair<String, String>>()
+        setSheet(
+            imageParameters = mapOf(
+                "output_compression" to ParameterDescriptor(
+                    type = "integer",
+                    min = 16_777_216.0,
+                    max = 16_777_219.0,
+                ),
+            ),
+            imageParameterValues = mapOf("output_compression" to "16777217"),
+            onImageParameterChange = { name, value -> changes += name to value },
+        )
+
+        imageSlider("output_compression").assertDoesNotExist()
+        assertImageFieldText("output_compression", "16777217")
+        imageField("output_compression").performTextClearance()
+        imageField("output_compression").performTextInput("16777218")
+        composeTestRule.waitForIdle()
+        assertImageFieldText("output_compression", "16777218")
+        assertEquals("output_compression" to "16777218", changes.last())
+    }
+
+    @Test
+    fun imageCompressionSliderSemanticsStayExactAtFloatIntegerLimit() {
+        setSheet(
+            imageParameters = mapOf(
+                "output_compression" to ParameterDescriptor(
+                    type = "integer",
+                    min = 16_777_215.0,
+                    max = 16_777_216.0,
+                ),
+            ),
+            imageParameterValues = mapOf("output_compression" to "16777216"),
+        )
+        val slider = imageSlider("output_compression")
+        slider.assertIsDisplayed()
+        assertImageSliderProgress(
+            "output_compression",
+            current = 16_777_216f,
+            min = 16_777_215f,
+            max = 16_777_216f,
+        )
+        assertEquals(
+            "16777216",
+            slider.fetchSemanticsNode().config[SemanticsProperties.StateDescription],
+        )
+        slider.performSemanticsAction(SemanticsActions.RequestFocus) { assertTrue(it()) }
+
+        slider.performKeyInput { pressKey(Key.DirectionLeft) }
+        composeTestRule.waitForIdle()
+        assertImageFieldText("output_compression", "16777215")
+        assertImageSliderProgress(
+            "output_compression",
+            current = 16_777_215f,
+            min = 16_777_215f,
+            max = 16_777_216f,
+        )
+
+        slider.performKeyInput { pressKey(Key.DirectionRight) }
+        composeTestRule.waitForIdle()
+        assertImageFieldText("output_compression", "16777216")
+        assertImageSliderProgress(
+            "output_compression",
+            current = 16_777_216f,
+            min = 16_777_215f,
+            max = 16_777_216f,
+        )
+    }
+
+    @Test
+    fun imageCompressionSliderKeyboardRespectsRtl() {
+        val values = mutableStateOf(mapOf("output_compression" to "5"))
+        composeTestRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                AIChatTheme {
+                    GenerationParameterSection(
+                        parameters = mapOf(
+                            "output_compression" to ParameterDescriptor(
+                                type = "integer",
+                                min = 0.0,
+                                max = 10.0,
+                            ),
+                        ),
+                        values = values.value,
+                        enabled = true,
+                        onValueChange = { _, value -> values.value = mapOf("output_compression" to value) },
+                        trailingTextFields = true,
+                    )
+                }
+            }
+        }
+        val slider = imageSlider("output_compression")
+        slider.performSemanticsAction(SemanticsActions.RequestFocus) { assertTrue(it()) }
+
+        slider.performKeyInput { pressKey(Key.DirectionRight) }
+        composeTestRule.waitForIdle()
+        assertImageFieldText("output_compression", "4")
+
+        slider.performKeyInput { pressKey(Key.DirectionLeft) }
+        composeTestRule.waitForIdle()
+        assertImageFieldText("output_compression", "5")
+    }
+
+    @Test
+    fun blankImageCompressionStaysBlankAndRestsSliderAtMinimum() {
+        val changes = mutableListOf<Pair<String, String>>()
+        setSheet(
+            imageParameters = mapOf(
+                "output_compression" to ParameterDescriptor(type = "integer", min = 0.0, max = 100.0),
+            ),
+            onImageParameterChange = { name, value -> changes += name to value },
+        )
+
+        assertImageFieldText("output_compression", "")
+        assertImageSliderProgress("output_compression", current = 0f, min = 0f, max = 100f)
+
+        imageSlider("output_compression").performSemanticsAction(SemanticsActions.SetProgress) {
+            assertTrue(it(40f))
+        }
+        composeTestRule.waitForIdle()
+
+        assertEquals("output_compression" to "40", changes.last())
+        assertImageFieldText("output_compression", "40")
+
+        imageField("output_compression").performTextClearance()
+        composeTestRule.waitForIdle()
+
+        assertEquals("output_compression" to "", changes.last())
+        assertImageFieldText("output_compression", "")
+        assertImageSliderProgress("output_compression", current = 0f, min = 0f, max = 100f)
+    }
+
+    @Test
+    fun disabledImageCompressionDisablesFieldAndSlider() {
+        val changes = mutableListOf<Pair<String, String>>()
+        setSheet(
+            imageParameters = mapOf(
+                "output_compression" to ParameterDescriptor(type = "integer", min = 0.0, max = 100.0),
+            ),
+            imageParameterValues = mapOf("output_compression" to "40"),
+            onImageParameterChange = { name, value -> changes += name to value },
+            imageParametersEnabled = false,
+        )
+
+        imageField("output_compression").assertIsNotEnabled()
+        imageSlider("output_compression").assertIsDisplayed().assertIsNotEnabled()
+        assertEquals(emptyList<Pair<String, String>>(), changes)
+    }
+
+    @Test
+    fun imageCountUsesItsImageSpecificLabel() {
+        setSheet(imageParameters = mapOf("n" to ParameterDescriptor(type = "integer")))
+
+        composeTestRule.onNodeWithText(context.getString(R.string.image_parameter_count))
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun imageSpecificNameKeepsItsRawVideoLabel() {
+        setSheet(videoParameters = mapOf("n" to ParameterDescriptor(type = "integer")))
+
+        composeTestRule.onNodeWithText("n").assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.image_parameter_count))
+            .assertDoesNotExist()
     }
 
     @Test
@@ -737,6 +1226,46 @@ class ModelSettingsSheetTest {
 
         composeTestRule.onNodeWithText("hd").assertDoesNotExist()
         assertEquals(emptyList<Pair<String, String>>(), changes)
+    }
+
+    @Test
+    fun imageChoiceOptionsRespectNarrowedIntegerBounds() {
+        setSheet(
+            imageParameters = mapOf(
+                "n" to ParameterDescriptor(
+                    type = "integer",
+                    values = listOf(JsonPrimitive(1), JsonPrimitive(4)),
+                    min = 1.0,
+                    max = 2.0,
+                ),
+            ),
+            imageParameterValues = mapOf("n" to "1"),
+        )
+
+        composeTestRule.onNodeWithText(context.getString(R.string.image_parameter_count)).performClick()
+
+        composeTestRule.onNodeWithText("4").assertDoesNotExist()
+        composeTestRule.onAllNodes(hasText("1")).assertCountEquals(2)
+    }
+
+    @Test
+    fun imageChoiceOptionsRejectNonIntegerValues() {
+        setSheet(
+            imageParameters = mapOf(
+                "seed" to ParameterDescriptor(
+                    type = "integer",
+                    values = listOf(JsonPrimitive("1.5"), JsonPrimitive(2)),
+                    min = 1.0,
+                    max = 2.0,
+                ),
+            ),
+            imageParameterValues = mapOf("seed" to "2"),
+        )
+
+        composeTestRule.onNodeWithText(context.getString(R.string.video_parameter_seed)).performClick()
+
+        composeTestRule.onNodeWithText("1.5").assertDoesNotExist()
+        composeTestRule.onAllNodes(hasText("2")).assertCountEquals(2)
     }
 
     @Test
