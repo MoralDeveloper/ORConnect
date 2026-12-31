@@ -667,7 +667,25 @@ class MainViewModelTest {
     }
 
     @Test
-    fun retryingWhenTheLastMessageIsNotAnAssistantDoesNothing() {
+    fun retryingAfterAFailureBeforeAnyReplyTextResendsThePrompt() {
+        viewModel.onModelSelect(GPT)
+        chatService.reply = flow { throw ChatStreamException("Rate limit exceeded") }
+        viewModel.onInputChange("Hi")
+        viewModel.onSend()
+        chatService.reply = flowOf("Second")
+
+        viewModel.onRetryReply()
+
+        val state = viewModel.uiState.value
+        assertEquals(listOf(USER_HI, ChatMessage(ChatRole.ASSISTANT, "Second", modelName = "GPT-4o")), state.messages)
+        assertEquals(2, chatService.requests.size)
+        assertEquals(listOf(USER_HI), chatService.requests.last().messages)
+        assertNull(state.replyError)
+        assertFalse(state.replying)
+    }
+
+    @Test
+    fun retryingWhenTheLastMessageIsAUserWithoutAnErrorDoesNothing() {
         viewModel.onModelSelect(GPT)
         viewModel.onInputChange("Hi")
         viewModel.onSend()

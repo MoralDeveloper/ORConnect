@@ -1057,8 +1057,9 @@ class MainViewModel(
             return
         }
         val reply = state.messages.lastOrNull()
-        if (reply == null || reply.role != ChatRole.ASSISTANT) return
-        val history = state.messages.dropLast(1)
+        val resendingAfterError = reply?.role == ChatRole.USER && state.replyError != null
+        if (reply == null || (reply.role != ChatRole.ASSISTANT && !resendingAfterError)) return
+        val history = if (resendingAfterError) state.messages else state.messages.dropLast(1)
         if (history.lastOrNull()?.role != ChatRole.USER) return
         val model = state.selectedModel
         val apiKey = settingsRepository.loadOpenRouterKey()
