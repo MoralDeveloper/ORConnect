@@ -50,6 +50,7 @@ import com.example.aichat.ui.components.pngBytes
 import com.example.aichat.ui.components.pngDataUrl
 import com.example.aichat.ui.generation.GenerationParameterErrorReason
 import com.example.aichat.ui.image.ImageGenerationError
+import com.example.aichat.ui.image.isImageParameterApplicable
 import com.example.aichat.ui.reply.GeneratedImage
 import com.example.aichat.ui.reply.GeneratedImageInfo
 import com.example.aichat.ui.reply.asBlock
@@ -3100,15 +3101,19 @@ class MainViewModelTest {
         val model = imageGenerationWithCount()
         settings.saveModelImageSettings(
             model.id,
-            ModelImageSettings(mapOf("n" to "3", "output_compression" to "65")),
+            ModelImageSettings(
+                mapOf("n" to "3", "output_format" to "jpeg", "output_compression" to "65"),
+            ),
         )
         val transport = ImageEndpointsTransport {
             """{"endpoints":[
                 {"supported_parameters":{
+                    $ImageOutputFormatParameterJson,
                     "n":{"type":"range","min":1,"max":4},
                     "output_compression":{"type":"range","min":0,"max":100}
                 }},
                 {"supported_parameters":{
+                    $ImageOutputFormatParameterJson,
                     "n":{"type":"range","min":1,"max":4},
                     "output_compression":{"type":"range","min":0,"max":100}
                 }}
@@ -3126,12 +3131,147 @@ class MainViewModelTest {
             parameters["output_compression"],
         )
         assertEquals("65", viewModel.uiState.value.imageParameterValues["output_compression"])
+        assertEquals("jpeg", viewModel.uiState.value.imageParameterValues["output_format"])
 
         viewModel.onInputChange("Draw a cat")
         viewModel.onSend()
 
         assertEquals(
-            mapOf("n" to JsonPrimitive(3), "output_compression" to JsonPrimitive(65)),
+            mapOf(
+                "n" to JsonPrimitive(3),
+                "output_format" to JsonPrimitive("jpeg"),
+                "output_compression" to JsonPrimitive(65),
+            ),
+            service.calls.single().second.parameters,
+        )
+    }
+
+    @Test
+    fun mixedOutputFormatDescriptorsCannotActivateFramesFromSavedValues() {
+        val model = imageGenerationWithCount()
+        settings.saveModelImageSettings(
+            model.id,
+            ModelImageSettings(
+                mapOf(
+                    "output_format" to "gif",
+                    "frame_count" to "8",
+                    "frame_duration_ms" to "100",
+                ),
+            ),
+        )
+        val transport = ImageEndpointsTransport {
+            """{"endpoints":[
+                {"supported_parameters":{
+                    "output_format":{"type":"enum","values":["gif"]},
+                    "frame_count":{"type":"range","min":2,"max":64},
+                    "frame_duration_ms":{"type":"range","min":20,"max":2000}
+                }},
+                {"supported_parameters":{
+                    "output_format":{"type":"enum","values":["png","gif"]},
+                    "frame_count":{"type":"range","min":2,"max":64},
+                    "frame_duration_ms":{"type":"range","min":20,"max":2000}
+                }}
+            ]}"""
+        }
+        val service = FakeImageGenerationService()
+        viewModel = newViewModel(modelsTransport = transport, imageService = service)
+
+        viewModel.onModelSelect(model)
+        viewModel.onImageParameterChange("seed", "42")
+
+        val state = viewModel.uiState.value
+        val parameters = state.selectedModel?.imageParameters.orEmpty()
+        assertTrue("output_format" !in parameters)
+        assertEquals("gif", state.imageParameterValues["output_format"])
+        assertTrue(!isImageParameterApplicable("frame_count", parameters, state.imageParameterValues))
+        assertTrue(
+            !isImageParameterApplicable("frame_duration_ms", parameters, state.imageParameterValues),
+        )
+
+        viewModel.onInputChange("Draw a cat")
+        viewModel.onSend()
+
+        assertEquals(mapOf("seed" to JsonPrimitive(42L)), service.calls.single().second.parameters)
+    }
+
+    @Test
+    fun compressionOnlyEndpointKeepsLegacyVisibilityAndRequest() {
+        val model = imageGenerationWithCount()
+        settings.saveModelImageSettings(
+            model.id,
+            ModelImageSettings(mapOf("output_compression" to "65")),
+        )
+        val transport = ImageEndpointsTransport {
+            """{"endpoints":[{"supported_parameters":{
+                "output_compression":{"type":"range","min":0,"max":100}
+            }}]}"""
+        }
+        val service = FakeImageGenerationService()
+        viewModel = newViewModel(modelsTransport = transport, imageService = service)
+
+        viewModel.onModelSelect(model)
+
+        val state = viewModel.uiState.value
+        val parameters = state.selectedModel?.imageParameters.orEmpty()
+        assertTrue("output_format" !in parameters)
+        assertEquals("65", state.imageParameterValues["output_compression"])
+        assertTrue(isImageParameterApplicable("output_compression", parameters, state.imageParameterValues))
+
+        viewModel.onInputChange("Draw a cat")
+        viewModel.onSend()
+
+        assertEquals(
+            mapOf("output_compression" to JsonPrimitive(65L)),
+            service.calls.single().second.parameters,
+        )
+    }
+
+    @Test
+    fun gifEndpointDescriptorsRestoreAndSendFrameParameters() {
+        val model = imageGenerationWithCount()
+        settings.saveModelImageSettings(
+            model.id,
+            ModelImageSettings(
+                mapOf(
+                    "output_format" to "gif",
+                    "frame_count" to "8",
+                    "frame_duration_ms" to "100",
+                ),
+            ),
+        )
+        val transport = ImageEndpointsTransport {
+            """{"endpoints":[{"supported_parameters":{
+                $ImageOutputFormatParameterJson,
+                "frame_count":{"type":"range","min":2,"max":64},
+                "frame_duration_ms":{"type":"range","min":20,"max":2000}
+            }}]}"""
+        }
+        val service = FakeImageGenerationService()
+        viewModel = newViewModel(modelsTransport = transport, imageService = service)
+
+        viewModel.onModelSelect(model)
+
+        val state = viewModel.uiState.value
+        val parameters = state.selectedModel?.imageParameters.orEmpty()
+        assertEquals(ImageOutputFormatDescriptor, parameters["output_format"])
+        assertEquals(ParameterDescriptor(type = "integer", min = 2.0, max = 64.0), parameters["frame_count"])
+        assertEquals(
+            ParameterDescriptor(type = "integer", min = 20.0, max = 2_000.0),
+            parameters["frame_duration_ms"],
+        )
+        assertEquals("gif", state.imageParameterValues["output_format"])
+        assertEquals("8", state.imageParameterValues["frame_count"])
+        assertEquals("100", state.imageParameterValues["frame_duration_ms"])
+
+        viewModel.onInputChange("Draw a cat")
+        viewModel.onSend()
+
+        assertEquals(
+            mapOf(
+                "output_format" to JsonPrimitive("gif"),
+                "frame_count" to JsonPrimitive(8),
+                "frame_duration_ms" to JsonPrimitive(100),
+            ),
             service.calls.single().second.parameters,
         )
     }
@@ -3143,10 +3283,11 @@ class MainViewModelTest {
         settings.saveSelectedModelFromCatalog(true)
         settings.saveModelImageSettings(
             model.id,
-            ModelImageSettings(mapOf("output_compression" to "65")),
+            ModelImageSettings(mapOf("output_format" to "jpeg", "output_compression" to "65")),
         )
         val transport = ImageEndpointsTransport {
             """{"endpoints":[{"supported_parameters":{
+                $ImageOutputFormatParameterJson,
                 "output_compression":{"type":"range","min":0,"max":100}
             }}]}"""
         }
@@ -3154,6 +3295,11 @@ class MainViewModelTest {
         viewModel = newViewModel(modelsTransport = transport)
 
         assertEquals("65", viewModel.uiState.value.imageParameterValues["output_compression"])
+        assertEquals("jpeg", viewModel.uiState.value.imageParameterValues["output_format"])
+        assertEquals(
+            ImageOutputFormatDescriptor,
+            viewModel.uiState.value.selectedModel?.imageParameters?.get("output_format"),
+        )
         assertEquals(
             ParameterDescriptor(type = "integer", min = 0.0, max = 100.0),
             viewModel.uiState.value.selectedModel?.imageParameters?.get("output_compression"),
@@ -3165,23 +3311,28 @@ class MainViewModelTest {
         val model = imageGenerationWithCount()
         settings.saveModelImageSettings(
             model.id,
-            ModelImageSettings(mapOf("n" to "3", "output_compression" to "65")),
+            ModelImageSettings(
+                mapOf("n" to "3", "output_format" to "jpeg", "output_compression" to "65"),
+            ),
         )
         val endpointResponse = CompletableDeferred<String>()
         val transport = ImageEndpointsTransport { endpointResponse.await() }
         viewModel = newViewModel(modelsTransport = transport)
         viewModel.onModelSelect(model)
         assertNull(viewModel.uiState.value.imageParameterValues["output_compression"])
+        assertNull(viewModel.uiState.value.imageParameterValues["output_format"])
 
         viewModel.onImageParameterChange("seed", "42")
 
         val saved = settings.loadModelImageSettings(model.id).values
         assertEquals("3", saved["n"])
+        assertEquals("jpeg", saved["output_format"])
         assertEquals("65", saved["output_compression"])
         assertEquals("42", saved["seed"])
 
         endpointResponse.complete(
             """{"endpoints":[{"supported_parameters":{
+                $ImageOutputFormatParameterJson,
                 "n":{"type":"range","min":1,"max":4},
                 "output_compression":{"type":"range","min":0,"max":100}
             }}]}""",
@@ -3189,6 +3340,7 @@ class MainViewModelTest {
         shadowOf(Looper.getMainLooper()).idle()
 
         assertEquals("65", viewModel.uiState.value.imageParameterValues["output_compression"])
+        assertEquals("jpeg", viewModel.uiState.value.imageParameterValues["output_format"])
         assertEquals("42", viewModel.uiState.value.imageParameterValues["seed"])
     }
 
@@ -3197,18 +3349,23 @@ class MainViewModelTest {
         val model = imageGenerationWithCount()
         settings.saveModelImageSettings(
             model.id,
-            ModelImageSettings(mapOf("n" to "11", "output_compression" to "65")),
+            ModelImageSettings(
+                mapOf("n" to "11", "output_format" to "jpeg", "output_compression" to "65"),
+            ),
         )
         val transport = ImageEndpointsTransport { throw IOException("offline") }
         val service = FakeImageGenerationService()
         viewModel = newViewModel(modelsTransport = transport, imageService = service)
         viewModel.onModelSelect(model)
         assertNull(viewModel.uiState.value.imageParameterValues["n"])
+        assertNull(viewModel.uiState.value.imageParameterValues["output_format"])
 
         viewModel.onImageParameterChange("seed", "42")
 
         assertNull(viewModel.uiState.value.imageParameterValues["n"])
+        assertEquals("jpeg", viewModel.uiState.value.imageParameterValues["output_format"])
         assertNull(settings.loadModelImageSettings(model.id).values["n"])
+        assertEquals("jpeg", settings.loadModelImageSettings(model.id).values["output_format"])
         assertEquals("65", settings.loadModelImageSettings(model.id).values["output_compression"])
 
         viewModel.onInputChange("Draw a cat")
@@ -3217,6 +3374,7 @@ class MainViewModelTest {
         assertNull(viewModel.uiState.value.replyError)
         val parameters = service.calls.single().second.parameters
         assertFalse(parameters.containsKey("n"))
+        assertFalse(parameters.containsKey("output_format"))
         assertFalse(parameters.containsKey("output_compression"))
         assertEquals(JsonPrimitive(42L), parameters["seed"])
     }
@@ -3226,15 +3384,19 @@ class MainViewModelTest {
         val model = imageGenerationWithCount()
         settings.saveModelImageSettings(
             model.id,
-            ModelImageSettings(mapOf("n" to "11", "output_compression" to "65")),
+            ModelImageSettings(
+                mapOf("n" to "11", "output_format" to "jpeg", "output_compression" to "65"),
+            ),
         )
         val transport = ImageEndpointsTransport {
             """{"endpoints":[
                 {"supported_parameters":{
+                    $ImageOutputFormatParameterJson,
                     "n":{"type":"range","min":1,"max":4},
                     "output_compression":{"type":"range","min":0,"max":100}
                 }},
                 {"supported_parameters":{
+                    $ImageOutputFormatParameterJson,
                     "n":{"type":"range","min":1,"max":8},
                     "output_compression":{"type":"range","min":0,"max":100}
                 }}
@@ -3248,6 +3410,7 @@ class MainViewModelTest {
 
         val state = viewModel.uiState.value
         assertNull(state.imageParameterValues["n"])
+        assertEquals("jpeg", state.imageParameterValues["output_format"])
         assertEquals("65", state.imageParameterValues["output_compression"])
         assertEquals(10.0, state.selectedModel?.imageParameters?.get("n")?.max)
         assertNull(settings.loadModelImageSettings(model.id).values["n"])
@@ -3258,6 +3421,7 @@ class MainViewModelTest {
         assertNull(viewModel.uiState.value.replyError)
         val parameters = service.calls.single().second.parameters
         assertFalse(parameters.containsKey("n"))
+        assertEquals(JsonPrimitive("jpeg"), parameters["output_format"])
         assertEquals(JsonPrimitive(65L), parameters["output_compression"])
         assertEquals(JsonPrimitive(42L), parameters["seed"])
     }
@@ -3267,10 +3431,11 @@ class MainViewModelTest {
         val model = imageGenerationWithCount()
         settings.saveModelImageSettings(
             model.id,
-            ModelImageSettings(mapOf("output_compression" to "5")),
+            ModelImageSettings(mapOf("output_format" to "jpeg", "output_compression" to "5")),
         )
         val transport = ImageEndpointsTransport {
             """{"endpoints":[{"supported_parameters":{
+                $ImageOutputFormatParameterJson,
                 "output_compression":{"type":"range","min":10,"max":20}
             }}]}"""
         }
@@ -4075,6 +4240,17 @@ class MainViewModelTest {
         const val WebSearchToolUrl = "https://openrouter.ai/api/v1/tools/openrouter:web_search"
         const val RuntimeWebSearchModes = """{"data":{"engines":[{"id":"exa","default_mode":"auto","pricing":[{"mode":"auto"},{"mode":null},{"mode":"ultra-deep"},{"mode":"ultra-deep"}]}]}}"""
         const val EmptyCatalog = """{"data": []}"""
+        const val ImageOutputFormatParameterJson =
+            """"output_format":{"type":"enum","values":["png","jpeg","webp","gif"]}"""
+        val ImageOutputFormatDescriptor = ParameterDescriptor(
+            type = "enum",
+            values = listOf(
+                JsonPrimitive("png"),
+                JsonPrimitive("jpeg"),
+                JsonPrimitive("webp"),
+                JsonPrimitive("gif"),
+            ),
+        )
         const val EndpointsWithNativeSearch =
             """{"data": {"endpoints": [{"native_tools": {"openrouter:web_search": {"type": "web_search"}}}]}}"""
         const val EndpointsWithNativeFetch =

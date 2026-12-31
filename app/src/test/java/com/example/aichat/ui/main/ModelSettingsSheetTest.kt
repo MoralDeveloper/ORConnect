@@ -544,6 +544,29 @@ class ModelSettingsSheetTest {
 
     private val GOOGLE = ModelProvider("Google", "google-vertex/global")
     private val ANTHROPIC = ModelProvider("Anthropic", "anthropic")
+    private val outputFormatDescriptor = ParameterDescriptor(
+        type = "enum",
+        values = listOf(
+            JsonPrimitive("jpeg"),
+            JsonPrimitive("webp"),
+            JsonPrimitive("gif"),
+            JsonPrimitive("png"),
+        ),
+        default = JsonPrimitive("jpeg"),
+    )
+    private val conditionalImageParameters = mapOf(
+        "output_format" to outputFormatDescriptor,
+        "output_compression" to ParameterDescriptor(type = "integer", min = 0.0, max = 100.0),
+        "frame_count" to ParameterDescriptor(type = "integer", min = 1.0),
+        "frame_duration_ms" to ParameterDescriptor(type = "integer", min = 1.0),
+        "seed" to ParameterDescriptor(type = "integer"),
+    )
+    private val conditionalImageValues = mapOf(
+        "output_compression" to "60",
+        "frame_count" to "12",
+        "frame_duration_ms" to "80",
+        "seed" to "42",
+    )
 
     private fun replaceText(field: SemanticsNodeInteraction, text: String) {
         field.performTextClearance()
@@ -583,6 +606,14 @@ class ModelSettingsSheetTest {
     private fun assertImageFieldText(name: String, expected: String) {
         val text = imageField(name).fetchSemanticsNode().config[SemanticsProperties.EditableText].text
         assertEquals(expected, text)
+    }
+
+    private fun assertImageFieldVisibility(name: String, visible: Boolean) {
+        if (visible) {
+            imageField(name).assertIsDisplayed()
+        } else {
+            imageField(name).assertDoesNotExist()
+        }
     }
 
     private fun assertImageSliderProgress(name: String, current: Float, min: Float, max: Float) {
@@ -881,8 +912,10 @@ class ModelSettingsSheetTest {
         val changes = mutableListOf<Pair<String, String>>()
         setSheet(
             imageParameters = mapOf(
+                "output_format" to outputFormatDescriptor,
                 "output_compression" to ParameterDescriptor(type = "integer", min = 0.0, max = 100.0),
             ),
+            imageParameterValues = mapOf("output_format" to "jpeg"),
             onImageParameterChange = { name, value -> changes += name to value },
         )
 
@@ -900,9 +933,10 @@ class ModelSettingsSheetTest {
         val changes = mutableListOf<Pair<String, String>>()
         setSheet(
             imageParameters = mapOf(
+                "output_format" to outputFormatDescriptor,
                 "output_compression" to ParameterDescriptor(type = "integer", min = 0.0, max = 100.0),
             ),
-            imageParameterValues = mapOf("output_compression" to "20"),
+            imageParameterValues = mapOf("output_format" to "jpeg", "output_compression" to "20"),
             onImageParameterChange = { name, value -> changes += name to value },
         )
         val slider = imageSlider("output_compression")
@@ -924,9 +958,10 @@ class ModelSettingsSheetTest {
     fun imageCompressionSliderKeyboardMovesOneIntegerInBothDirections() {
         setSheet(
             imageParameters = mapOf(
+                "output_format" to outputFormatDescriptor,
                 "output_compression" to ParameterDescriptor(type = "integer", min = 0.0, max = 10.0),
             ),
-            imageParameterValues = mapOf("output_compression" to "5"),
+            imageParameterValues = mapOf("output_format" to "jpeg", "output_compression" to "5"),
         )
         val slider = imageSlider("output_compression")
         slider.performSemanticsAction(SemanticsActions.RequestFocus) { assertTrue(it()) }
@@ -944,9 +979,10 @@ class ModelSettingsSheetTest {
     fun imageCompressionSliderKeyboardAutoRepeatDoesNotCollapseSteps() {
         setSheet(
             imageParameters = mapOf(
+                "output_format" to outputFormatDescriptor,
                 "output_compression" to ParameterDescriptor(type = "integer", min = 0.0, max = 10.0),
             ),
-            imageParameterValues = mapOf("output_compression" to "5"),
+            imageParameterValues = mapOf("output_format" to "jpeg", "output_compression" to "5"),
         )
         val slider = imageSlider("output_compression")
         slider.performSemanticsAction(SemanticsActions.RequestFocus) { assertTrue(it()) }
@@ -970,9 +1006,10 @@ class ModelSettingsSheetTest {
     fun imageCompressionSliderPageKeysMoveIntegerOnNarrowRange() {
         setSheet(
             imageParameters = mapOf(
+                "output_format" to outputFormatDescriptor,
                 "output_compression" to ParameterDescriptor(type = "integer", min = 0.0, max = 1.0),
             ),
-            imageParameterValues = mapOf("output_compression" to "0"),
+            imageParameterValues = mapOf("output_format" to "jpeg", "output_compression" to "0"),
         )
         val slider = imageSlider("output_compression")
         slider.performSemanticsAction(SemanticsActions.RequestFocus) { assertTrue(it()) }
@@ -991,12 +1028,14 @@ class ModelSettingsSheetTest {
         val changes = mutableListOf<Pair<String, String>>()
         setSheet(
             imageParameters = mapOf(
+                "output_format" to outputFormatDescriptor,
                 "output_compression" to ParameterDescriptor(
                     type = "integer",
                     min = 16_777_216.0,
                     max = 16_777_217.0,
                 ),
             ),
+            imageParameterValues = mapOf("output_format" to "jpeg"),
             onImageParameterChange = { name, value -> changes += name to value },
         )
 
@@ -1012,13 +1051,14 @@ class ModelSettingsSheetTest {
         val changes = mutableListOf<Pair<String, String>>()
         setSheet(
             imageParameters = mapOf(
+                "output_format" to outputFormatDescriptor,
                 "output_compression" to ParameterDescriptor(
                     type = "integer",
                     min = 16_777_216.0,
                     max = 16_777_219.0,
                 ),
             ),
-            imageParameterValues = mapOf("output_compression" to "16777217"),
+            imageParameterValues = mapOf("output_format" to "jpeg", "output_compression" to "16777217"),
             onImageParameterChange = { name, value -> changes += name to value },
         )
 
@@ -1035,13 +1075,14 @@ class ModelSettingsSheetTest {
     fun imageCompressionSliderSemanticsStayExactAtFloatIntegerLimit() {
         setSheet(
             imageParameters = mapOf(
+                "output_format" to outputFormatDescriptor,
                 "output_compression" to ParameterDescriptor(
                     type = "integer",
                     min = 16_777_215.0,
                     max = 16_777_216.0,
                 ),
             ),
-            imageParameterValues = mapOf("output_compression" to "16777216"),
+            imageParameterValues = mapOf("output_format" to "jpeg", "output_compression" to "16777216"),
         )
         val slider = imageSlider("output_compression")
         slider.assertIsDisplayed()
@@ -1080,12 +1121,13 @@ class ModelSettingsSheetTest {
 
     @Test
     fun imageCompressionSliderKeyboardRespectsRtl() {
-        val values = mutableStateOf(mapOf("output_compression" to "5"))
+        val values = mutableStateOf(mapOf("output_format" to "jpeg", "output_compression" to "5"))
         composeTestRule.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 AIChatTheme {
                     GenerationParameterSection(
                         parameters = mapOf(
+                            "output_format" to outputFormatDescriptor,
                             "output_compression" to ParameterDescriptor(
                                 type = "integer",
                                 min = 0.0,
@@ -1094,7 +1136,7 @@ class ModelSettingsSheetTest {
                         ),
                         values = values.value,
                         enabled = true,
-                        onValueChange = { _, value -> values.value = mapOf("output_compression" to value) },
+                        onValueChange = { name, value -> values.value = values.value + (name to value) },
                         trailingTextFields = true,
                     )
                 }
@@ -1117,8 +1159,10 @@ class ModelSettingsSheetTest {
         val changes = mutableListOf<Pair<String, String>>()
         setSheet(
             imageParameters = mapOf(
+                "output_format" to outputFormatDescriptor,
                 "output_compression" to ParameterDescriptor(type = "integer", min = 0.0, max = 100.0),
             ),
+            imageParameterValues = mapOf("output_format" to "jpeg"),
             onImageParameterChange = { name, value -> changes += name to value },
         )
 
@@ -1146,9 +1190,10 @@ class ModelSettingsSheetTest {
         val changes = mutableListOf<Pair<String, String>>()
         setSheet(
             imageParameters = mapOf(
+                "output_format" to outputFormatDescriptor,
                 "output_compression" to ParameterDescriptor(type = "integer", min = 0.0, max = 100.0),
             ),
-            imageParameterValues = mapOf("output_compression" to "40"),
+            imageParameterValues = mapOf("output_format" to "jpeg", "output_compression" to "40"),
             onImageParameterChange = { name, value -> changes += name to value },
             imageParametersEnabled = false,
         )
@@ -1156,6 +1201,150 @@ class ModelSettingsSheetTest {
         imageField("output_compression").assertIsNotEnabled()
         imageSlider("output_compression").assertIsDisplayed().assertIsNotEnabled()
         assertEquals(emptyList<Pair<String, String>>(), changes)
+    }
+
+    @Test
+    fun imageConditionalRowsFollowOutputFormat() {
+        val values = mutableStateOf(conditionalImageValues + ("output_format" to "jpeg"))
+        composeTestRule.setContent {
+            AIChatTheme {
+                GenerationParameterSection(
+                    parameters = conditionalImageParameters,
+                    values = values.value,
+                    enabled = true,
+                    onValueChange = { _, _ -> },
+                    trailingTextFields = true,
+                )
+            }
+        }
+        val formats = listOf(
+            Triple("jpeg", true, false),
+            Triple("webp", true, false),
+            Triple("gif", false, true),
+            Triple("png", false, false),
+            Triple("", false, false),
+            Triple("Automatic", false, false),
+            Triple("bmp", false, false),
+        )
+
+        formats.forEach { (format, compressionVisible, framesVisible) ->
+            values.value = conditionalImageValues + ("output_format" to format)
+            composeTestRule.waitForIdle()
+
+            assertImageFieldVisibility("output_compression", compressionVisible)
+            assertImageFieldVisibility("frame_count", framesVisible)
+            assertImageFieldVisibility("frame_duration_ms", framesVisible)
+            imageField("seed").assertIsDisplayed()
+            composeTestRule.onNodeWithText(context.getString(R.string.image_parameter_output_format))
+                .assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun imageRowsWithoutOutputFormatDescriptorKeepOnlyLegacyCompression() {
+        val parameters = conditionalImageParameters - "output_format"
+        val values = mutableStateOf(conditionalImageValues + ("output_format" to "gif"))
+        composeTestRule.setContent {
+            AIChatTheme {
+                GenerationParameterSection(
+                    parameters = parameters,
+                    values = values.value,
+                    enabled = true,
+                    onValueChange = { _, _ -> },
+                    trailingTextFields = true,
+                )
+            }
+        }
+
+        imageField("output_compression").assertIsDisplayed()
+        imageField("frame_count").assertDoesNotExist()
+        imageField("frame_duration_ms").assertDoesNotExist()
+        imageField("seed").assertIsDisplayed()
+        composeTestRule.onNodeWithText(context.getString(R.string.image_parameter_output_format))
+            .assertDoesNotExist()
+
+        values.value = conditionalImageValues
+        composeTestRule.waitForIdle()
+
+        imageField("output_compression").assertIsDisplayed()
+        imageField("frame_count").assertDoesNotExist()
+        imageField("frame_duration_ms").assertDoesNotExist()
+    }
+
+    @Test
+    fun hiddenImageConditionalRowsRestoreTheirSavedValues() {
+        val values = mutableStateOf(conditionalImageValues + ("output_format" to "jpeg"))
+        composeTestRule.setContent {
+            AIChatTheme {
+                GenerationParameterSection(
+                    parameters = conditionalImageParameters,
+                    values = values.value,
+                    enabled = true,
+                    onValueChange = { name, value ->
+                        values.value = values.value.toMutableMap().apply {
+                            if (value.isBlank()) remove(name) else this[name] = value
+                        }
+                    },
+                    trailingTextFields = true,
+                )
+            }
+        }
+        replaceText(imageField("output_compression"), "65")
+
+        values.value = values.value + ("output_format" to "gif")
+        composeTestRule.waitForIdle()
+
+        imageField("output_compression").assertDoesNotExist()
+        assertImageFieldText("frame_count", "12")
+        assertImageFieldText("frame_duration_ms", "80")
+        replaceText(imageField("frame_count"), "16")
+
+        values.value = values.value + ("output_format" to "png")
+        composeTestRule.waitForIdle()
+
+        imageField("output_compression").assertDoesNotExist()
+        imageField("frame_count").assertDoesNotExist()
+        imageField("frame_duration_ms").assertDoesNotExist()
+        imageField("seed").assertIsDisplayed()
+        assertEquals("65", values.value["output_compression"])
+        assertEquals("16", values.value["frame_count"])
+        assertEquals("80", values.value["frame_duration_ms"])
+
+        values.value = values.value + ("output_format" to "jpeg")
+        composeTestRule.waitForIdle()
+
+        assertImageFieldText("output_compression", "65")
+        imageField("frame_count").assertDoesNotExist()
+        imageField("frame_duration_ms").assertDoesNotExist()
+
+        values.value = values.value + ("output_format" to "gif")
+        composeTestRule.waitForIdle()
+
+        imageField("output_compression").assertDoesNotExist()
+        assertImageFieldText("frame_count", "16")
+        assertImageFieldText("frame_duration_ms", "80")
+    }
+
+    @Test
+    fun videoRowsWithImageConditionalNamesRemainVisible() {
+        setSheet(
+            videoParameters = mapOf(
+                "output_compression" to ParameterDescriptor(type = "integer"),
+                "frame_count" to ParameterDescriptor(type = "integer"),
+                "frame_duration_ms" to ParameterDescriptor(type = "integer"),
+            ),
+            videoParameterValues = mapOf(
+                "output_format" to "png",
+                "output_compression" to "60",
+                "frame_count" to "12",
+                "frame_duration_ms" to "80",
+            ),
+        )
+
+        composeTestRule.onNodeWithText("output_compression").assertIsDisplayed()
+        composeTestRule.onNodeWithText("frame_count").assertIsDisplayed()
+        composeTestRule.onNodeWithText("frame_duration_ms").assertIsDisplayed()
+        composeTestRule.onAllNodes(hasSetTextAction()).assertCountEquals(3)
     }
 
     @Test

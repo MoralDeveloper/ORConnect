@@ -111,7 +111,7 @@ data class OpenRouterModel(
             val endpointRanges = generation.endpointParameterRanges.mapValues { (name, range) ->
                 catalog[name]?.copy(min = range.min, max = range.max) ?: range
             }
-            return (catalog + endpointRanges).filterKeys {
+            return (catalog + endpointRanges + generation.endpointDescriptors).filterKeys {
                 it !in ExcludedImageParameters &&
                     (it != ImageCountParameter || generation.singleImageOnly != true)
             }
@@ -154,11 +154,13 @@ data class ImageGenerationCapabilities(
     @SerialName("supports_streaming") val supportsStreaming: Boolean = false,
     @Transient val singleImageOnly: Boolean? = null,
     @Transient val endpointParameterRanges: Map<String, ParameterDescriptor> = emptyMap(),
+    @Transient val endpointDescriptors: Map<String, ParameterDescriptor> = emptyMap(),
 )
 
 data class ImageEndpointParameters(
     val singleImageOnly: Boolean?,
     val parameterRanges: Map<String, ParameterDescriptor>,
+    val descriptors: Map<String, ParameterDescriptor> = emptyMap(),
 )
 
 @Serializable
@@ -214,8 +216,23 @@ private const val VideoGenerationEndpoint = "/api/v1/videos"
 private const val ImageGenerationEndpoint = "/api/v1/images"
 private const val InputReferencesParameter = "input_references"
 private const val ImageCountParameter = "n"
-private const val OutputCompressionParameter = "output_compression"
-internal val EndpointImageParameterNames = listOf(ImageCountParameter, OutputCompressionParameter)
+internal const val ImageOutputFormatParameter = "output_format"
+internal const val ImageOutputCompressionParameter = "output_compression"
+internal const val ImageFrameCountParameter = "frame_count"
+internal const val ImageFrameDurationMsParameter = "frame_duration_ms"
+internal const val GifImageOutputFormat = "gif"
+internal val EndpointImageParameterNames = listOf(
+    ImageCountParameter,
+    ImageOutputFormatParameter,
+    ImageOutputCompressionParameter,
+    ImageFrameCountParameter,
+    ImageFrameDurationMsParameter,
+)
+private val RangedEndpointImageParameterNames = listOf(ImageCountParameter, ImageOutputCompressionParameter)
+private val GifFrameEndpointImageParameterNames = listOf(
+    ImageFrameCountParameter,
+    ImageFrameDurationMsParameter,
+)
 private val ExcludedImageParameters = setOf(
     "response_format",
     "stream",
@@ -521,11 +538,33 @@ class ModelsRepository(
         } else {
             counts.all { it.min == 1.0 && it.max == 1.0 }
         }
-        val parameterRanges = EndpointImageParameterNames.mapNotNull { name ->
+        val parameterRanges = RangedEndpointImageParameterNames.mapNotNull { name ->
             uniformIntegerRange(parameters.map { it[name] })?.let { range -> name to range }
         }.toMap()
-        return ImageEndpointParameters(singleImageOnly, parameterRanges)
+        val gifFrameRanges = if (parameters.isNotEmpty() && parameters.all { it.supportsGifOutputFormat() }) {
+            GifFrameEndpointImageParameterNames.mapNotNull { name ->
+                uniformIntegerRange(parameters.map { it[name] })?.let { range -> name to range }
+            }.toMap()
+        } else {
+            emptyMap()
+        }
+        val outputFormat = uniformEndpointDescriptor(
+            parameters.map { it[ImageOutputFormatParameter] },
+        )?.let { descriptor -> mapOf(ImageOutputFormatParameter to descriptor) }.orEmpty()
+        return ImageEndpointParameters(singleImageOnly, parameterRanges, outputFormat + gifFrameRanges)
     }
+
+    private fun uniformEndpointDescriptor(descriptors: List<ParameterDescriptor?>): ParameterDescriptor? {
+        val values = descriptors.filterNotNull()
+        if (values.isEmpty() || values.size != descriptors.size) return null
+        val first = values.first()
+        return first.takeIf { candidate -> values.all { it == candidate } }
+    }
+
+    private fun Map<String, ParameterDescriptor?>.supportsGifOutputFormat(): Boolean =
+        this[ImageOutputFormatParameter]?.values.orEmpty().any {
+            it is JsonPrimitive && it.content == GifImageOutputFormat
+        }
 
     private fun decodeEndpointParameter(element: JsonElement): ParameterDescriptor? {
         val obj = element as? JsonObject ?: return null

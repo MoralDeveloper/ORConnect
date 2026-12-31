@@ -1,6 +1,11 @@
 package com.example.aichat.ui.image
 
 import com.example.aichat.data.image.ImageGenerationRequest
+import com.example.aichat.data.models.GifImageOutputFormat
+import com.example.aichat.data.models.ImageFrameCountParameter
+import com.example.aichat.data.models.ImageFrameDurationMsParameter
+import com.example.aichat.data.models.ImageOutputCompressionParameter
+import com.example.aichat.data.models.ImageOutputFormatParameter
 import com.example.aichat.data.models.OpenRouterModel
 import com.example.aichat.data.models.ParameterDescriptor
 import com.example.aichat.ui.generation.GenerationParameterErrorReason
@@ -33,7 +38,9 @@ internal fun buildImageGenerationRequest(
     val parameters = linkedMapOf<String, JsonElement>()
     model.imageParameters.forEach { (name, descriptor) ->
         val raw = rawValues[name]?.trim().orEmpty()
-        if (raw.isNotEmpty()) parameters[name] = parseImageParameter(name, descriptor, raw)
+        if (raw.isNotEmpty() && isImageParameterApplicable(name, model.imageParameters, rawValues)) {
+            parameters[name] = parseImageParameter(name, descriptor, raw)
+        }
     }
     if (SizeParameter in parameters) {
         val size = rawValues[SizeParameter]?.trim().orEmpty()
@@ -66,6 +73,31 @@ internal fun filterCompatibleImageParameters(
         }
     }
     return filtered
+}
+
+internal fun isImageParameterApplicable(
+    name: String,
+    parameters: Map<String, ParameterDescriptor>,
+    values: Map<String, String>,
+): Boolean {
+    if (name != ImageOutputCompressionParameter &&
+        name != ImageFrameCountParameter &&
+        name != ImageFrameDurationMsParameter
+    ) {
+        return true
+    }
+    val formatDescriptor = parameters[ImageOutputFormatParameter]
+    val outputFormat = values[ImageOutputFormatParameter]?.trim().orEmpty()
+    val hasValidOutputFormat = formatDescriptor != null &&
+        outputFormat.isNotEmpty() &&
+        isValidImageParameterValue(ImageOutputFormatParameter, formatDescriptor, outputFormat)
+    return when (name) {
+        ImageOutputCompressionParameter -> formatDescriptor == null ||
+            hasValidOutputFormat && (outputFormat == "jpeg" || outputFormat == "webp")
+        ImageFrameCountParameter, ImageFrameDurationMsParameter ->
+            hasValidOutputFormat && outputFormat == GifImageOutputFormat
+        else -> true
+    }
 }
 
 internal fun isValidImageParameterValue(

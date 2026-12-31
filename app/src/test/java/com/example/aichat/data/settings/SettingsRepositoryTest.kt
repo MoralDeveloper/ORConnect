@@ -235,6 +235,25 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun runtimeEndpointDescriptorsAreNotPersisted() {
+        val model = OpenRouterModel(
+            "a/image",
+            imageGeneration = ImageGenerationCapabilities(
+                endpointDescriptors = mapOf(
+                    "output_format" to ParameterDescriptor(type = "enum"),
+                    "frame_count" to ParameterDescriptor(type = "integer", min = 1.0, max = 8.0),
+                ),
+            ),
+        )
+        repository.saveSelectedModel(model)
+
+        val loaded = SettingsRepository(preferences, testSecretCipher()).loadSelectedModel()
+
+        assertNotNull(loaded?.imageGeneration)
+        assertEquals(emptyMap<String, ParameterDescriptor>(), loaded?.imageGeneration?.endpointDescriptors)
+    }
+
+    @Test
     fun selectedModelKeepsItsSupportedParameters() {
         val tools = OpenRouterModel("openai/gpt-4o", "OpenAI: GPT-4o", listOf("temperature", "tools"))
         repository.saveSelectedModel(tools)

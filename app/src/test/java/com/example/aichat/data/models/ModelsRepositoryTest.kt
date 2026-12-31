@@ -841,6 +841,144 @@ class ModelsRepositoryTest {
     }
 
     @Test
+    fun uniformGifEndpointDescriptorsKeepOutputFormatAndIntegerFrameRanges() {
+        val endpoint = """{"output_format":{"type":"enum","values":["png","gif"],"default":"png"},
+            "frame_count":{"type":"range","min":1,"max":8},
+            "frame_duration_ms":{"type":"range","min":40,"max":200}}"""
+
+        val parameters = loadImageEndpointParameters(endpoint, endpoint)
+
+        assertEquals(
+            mapOf(
+                "output_format" to ParameterDescriptor(
+                    type = "enum",
+                    values = listOf(JsonPrimitive("png"), JsonPrimitive("gif")),
+                    default = JsonPrimitive("png"),
+                ),
+                "frame_count" to ParameterDescriptor(type = "integer", min = 1.0, max = 8.0),
+                "frame_duration_ms" to ParameterDescriptor(type = "integer", min = 40.0, max = 200.0),
+            ),
+            parameters.descriptors,
+        )
+    }
+
+    @Test
+    fun frameDescriptorsRequireGifOnEveryEndpoint() {
+        fun endpoint(values: String) = """{"output_format":{"type":"enum","values":$values},
+            "frame_count":{"type":"range","min":1,"max":8},
+            "frame_duration_ms":{"type":"range","min":40,"max":200}}"""
+        val png = endpoint("""["png"]""")
+        val gif = endpoint("""["png","gif"]""")
+
+        val noGif = loadImageEndpointParameters(png, png)
+        val missingGif = loadImageEndpointParameters(gif, png)
+
+        assertEquals(listOf("output_format"), noGif.descriptors.keys.toList())
+        assertEquals(emptyMap<String, ParameterDescriptor>(), missingGif.descriptors)
+    }
+
+    @Test
+    fun mixedMissingAndMalformedFrameMetadataOnlyInvalidateTheAffectedKey() {
+        val outputFormat = """{"type":"enum","values":["gif"]}"""
+        val count = """{"type":"range","min":1,"max":8}"""
+        val duration = """{"type":"range","min":40,"max":200}"""
+        fun endpoint(frameCount: String?, frameDuration: String?): String {
+            val frames = listOfNotNull(
+                frameCount?.let { "\"frame_count\":$it" },
+                frameDuration?.let { "\"frame_duration_ms\":$it" },
+            ).joinToString(",")
+            return """{"output_format":$outputFormat,$frames}"""
+        }
+        val valid = endpoint(count, duration)
+        val outputFormatDescriptor = ParameterDescriptor(
+            type = "enum",
+            values = listOf(JsonPrimitive("gif")),
+        )
+        val countDescriptor = ParameterDescriptor(type = "integer", min = 1.0, max = 8.0)
+        val durationDescriptor = ParameterDescriptor(type = "integer", min = 40.0, max = 200.0)
+        val mixedCount = loadImageEndpointParameters(
+            valid,
+            endpoint("""{"type":"range","min":1,"max":4}""", duration),
+        )
+        val missingDuration = loadImageEndpointParameters(valid, endpoint(count, null))
+        val malformedCount = loadImageEndpointParameters(
+            valid,
+            endpoint("""{"type":"range","min":"1","max":8}""", duration),
+        )
+        val malformedDuration = loadImageEndpointParameters(
+            valid,
+            endpoint(count, """{"type":"range","min":40,"max":"200"}"""),
+        )
+        val withCount = mapOf(
+            "output_format" to outputFormatDescriptor,
+            "frame_count" to countDescriptor,
+        )
+        val withDuration = mapOf(
+            "output_format" to outputFormatDescriptor,
+            "frame_duration_ms" to durationDescriptor,
+        )
+
+        assertEquals(withDuration, mixedCount.descriptors)
+        assertEquals(withCount, missingDuration.descriptors)
+        assertEquals(withDuration, malformedCount.descriptors)
+        assertEquals(withCount, malformedDuration.descriptors)
+    }
+
+    @Test
+    fun imageParametersOverlayAndAddEndpointDescriptors() {
+        val resolution = ParameterDescriptor(type = "enum", values = listOf(JsonPrimitive("1K")))
+        val catalogOutputFormat = ParameterDescriptor(
+            type = "enum",
+            values = listOf(JsonPrimitive("png")),
+            default = JsonPrimitive("png"),
+        )
+        val endpointOutputFormat = catalogOutputFormat.copy(
+            values = listOf(JsonPrimitive("png"), JsonPrimitive("gif")),
+            default = JsonPrimitive("gif"),
+        )
+        val catalogFrameCount = ParameterDescriptor(type = "integer", min = 1.0, max = 2.0)
+        val endpointFrameCount = ParameterDescriptor(type = "integer", min = 1.0, max = 8.0)
+        val frameDuration = ParameterDescriptor(type = "integer", min = 40.0, max = 200.0)
+        val count = ParameterDescriptor(type = "integer", min = 1.0, max = 2.0)
+        val model = OpenRouterModel(
+            "a/image",
+            imageGeneration = ImageGenerationCapabilities(
+                outputModalities = listOf(
+                    ModalityDescriptor(
+                        type = "image",
+                        supportedParameters = mapOf(
+                            "resolution" to resolution,
+                            "output_format" to catalogOutputFormat,
+                            "frame_count" to catalogFrameCount,
+                            "n" to count,
+                        ),
+                    ),
+                ),
+                endpointParameterRanges = mapOf(
+                    "n" to ParameterDescriptor(type = "range", min = 1.0, max = 4.0),
+                    "frame_count" to ParameterDescriptor(type = "range", min = 1.0, max = 4.0),
+                ),
+                endpointDescriptors = mapOf(
+                    "output_format" to endpointOutputFormat,
+                    "frame_count" to endpointFrameCount,
+                    "frame_duration_ms" to frameDuration,
+                ),
+            ),
+        )
+
+        assertEquals(
+            mapOf(
+                "resolution" to resolution,
+                "output_format" to endpointOutputFormat,
+                "frame_count" to endpointFrameCount,
+                "frame_duration_ms" to frameDuration,
+                "n" to count.copy(min = 1.0, max = 4.0),
+            ),
+            model.imageParameters,
+        )
+    }
+
+    @Test
     fun imageCatalogReadsDedicatedDescriptorsAndPreservesGeneralMetadata() {
         val transport = FakeTransport { url, _ ->
             when {

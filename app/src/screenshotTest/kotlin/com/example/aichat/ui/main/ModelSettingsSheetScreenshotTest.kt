@@ -331,6 +331,16 @@ fun ModelSettingsSingleImageParametersLandscape() {
 }
 
 private val SampleImageCompressionParameters = mapOf(
+    "output_format" to ParameterDescriptor(
+        type = "enum",
+        values = listOf(
+            JsonPrimitive("jpeg"),
+            JsonPrimitive("webp"),
+            JsonPrimitive("gif"),
+            JsonPrimitive("png"),
+        ),
+        default = JsonPrimitive("jpeg"),
+    ),
     "output_compression" to ParameterDescriptor(type = "integer", min = 0.0, max = 100.0),
 )
 
@@ -341,7 +351,7 @@ fun ModelSettingsImageCompressionPortrait() {
     AIChatTheme {
         ModelSettingsOnScreen(
             imageParameters = SampleImageCompressionParameters,
-            imageParameterValues = mapOf("output_compression" to "60"),
+            imageParameterValues = mapOf("output_format" to "jpeg", "output_compression" to "60"),
         )
     }
 }
@@ -355,7 +365,7 @@ fun ModelSettingsImageCompressionLandscape() {
             ModalSideSheetContent(headline = stringResource(R.string.model_settings), onCloseClick = {}) {
                 GenerationParameterSection(
                     parameters = SampleImageCompressionParameters,
-                    values = mapOf("output_compression" to "60"),
+                    values = mapOf("output_format" to "jpeg", "output_compression" to "60"),
                     enabled = true,
                     onValueChange = { _, _ -> },
                     trailingTextFields = true,
@@ -372,8 +382,83 @@ fun ModelSettingsImageCompressionErrorPortrait() {
     AIChatTheme {
         ModelSettingsOnScreen(
             imageParameters = SampleImageCompressionParameters,
-            imageParameterValues = mapOf("output_compression" to "101"),
+            imageParameterValues = mapOf("output_format" to "jpeg", "output_compression" to "101"),
         )
+    }
+}
+
+private val SampleConditionalImageParameters = SampleImageCompressionParameters + mapOf(
+    "frame_count" to ParameterDescriptor(type = "integer", min = 1.0),
+    "frame_duration_ms" to ParameterDescriptor(type = "integer", min = 1.0),
+    "seed" to ParameterDescriptor(type = "integer"),
+)
+
+private val SampleConditionalImageValues = mapOf(
+    "output_compression" to "60",
+    "frame_count" to "12",
+    "frame_duration_ms" to "80",
+    "seed" to "42",
+)
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun ModelSettingsGifImageParametersPortrait() {
+    AIChatTheme {
+        ModelSettingsOnScreen(
+            imageParameters = SampleConditionalImageParameters,
+            imageParameterValues = SampleConditionalImageValues + ("output_format" to "gif"),
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun ModelSettingsGifImageParametersLandscape() {
+    AIChatTheme {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
+            ModalSideSheetContent(headline = stringResource(R.string.model_settings), onCloseClick = {}) {
+                GenerationParameterSection(
+                    parameters = SampleConditionalImageParameters,
+                    values = SampleConditionalImageValues + ("output_format" to "gif"),
+                    enabled = true,
+                    onValueChange = { _, _ -> },
+                    trailingTextFields = true,
+                )
+            }
+        }
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun ModelSettingsPngImageParametersPortrait() {
+    AIChatTheme {
+        ModelSettingsOnScreen(
+            imageParameters = SampleConditionalImageParameters,
+            imageParameterValues = SampleConditionalImageValues + ("output_format" to "png"),
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun ModelSettingsPngImageParametersLandscape() {
+    AIChatTheme {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterEnd) {
+            ModalSideSheetContent(headline = stringResource(R.string.model_settings), onCloseClick = {}) {
+                GenerationParameterSection(
+                    parameters = SampleConditionalImageParameters,
+                    values = SampleConditionalImageValues + ("output_format" to "png"),
+                    enabled = true,
+                    onValueChange = { _, _ -> },
+                    trailingTextFields = true,
+                )
+            }
+        }
     }
 }
 

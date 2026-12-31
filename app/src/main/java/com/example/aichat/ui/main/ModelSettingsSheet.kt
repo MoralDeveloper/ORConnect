@@ -77,6 +77,7 @@ import com.example.aichat.data.settings.ModelSamplingSettings
 import com.example.aichat.ui.components.ModalSideSheet
 import com.example.aichat.ui.components.ModalSideSheetContent
 import com.example.aichat.ui.image.imageParameterLabel
+import com.example.aichat.ui.image.isImageParameterApplicable
 import com.example.aichat.ui.image.isValidImageParameterValue
 import com.example.aichat.ui.theme.AIChatTheme
 import com.example.aichat.ui.video.VideoParameterInput
@@ -328,6 +329,7 @@ internal fun GenerationParameterSection(
 ) {
     Column(modifier = modifier) {
         parameters.forEach { (name, descriptor) ->
+            if (trailingTextFields && !isImageParameterApplicable(name, parameters, values)) return@forEach
             key(name) {
                 val label = if (trailingTextFields) imageParameterLabel(name) else videoParameterLabel(name)
                 val options = videoParameterOptions(name, descriptor).filter { option ->

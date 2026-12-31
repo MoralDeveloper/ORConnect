@@ -1957,10 +1957,12 @@ class MainViewModel(
                     imageGeneration = capabilities.copy(
                         singleImageOnly = endpointParameters.singleImageOnly,
                         endpointParameterRanges = endpointParameters.parameterRanges,
+                        endpointDescriptors = endpointParameters.descriptors,
                     ),
                 )
                 val restoredEndpointValues = savedImageValues.filterKeys {
-                    it in endpointParameters.parameterRanges && it in updatedModel.imageParameters
+                    (it in endpointParameters.parameterRanges || it in endpointParameters.descriptors) &&
+                        it in updatedModel.imageParameters
                 }
                 state.copy(
                     selectedModel = updatedModel,

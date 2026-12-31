@@ -88,10 +88,22 @@ class ImageRequestBuilderTest {
             ),
         )
 
-        val minimum = buildImageGenerationRequest(model, "Prompt", mapOf("output_compression" to "10"))
-        val maximum = buildImageGenerationRequest(model, "Prompt", mapOf("output_compression" to "90"))
+        val minimum = buildImageGenerationRequest(
+            model,
+            "Prompt",
+            mapOf("output_format" to "jpeg", "output_compression" to "10"),
+        )
+        val maximum = buildImageGenerationRequest(
+            model,
+            "Prompt",
+            mapOf("output_format" to "jpeg", "output_compression" to "90"),
+        )
         val failure = assertThrows(ImageRequestValidationException::class.java) {
-            buildImageGenerationRequest(model, "Prompt", mapOf("output_compression" to "10.5"))
+            buildImageGenerationRequest(
+                model,
+                "Prompt",
+                mapOf("output_format" to "jpeg", "output_compression" to "10.5"),
+            )
         }
 
         assertEquals(JsonPrimitive(10L), minimum.parameters["output_compression"])
@@ -113,7 +125,11 @@ class ImageRequestBuilderTest {
         )
 
         val failure = assertThrows(ImageRequestValidationException::class.java) {
-            buildImageGenerationRequest(model, "Prompt", mapOf("output_compression" to "91"))
+            buildImageGenerationRequest(
+                model,
+                "Prompt",
+                mapOf("output_format" to "jpeg", "output_compression" to "91"),
+            )
         }
 
         val error = failure.error as ImageGenerationError.InvalidParameter
@@ -121,6 +137,111 @@ class ImageRequestBuilderTest {
         assertEquals(GenerationParameterErrorReason.Range, error.reason)
         assertEquals(10.0, error.min)
         assertEquals(90.0, error.max)
+    }
+
+    @Test
+    fun formatSpecificParametersAreOnlySentForCompatibleFormats() {
+        val model = imageModel(
+            mapOf(
+                "output_format" to ParameterDescriptor(
+                    type = "enum",
+                    values = listOf(
+                        JsonPrimitive("png"),
+                        JsonPrimitive("jpeg"),
+                        JsonPrimitive("webp"),
+                        JsonPrimitive("gif"),
+                    ),
+                ),
+                "output_compression" to ParameterDescriptor(type = "integer", min = 0.0, max = 100.0),
+                "frame_count" to ParameterDescriptor(type = "integer", min = 2.0, max = 64.0),
+                "frame_duration_ms" to ParameterDescriptor(type = "integer", min = 20.0, max = 2_000.0),
+                "seed" to ParameterDescriptor(type = "integer"),
+            ),
+        )
+        val values = mapOf(
+            "output_compression" to "50",
+            "frame_count" to "8",
+            "frame_duration_ms" to "100",
+            "seed" to "42",
+        )
+        val expectations = mapOf(
+            "jpeg" to setOf("output_format", "output_compression", "seed"),
+            "webp" to setOf("output_format", "output_compression", "seed"),
+            "gif" to setOf("output_format", "frame_count", "frame_duration_ms", "seed"),
+            "png" to setOf("output_format", "seed"),
+            "" to setOf("seed"),
+        )
+
+        expectations.forEach { (format, expectedKeys) ->
+            val request = buildImageGenerationRequest(
+                model,
+                "Prompt",
+                values + ("output_format" to format),
+            )
+
+            assertEquals("Format: $format", expectedKeys, request.parameters.keys)
+        }
+        val hiddenInvalidValues = buildImageGenerationRequest(
+            model,
+            "Prompt",
+            mapOf(
+                "output_format" to "png",
+                "output_compression" to "invalid",
+                "frame_count" to "invalid",
+                "frame_duration_ms" to "invalid",
+            ),
+        )
+        assertEquals(setOf("output_format"), hiddenInvalidValues.parameters.keys)
+    }
+
+    @Test
+    fun missingOutputFormatDescriptorKeepsLegacyCompressionButBlocksFrameParameters() {
+        val parameters = mapOf(
+            "output_compression" to ParameterDescriptor(type = "integer", min = 0.0, max = 100.0),
+            "frame_count" to ParameterDescriptor(type = "integer", min = 2.0, max = 64.0),
+            "frame_duration_ms" to ParameterDescriptor(type = "integer", min = 20.0, max = 2_000.0),
+            "seed" to ParameterDescriptor(type = "integer"),
+        )
+        val request = buildImageGenerationRequest(
+            imageModel(parameters),
+            "Prompt",
+            mapOf(
+                "output_format" to "gif",
+                "output_compression" to "50",
+                "frame_count" to "8",
+                "frame_duration_ms" to "100",
+                "seed" to "42",
+            ),
+        )
+
+        assertEquals(
+            mapOf("output_compression" to JsonPrimitive(50L), "seed" to JsonPrimitive(42L)),
+            request.parameters,
+        )
+        assertTrue(isImageParameterApplicable("output_compression", parameters, emptyMap()))
+        assertTrue(
+            !isImageParameterApplicable(
+                "frame_count",
+                parameters,
+                mapOf("output_format" to "gif"),
+            ),
+        )
+    }
+
+    @Test
+    fun invalidAdvertisedOutputFormatDoesNotActivateConditionalRows() {
+        val parameters = mapOf(
+            "output_format" to ParameterDescriptor(
+                type = "enum",
+                values = listOf(JsonPrimitive("png"), JsonPrimitive("jpeg")),
+            ),
+            "output_compression" to ParameterDescriptor(type = "integer"),
+            "frame_count" to ParameterDescriptor(type = "integer"),
+        )
+        val values = mapOf("output_format" to "gif")
+
+        assertTrue(!isImageParameterApplicable("output_compression", parameters, values))
+        assertTrue(!isImageParameterApplicable("frame_count", parameters, values))
     }
 
     @Test
@@ -295,6 +416,15 @@ class ImageRequestBuilderTest {
     )
 
     private fun defaultParameters() = linkedMapOf(
+        "output_format" to ParameterDescriptor(
+            type = "enum",
+            values = listOf(
+                JsonPrimitive("png"),
+                JsonPrimitive("jpeg"),
+                JsonPrimitive("webp"),
+                JsonPrimitive("gif"),
+            ),
+        ),
         "resolution" to ParameterDescriptor(
             type = "enum",
             values = listOf(JsonPrimitive("1K"), JsonPrimitive("2K"), JsonPrimitive("4K")),
