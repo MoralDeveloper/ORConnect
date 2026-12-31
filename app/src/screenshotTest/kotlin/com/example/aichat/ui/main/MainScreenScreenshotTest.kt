@@ -135,6 +135,81 @@ fun UserMessageMenuOpenLandscape() {
     UserMessageMenuSample(expanded = true)
 }
 
+private val SampleRecordingState = VoiceInputUiState(
+    status = VoiceInputStatus.Recording,
+    samples = List(64) { index -> (index % 8) / 7f },
+    sampleCount = 64,
+)
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun MainScreenRecordingPortrait() {
+    MainVoiceInputSample(MainUiState(inputText = "Draft", voiceInput = SampleRecordingState))
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun MainScreenRecordingLandscape() {
+    MainVoiceInputSample(MainUiState(inputText = "Draft", voiceInput = SampleRecordingState))
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun MainScreenTranscribingPortrait() {
+    MainVoiceInputSample(
+        MainUiState(
+            inputText = "Draft",
+            voiceInput = VoiceInputUiState(status = VoiceInputStatus.Transcribing),
+        ),
+    )
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun MainScreenTranscribingLandscape() {
+    MainVoiceInputSample(
+        MainUiState(
+            inputText = "Draft",
+            voiceInput = VoiceInputUiState(status = VoiceInputStatus.Transcribing),
+        ),
+    )
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun MainScreenTranscriptionErrorPortrait() {
+    MainVoiceInputSample(MainUiState(replyError = ReplyError.TranscriptionFailed("HTTP 429")))
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 891, heightDp = 411)
+@Composable
+fun MainScreenTranscriptionErrorLandscape() {
+    MainVoiceInputSample(MainUiState(replyError = ReplyError.TranscriptionFailed("HTTP 429")))
+}
+
+@Composable
+private fun MainVoiceInputSample(uiState: MainUiState) {
+    SampleTheme {
+        MainContent(
+            uiState = uiState,
+            onInputChange = {},
+            onSend = {},
+            onAddModelOpenChange = {},
+            onModelMenuOpenChange = {},
+            onModelRemove = {},
+            onChatsOpenChange = {},
+            onNewChat = {},
+            onOpenSettings = {},
+        )
+    }
+}
+
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 891)
 @Composable

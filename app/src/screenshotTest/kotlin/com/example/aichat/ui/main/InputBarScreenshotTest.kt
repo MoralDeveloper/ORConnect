@@ -269,6 +269,74 @@ fun InputBarMenuOpenNarrowScreenshot() {
 @PreviewTest
 @Preview(showBackground = true, widthDp = 411, heightDp = 120)
 @Composable
+fun InputBarRecordingScreenshot() {
+    AIChatTheme {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 43.dp, vertical = 16.dp)) {
+                InputBarContent(
+                    fieldState = rememberTextFieldState(),
+                    showPlaceholder = true,
+                    expansion = InputBarFocusedExpansion,
+                    menuExpanded = false,
+                    onMenuExpandedChange = {},
+                    voiceInputState = VoiceInputUiState(
+                        status = VoiceInputStatus.Recording,
+                        samples = List(32) { index -> (index % 8) / 7f },
+                        sampleCount = 32,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 320, heightDp = 120)
+@Composable
+fun InputBarRecordingNarrowScreenshot() {
+    AIChatTheme {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                InputBarContent(
+                    fieldState = rememberTextFieldState(),
+                    showPlaceholder = true,
+                    expansion = InputBarFocusedExpansion,
+                    menuExpanded = false,
+                    onMenuExpandedChange = {},
+                    voiceInputState = VoiceInputUiState(
+                        status = VoiceInputStatus.Recording,
+                        samples = List(32) { index -> (index % 8) / 7f },
+                        sampleCount = 32,
+                    ),
+                )
+            }
+        }
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 120)
+@Composable
+fun InputBarTranscribingScreenshot() {
+    AIChatTheme {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 43.dp, vertical = 16.dp)) {
+                InputBarContent(
+                    fieldState = rememberTextFieldState(),
+                    showPlaceholder = true,
+                    expansion = InputBarFocusedExpansion,
+                    menuExpanded = false,
+                    onMenuExpandedChange = {},
+                    voiceInputState = VoiceInputUiState(status = VoiceInputStatus.Transcribing),
+                )
+            }
+        }
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 411, heightDp = 120)
+@Composable
 fun InputBarMenuTransitionStartScreenshot() {
     InputBarMenuTransitionScreenshot(menuExpanded = false, menuProgress = 0f)
 }

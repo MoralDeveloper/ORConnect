@@ -1,5 +1,6 @@
 package com.example.aichat.ui.main
 
+import android.Manifest
 import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -50,6 +51,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -861,6 +863,79 @@ class InputBarTest {
     }
 
     @Test
+    fun microphoneClickStartsRecordingWhenPermissionIsGranted() {
+        shadowOf(context).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        var starts = 0
+        showInputBar(onStartRecording = { starts++ })
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.voice_input)).performClick()
+
+        assertEquals(1, starts)
+    }
+
+    @Test
+    fun recordingReplacesTheFieldWithAWaveformAndTheMicrophoneStopsIt() {
+        var stops = 0
+        showInputBar(
+            voiceInputState = VoiceInputUiState(
+                status = VoiceInputStatus.Recording,
+                samples = listOf(0.1f, 0.5f, 1f),
+                sampleCount = 3,
+            ),
+            onStopRecording = { stops++ },
+        )
+
+        composeTestRule.onNode(hasSetTextAction()).assertDoesNotExist()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.recording_audio))
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.stop_recording)).performClick()
+        assertEquals(1, stops)
+    }
+
+    @Test
+    fun recordingStopRemainsEnabledDuringAReply() {
+        var stops = 0
+        showInputBar(
+            streaming = true,
+            voiceInputState = VoiceInputUiState(status = VoiceInputStatus.Recording),
+            onStopRecording = { stops++ },
+        )
+
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.stop_recording))
+            .assertIsEnabled()
+            .performClick()
+        assertEquals(1, stops)
+    }
+
+    @Test
+    fun startingRecordingShowsAnEnabledStopButton() {
+        var stops = 0
+        showInputBar(
+            voiceInputState = VoiceInputUiState(status = VoiceInputStatus.Starting),
+            onStopRecording = { stops++ },
+        )
+
+        composeTestRule.onNode(hasSetTextAction()).assertDoesNotExist()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.stop_recording))
+            .assertIsEnabled()
+            .performClick()
+        assertEquals(1, stops)
+    }
+
+    @Test
+    fun transcribingShowsProgressAndDisablesVoiceInput() {
+        showInputBar(
+            voiceInputState = VoiceInputUiState(status = VoiceInputStatus.Transcribing),
+        )
+
+        composeTestRule.onNode(hasSetTextAction()).assertDoesNotExist()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.transcribing_audio))
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription(context.getString(R.string.voice_input))
+            .assertIsNotEnabled()
+    }
+
+    @Test
     fun theBarGrowsAsTheTextTakesMoreLines() {
         showInputBar()
         val oneLineHeight = barHeight()
@@ -921,6 +996,10 @@ class InputBarTest {
         onChatSettingsClick: () -> Unit = {},
         modelSelected: Boolean = false,
         onModelSettingsClick: () -> Unit = {},
+        voiceInputState: VoiceInputUiState = VoiceInputUiState(),
+        onStartRecording: () -> Unit = {},
+        onStopRecording: () -> Unit = {},
+        onMicrophonePermissionDenied: () -> Unit = {},
     ) {
         composeTestRule.setContent {
             AIChatTheme {
@@ -936,6 +1015,10 @@ class InputBarTest {
                             onChatSettingsClick = onChatSettingsClick,
                             modelSelected = modelSelected,
                             onModelSettingsClick = onModelSettingsClick,
+                            voiceInputState = voiceInputState,
+                            onStartRecording = onStartRecording,
+                            onStopRecording = onStopRecording,
+                            onMicrophonePermissionDenied = onMicrophonePermissionDenied,
                             imeInsets = FakeImeInsets(imeBottom),
                         )
                     }

@@ -1,5 +1,6 @@
 package com.example.aichat.ui.main
 
+import android.app.Activity
 import android.content.ClipData
 import android.net.Uri
 import androidx.annotation.DrawableRes
@@ -86,10 +87,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.aichat.R
+import com.example.aichat.data.audio.AudioTranscriptionService
 import com.example.aichat.data.chat.ChatAttachments
 import com.example.aichat.data.chat.ChatHistoryRepository
 import com.example.aichat.data.chat.ChatMessage
@@ -114,6 +118,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import java.io.File
 
 // Touch target for the header buttons. Matches the 48dp minimum touch target.
 private val HeaderButtonSize = 48.dp
@@ -164,6 +169,9 @@ fun MainScreen(
     chatAttachments: ChatAttachments,
     readMedia: (Uri) -> MediaRead,
     onOpenSettings: () -> Unit,
+    transcriptionService: AudioTranscriptionService? = null,
+    recordingDirectory: File? = null,
+    microphonePermissionGranted: () -> Boolean = { true },
     videoService: VideoGenerationService? = null,
     viewModel: MainViewModel = viewModel {
         MainViewModel(
@@ -175,9 +183,17 @@ fun MainScreen(
             chatAttachments,
             videoService = videoService,
             savedStateHandle = createSavedStateHandle(),
+            transcriptionService = transcriptionService,
+            recordingDirectory = recordingDirectory,
+            microphonePermissionGranted = microphonePermissionGranted,
         )
     },
 ) {
+    val context = LocalContext.current
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        val activity = context as? Activity
+        if (activity == null || !activity.isChangingConfigurations) viewModel.onHostStop()
+    }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     CompositionLocalProvider(LocalChatAttachments provides chatAttachments) {
         MainContent(
@@ -187,6 +203,9 @@ fun MainScreen(
             onMediaRemove = viewModel::onMediaRemoved,
             onSend = viewModel::onSend,
             onStop = viewModel::onStopReply,
+            onStartRecording = viewModel::onStartRecording,
+            onStopRecording = viewModel::onStopRecording,
+            onMicrophonePermissionDenied = viewModel::onMicrophonePermissionDenied,
             onRetryReply = viewModel::onRetryReply,
             onDeleteReply = viewModel::onDeleteReply,
             onEditMessage = viewModel::onEditMessage,
@@ -302,7 +321,7 @@ fun MainScreen(
         ChatHistorySheet(
             chats = uiState.chats,
             currentChatId = uiState.currentChatId,
-            actionsEnabled = !uiState.replying,
+            actionsEnabled = !uiState.replying && uiState.voiceInput.status == VoiceInputStatus.Idle,
             onNewChat = viewModel::onNewChat,
             onChatSelect = viewModel::onChatSelect,
             onChatPinChange = viewModel::onChatPinChange,
@@ -327,6 +346,9 @@ fun MainContent(
     onMediaRemove: (Uri) -> Unit = {},
     onSend: () -> Unit,
     onStop: () -> Unit = {},
+    onStartRecording: () -> Unit = {},
+    onStopRecording: () -> Unit = {},
+    onMicrophonePermissionDenied: () -> Unit = {},
     onAddModelOpenChange: (Boolean) -> Unit,
     onModelMenuOpenChange: (Boolean) -> Unit,
     onModelRemove: () -> Unit,
@@ -373,6 +395,7 @@ fun MainContent(
                             messages = content.messages,
                             replyError = content.replyError,
                             replying = content.replying,
+                            voiceInputIdle = content.voiceInput.status == VoiceInputStatus.Idle,
                             videoGeneration = content.videoGeneration?.takeIf {
                                 it.owner?.chatId == content.currentChatId
                             },
@@ -398,7 +421,7 @@ fun MainContent(
                 MainHeader(
                     selectedModel = uiState.selectedModel,
                     modelMenuOpen = uiState.modelMenuOpen,
-                    newChatEnabled = !uiState.replying,
+                    newChatEnabled = !uiState.replying && uiState.voiceInput.status == VoiceInputStatus.Idle,
                     onMenuClick = { onChatsOpenChange(true) },
                     onModelMenuOpenChange = onModelMenuOpenChange,
                     onModelRemove = onModelRemove,
@@ -419,9 +442,13 @@ fun MainContent(
                     text = uiState.inputText,
                     onTextChange = onInputChange,
                     onSend = onSend,
-                    sendEnabled = !uiState.replying,
+                    sendEnabled = !uiState.replying && uiState.voiceInput.status == VoiceInputStatus.Idle,
                     streaming = uiState.replying,
                     onStop = onStop,
+                    onStartRecording = onStartRecording,
+                    onStopRecording = onStopRecording,
+                    onMicrophonePermissionDenied = onMicrophonePermissionDenied,
+                    voiceInputState = uiState.voiceInput,
                     onChatSettingsClick = { onChatSettingsOpenChange(true) },
                     modelSelected = uiState.selectedModel != null,
                     onModelSettingsClick = { onModelSettingsOpenChange(true) },
@@ -449,6 +476,7 @@ private fun Conversation(
     messages: List<ChatMessage>,
     replyError: ReplyError?,
     replying: Boolean,
+    voiceInputIdle: Boolean,
     videoGeneration: VideoGenerationRunnerState?,
     onStop: () -> Unit,
     onRetryReply: () -> Unit,
@@ -562,7 +590,7 @@ private fun Conversation(
                 val message = messages[position]
                 MessageBubble(
                     message = message,
-                    actionsVisible = !replying &&
+                    actionsVisible = !replying && voiceInputIdle &&
                         position == messages.lastIndex &&
                         message.role == ChatRole.ASSISTANT &&
                         (message.content.isNotEmpty() || message.generatedVideos.isNotEmpty()),
@@ -570,7 +598,7 @@ private fun Conversation(
                     onUserMenuOpenChange = { open ->
                         openUserMessage = if (open) OpenUserMessage(position, message) else null
                     },
-                    userMutationsEnabled = !replying,
+                    userMutationsEnabled = !replying && voiceInputIdle,
                     onRetryReply = onRetryReply,
                     onDeleteReply = onDeleteReply,
                     onEditMessage = { onEditMessage(position) },
@@ -587,7 +615,7 @@ private fun Conversation(
                     VideoGenerationProgress(
                         state = videoGeneration,
                         onStop = onStop,
-                        onRetry = onRetryReply,
+                        onRetry = { if (voiceInputIdle) onRetryReply() },
                         modifier = Modifier.onSizeChanged { lastItemHeight = it.height },
                     )
                 }
@@ -891,6 +919,12 @@ private fun replyTextColor(): Color = MaterialTheme.colorScheme.onSurface
 private fun ReplyError.message(): String = when (this) {
     ReplyError.NoModelSelected -> stringResource(R.string.reply_error_no_model)
     ReplyError.MissingApiKey -> stringResource(R.string.reply_error_no_key)
+    ReplyError.NoMicrophoneModelSelected -> stringResource(R.string.reply_error_no_microphone_model)
+    ReplyError.MicrophonePermissionDenied -> stringResource(R.string.reply_error_microphone_permission)
+    ReplyError.MicrophoneCaptureFailed -> stringResource(R.string.reply_error_microphone_capture)
+    ReplyError.EmptyTranscription -> stringResource(R.string.reply_error_empty_transcription)
+    ReplyError.RecordingTooLong -> stringResource(R.string.reply_error_recording_too_long)
+    is ReplyError.TranscriptionFailed -> stringResource(R.string.reply_error_transcription, detail)
     ReplyError.Interrupted -> stringResource(R.string.reply_error_interrupted)
     is ReplyError.Failed -> stringResource(R.string.reply_error_failed, detail)
     ReplyError.ImagesNotSupported -> stringResource(R.string.reply_error_images_not_supported)

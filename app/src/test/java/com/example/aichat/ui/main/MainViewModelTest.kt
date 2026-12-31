@@ -3,6 +3,8 @@ package com.example.aichat.ui.main
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
+import com.example.aichat.data.audio.AudioRecorder
+import com.example.aichat.data.audio.AudioTranscriptionService
 import com.example.aichat.data.chat.ChatAttachments
 import com.example.aichat.data.chat.ChatHistoryRepository
 import com.example.aichat.data.chat.ChatInterruptedException
@@ -96,6 +98,9 @@ class MainViewModelTest {
         videoService: VideoGenerationService? = null,
         savedStateHandle: SavedStateHandle = SavedStateHandle(),
         videoPollDelay: suspend (Long) -> Unit = {},
+        transcriptionService: AudioTranscriptionService? = null,
+        recordingDirectory: File? = null,
+        recorderFactory: () -> AudioRecorder = { error("Unexpected recorder") },
     ) = MainViewModel(
         settingsRepository,
         chatService,
@@ -110,6 +115,21 @@ class MainViewModelTest {
         savedStateHandle = savedStateHandle,
         videoWorkDispatcher = Dispatchers.Unconfined,
         videoPollDelay = videoPollDelay,
+        transcriptionService = transcriptionService,
+        recordingDirectory = recordingDirectory,
+        recorderFactory = recorderFactory,
+    )
+
+    private fun newVoiceViewModel(
+        recorder: AudioRecorder,
+        transcriptionService: AudioTranscriptionService,
+    ) = newViewModel(
+        transcriptionService = transcriptionService,
+        recordingDirectory = File(RuntimeEnvironment.getApplication().filesDir, "test-recordings").apply {
+            deleteRecursively()
+            mkdirs()
+        },
+        recorderFactory = { recorder },
     )
 
     @Test
@@ -132,6 +152,93 @@ class MainViewModelTest {
         viewModel.onInputChange("")
 
         assertEquals("", viewModel.uiState.value.inputText)
+    }
+
+    @Test
+    fun voiceTranscriptionUsesTheMicrophoneModelAndAppendsToTheDraft() {
+        val recorder = FakeAudioRecorder()
+        val transcription = FakeAudioTranscriptionService().apply { result = "  from microphone  " }
+        settings.saveAudioModel(OpenRouterModel(id = "microphone-model"))
+        viewModel = newVoiceViewModel(recorder, transcription)
+        viewModel.onInputChange("Draft")
+
+        viewModel.onStartRecording()
+        assertEquals(VoiceInputStatus.Recording, viewModel.uiState.value.voiceInput.status)
+        viewModel.onStopRecording()
+
+        assertEquals("Draft from microphone", viewModel.uiState.value.inputText)
+        assertEquals(VoiceInputStatus.Idle, viewModel.uiState.value.voiceInput.status)
+        val request = transcription.requests.single()
+        assertEquals("sk-test", request.apiKey)
+        assertEquals("microphone-model", request.modelId)
+        assertEquals("m4a", request.file.extension)
+        assertTrue(request.bytes.isNotEmpty())
+        assertFalse(request.file.exists())
+    }
+
+    @Test
+    fun recordingDoesNotStartWithoutAMicrophoneModel() {
+        val recorder = FakeAudioRecorder()
+        viewModel = newVoiceViewModel(recorder, FakeAudioTranscriptionService())
+
+        viewModel.onStartRecording()
+
+        assertEquals(ReplyError.NoMicrophoneModelSelected, viewModel.uiState.value.replyError)
+        assertEquals(0, recorder.starts)
+        assertEquals(VoiceInputStatus.Idle, viewModel.uiState.value.voiceInput.status)
+    }
+
+    @Test
+    fun recordingBlocksRepliesAndMessageMutations() {
+        val recorder = FakeAudioRecorder()
+        val transcription = FakeAudioTranscriptionService()
+        settings.saveAudioModel(OpenRouterModel(id = "microphone-model"))
+        viewModel = newVoiceViewModel(recorder, transcription)
+        viewModel.onModelSelect(CLAUDE)
+        viewModel.onInputChange("Hello")
+        viewModel.onSend()
+        val messages = viewModel.uiState.value.messages
+        viewModel.onInputChange("Draft")
+        viewModel.onStartRecording()
+
+        viewModel.onSend()
+        viewModel.onNewChat()
+        viewModel.onRetryReply()
+        viewModel.onDeleteReply()
+        viewModel.onDeleteMessage(0)
+        viewModel.onEditMessage(0)
+
+        assertEquals(1, chatService.requests.size)
+        assertEquals(messages, viewModel.uiState.value.messages)
+        assertEquals("Draft", viewModel.uiState.value.inputText)
+        assertEquals(VoiceInputStatus.Recording, viewModel.uiState.value.voiceInput.status)
+        viewModel.onHostStop()
+        assertTrue(transcription.requests.isEmpty())
+    }
+
+    @Test
+    fun transcriptionFailurePreservesTheDraft() {
+        val recorder = FakeAudioRecorder()
+        val transcription = FakeAudioTranscriptionService().apply {
+            failure = IOException("broken")
+        }
+        settings.saveAudioModel(OpenRouterModel(id = "microphone-model"))
+        viewModel = newVoiceViewModel(recorder, transcription)
+        viewModel.onInputChange("Draft")
+        viewModel.onStartRecording()
+
+        viewModel.onStopRecording()
+
+        assertEquals("Draft", viewModel.uiState.value.inputText)
+        assertEquals(ReplyError.TranscriptionFailed("broken"), viewModel.uiState.value.replyError)
+        assertEquals(VoiceInputStatus.Idle, viewModel.uiState.value.voiceInput.status)
+    }
+
+    @Test
+    fun microphonePermissionDeniedShowsAnError() {
+        viewModel.onMicrophonePermissionDenied()
+
+        assertEquals(ReplyError.MicrophonePermissionDenied, viewModel.uiState.value.replyError)
     }
 
     @Test
@@ -2881,6 +2988,43 @@ class MainViewModelTest {
         override suspend fun download(apiKey: String, contentUrl: String, output: OutputStream) {
             val block = downloadBlock
             if (block != null) block.invoke(output) else output.write(byteArrayOf(1, 2, 3, 4))
+        }
+    }
+
+    private class FakeAudioRecorder : AudioRecorder {
+        var starts = 0
+        var startResult = true
+        var stopResult: Long? = 1_000L
+
+        override fun start(file: File): Boolean {
+            starts++
+            if (startResult) file.writeBytes(byteArrayOf(1, 2, 3, 4))
+            return startResult
+        }
+
+        override fun stop(): Long? = stopResult
+
+        override fun maxAmplitude(): Int = 0
+
+        override fun release(): Boolean = true
+    }
+
+    private data class TranscriptionRequest(
+        val apiKey: String,
+        val modelId: String,
+        val file: File,
+        val bytes: ByteArray,
+    )
+
+    private class FakeAudioTranscriptionService : AudioTranscriptionService {
+        var result = "Transcribed"
+        var failure: IOException? = null
+        val requests = mutableListOf<TranscriptionRequest>()
+
+        override suspend fun transcribe(apiKey: String, modelId: String, file: File): String {
+            requests += TranscriptionRequest(apiKey, modelId, file, file.readBytes())
+            failure?.let { throw it }
+            return result
         }
     }
 

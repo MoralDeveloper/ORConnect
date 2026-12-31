@@ -260,6 +260,18 @@
     </plurals>
     <string name="voice_input">Voice input</string>
     <string name="voice_mode">Voice mode</string>
+    <string name="stop_recording">Stop recording</string>
+    <string name="recording_audio">Recording audio</string>
+    <string name="transcribing_audio">Transcribing audio</string>
+    <string name="microphone_permission_rationale">Allow microphone access to dictate messages.</string>
+    <string name="microphone_permission_settings">Microphone access is disabled. Enable it in Settings to use voice input.</string>
+    <string name="open_settings">Open settings</string>
+    <string name="reply_error_no_microphone_model">Select a microphone model in Settings</string>
+    <string name="reply_error_microphone_permission">Allow microphone access to use voice input</string>
+    <string name="reply_error_microphone_capture">Couldn\'t record audio. Try again.</string>
+    <string name="reply_error_empty_transcription">No speech was recognized. Try again.</string>
+    <string name="reply_error_recording_too_long">Recording is too long. Keep it under 20 minutes.</string>
+    <string name="reply_error_transcription">Couldn\'t transcribe audio: %1$s</string>
     <string name="input_placeholder">Ask anything</string>
     <string name="send">Send</string>
     <string name="stop">Stop</string>

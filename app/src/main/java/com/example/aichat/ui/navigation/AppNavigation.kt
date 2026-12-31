@@ -1,6 +1,8 @@
 package com.example.aichat.ui.navigation
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -19,12 +21,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.unit.IntOffset
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import com.example.aichat.data.audio.AudioTranscriptionService
 import com.example.aichat.data.chat.ChatAttachments
 import com.example.aichat.data.chat.ChatHistoryRepository
 import com.example.aichat.data.chat.ChatService
@@ -39,6 +43,7 @@ import com.example.aichat.ui.settings.SettingsScreen
 import com.example.aichat.ui.settings.SettingsViewModel
 import kotlinx.coroutines.flow.drop
 import okhttp3.OkHttpClient
+import java.io.File
 import kotlin.time.Duration.Companion.seconds
 
 @Composable
@@ -51,8 +56,10 @@ fun AppNavigation(
     videoService: VideoGenerationService = OpenRouterVideoGenerationService(
         OkHttpClient.Builder().readTimeout(120.seconds).build(),
     ),
+    transcriptionService: AudioTranscriptionService? = null,
 ) {
     val context = LocalContext.current
+    val appContext = context.applicationContext
     val readMedia: (Uri) -> MediaRead = remember(context) { { uri -> context.contentResolver.readMedia(uri) } }
     val backStack = rememberNavBackStack(MainRoute)
     val slideTransition = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
@@ -99,6 +106,14 @@ fun AppNavigation(
                         readMedia = readMedia,
                         onOpenSettings = { backStack.add(SettingsRoute) },
                         videoService = videoService,
+                        transcriptionService = transcriptionService,
+                        recordingDirectory = File(context.cacheDir, "recordings"),
+                        microphonePermissionGranted = {
+                            ContextCompat.checkSelfPermission(
+                                appContext,
+                                Manifest.permission.RECORD_AUDIO,
+                            ) == PackageManager.PERMISSION_GRANTED
+                        },
                     )
                 }
                 entry<SettingsRoute> {

@@ -1,14 +1,22 @@
 package com.example.aichat.ui.main
 
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
 import androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageAndVideo
+import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
@@ -38,6 +46,7 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
@@ -45,9 +54,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -82,6 +93,8 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -189,8 +202,38 @@ fun InputBar(
     media: List<Uri> = emptyList(),
     onMediaSelected: (List<Uri>) -> Unit = {},
     onMediaRemove: (Uri) -> Unit = {},
+    voiceInputState: VoiceInputUiState = VoiceInputUiState(),
+    onStartRecording: () -> Unit = {},
+    onStopRecording: () -> Unit = {},
+    onMicrophonePermissionDenied: () -> Unit = {},
     imeInsets: WindowInsets = WindowInsets.ime,
 ) {
+    val context = LocalContext.current
+    var microphoneRationaleOpen by rememberSaveable { mutableStateOf(false) }
+    var microphoneSettingsOpen by rememberSaveable { mutableStateOf(false) }
+    var microphoneDeniedOnce by rememberSaveable { mutableStateOf(false) }
+    val requestMicrophone = rememberLauncherForActivityResult(RequestMultiplePermissions()) { grants ->
+        when {
+            grants[Manifest.permission.RECORD_AUDIO] == true -> {
+                microphoneDeniedOnce = false
+                onStartRecording()
+            }
+            grants.isEmpty() -> Unit
+            else -> {
+                val showRationale = context is Activity &&
+                    ActivityCompat.shouldShowRequestPermissionRationale(
+                        context,
+                        Manifest.permission.RECORD_AUDIO,
+                    )
+                if (microphoneDeniedOnce && !showRationale) {
+                    microphoneSettingsOpen = true
+                } else {
+                    microphoneDeniedOnce = true
+                    onMicrophonePermissionDenied()
+                }
+            }
+        }
+    }
     val pickMedia = rememberLauncherForActivityResult(PickMultipleVisualMedia()) { uris ->
         if (uris.isNotEmpty()) onMediaSelected(uris)
     }
@@ -254,7 +297,13 @@ fun InputBar(
     var cameraOpen by rememberSaveable { mutableStateOf(false) }
     val expansion by animateDpAsState(
         // Text keeps the bar wide, even after the keyboard hides.
-        targetValue = if (text.isNotEmpty() || (focused && !collapsing)) InputBarFocusedExpansion else 0.dp,
+        targetValue = if (
+            text.isNotEmpty() || voiceInputState.status != VoiceInputStatus.Idle || (focused && !collapsing)
+        ) {
+            InputBarFocusedExpansion
+        } else {
+            0.dp
+        },
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "input bar expansion",
     )
@@ -286,6 +335,13 @@ fun InputBar(
         if (focused) menuExpanded = false
     }
     BackHandler(enabled = menuExpanded) { menuExpanded = false }
+    LaunchedEffect(voiceInputState.status) {
+        if (voiceInputState.status != VoiceInputStatus.Idle) {
+            menuExpanded = false
+            focusManager.clearFocus()
+            keyboardController?.hide()
+        }
+    }
 
     // True while the keyboard is hiding, including the frames after a collapse. A tap then reopens the keyboard.
     val keyboardHiding = { collapsing || imeInsets.getBottom(density) < imePeakBottom }
@@ -297,6 +353,7 @@ fun InputBar(
         }
         focusRequester.requestFocus()
         keyboardController?.show()
+        Unit
     }
     val currentReopenKeyboard by rememberUpdatedState(reopenKeyboard)
 
@@ -308,6 +365,28 @@ fun InputBar(
         onSend = onSend,
         streaming = streaming,
         onStop = onStop,
+        voiceInputState = voiceInputState,
+        onVoiceInputClick = {
+            when (voiceInputState.status) {
+                VoiceInputStatus.Idle -> {
+                    val activity = context as? Activity
+                    when {
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                            PackageManager.PERMISSION_GRANTED -> {
+                            microphoneDeniedOnce = false
+                            onStartRecording()
+                        }
+                        activity != null && ActivityCompat.shouldShowRequestPermissionRationale(
+                            activity,
+                            Manifest.permission.RECORD_AUDIO,
+                        ) -> microphoneRationaleOpen = true
+                        else -> requestMicrophone.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
+                    }
+                }
+                VoiceInputStatus.Starting, VoiceInputStatus.Recording -> onStopRecording()
+                VoiceInputStatus.Transcribing -> Unit
+            }
+        },
         expansion = expansion,
         menuExpanded = menuExpanded,
         menuProgress = menuProgress,
@@ -334,12 +413,68 @@ fun InputBar(
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
-                        if (event.type == PointerEventType.Press && keyboardHiding()) currentReopenKeyboard()
+                        if (event.type == PointerEventType.Press && keyboardHiding()) {
+                            currentReopenKeyboard()
+                        }
                     }
                 }
             },
-        onBarClick = { currentReopenKeyboard() },
+        onBarClick = {
+            if (voiceInputState.status == VoiceInputStatus.Idle) {
+                currentReopenKeyboard()
+            }
+        },
     )
+    if (microphoneRationaleOpen) {
+        AlertDialog(
+            onDismissRequest = { microphoneRationaleOpen = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        microphoneRationaleOpen = false
+                        requestMicrophone.launch(arrayOf(Manifest.permission.RECORD_AUDIO))
+                    },
+                ) {
+                    Text(stringResource(R.string.continue_action))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { microphoneRationaleOpen = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+            text = { Text(stringResource(R.string.microphone_permission_rationale)) },
+        )
+    }
+    if (microphoneSettingsOpen) {
+        AlertDialog(
+            onDismissRequest = { microphoneSettingsOpen = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        microphoneSettingsOpen = false
+                        val activity = context as? Activity
+                        if (activity != null) {
+                            activity.startActivity(
+                                Intent(
+                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    Uri.fromParts("package", context.packageName, null),
+                                ),
+                            )
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.open_settings))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { microphoneSettingsOpen = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+            text = { Text(stringResource(R.string.microphone_permission_settings)) },
+        )
+    }
     if (cameraOpen) {
         CameraSheet(
             onPhotoTaken = { uri ->
@@ -389,6 +524,8 @@ internal fun InputBarContent(
     onSend: () -> Unit = {},
     streaming: Boolean = false,
     onStop: () -> Unit = {},
+    voiceInputState: VoiceInputUiState = VoiceInputUiState(),
+    onVoiceInputClick: () -> Unit = {},
 ) {
     val barInteractionSource = remember { MutableInteractionSource() }
     // The thumbnail row grows in above the controls when media is picked, and shrinks away when it is empty.
@@ -488,6 +625,7 @@ internal fun InputBarContent(
                     IconToggleButton(
                         checked = menuExpanded,
                         onCheckedChange = onMenuExpandedChange,
+                        enabled = voiceInputState.status == VoiceInputStatus.Idle,
                         modifier = Modifier.size(plusSize),
                         colors = IconButtonDefaults.iconToggleButtonColors(
                             containerColor = Color.Transparent,
@@ -543,64 +681,102 @@ internal fun InputBarContent(
                                 // The field is not limited to lines itself. This box holds up to InputBarMaxLines and
                                 // scrolls the field, so the caret is brought into view from each new layout. The
                                 // field's own scroll follows the caret one edit late, which hid the newest line.
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .heightIn(max = fieldMaxHeight)
-                                        .verticalScroll(fieldScrollState),
-                                ) {
-                                    BasicTextField(
-                                        state = fieldState,
-                                        // Enter inserts a line break, and the keyboard shows a return key for it.
-                                        lineLimits = TextFieldLineLimits.MultiLine(),
-                                        enabled = !menuExpanded,
-                                        textStyle = MaterialTheme.typography.titleLarge.copy(
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                        ),
-                                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                                        onTextLayout = { getLayout ->
-                                            scope.launch {
-                                                val layout = getLayout() ?: return@launch
-                                                val caret = fieldState.selection.end.coerceIn(
-                                                    0,
-                                                    layout.layoutInput.text.length,
-                                                )
-                                                caretRequester.bringIntoView(layout.getCursorRect(caret))
-                                            }
-                                        },
-                                        // At least the height of the icon buttons, so one line is centered on the same
-                                        // line as the icons.
-                                        modifier = fieldModifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = ActionButtonSize)
-                                            .bringIntoViewRequester(caretRequester),
-                                        decorator = TextFieldDecorator { innerTextField ->
-                                            Box(contentAlignment = Alignment.CenterStart) {
-                                                if (showPlaceholder) {
-                                                    Text(
-                                                        text = stringResource(R.string.input_placeholder),
-                                                        style = MaterialTheme.typography.titleLarge,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                    )
-                                                }
-                                                innerTextField()
-                                            }
-                                        },
-                                    )
+                                when (voiceInputState.status) {
+                                    VoiceInputStatus.Idle -> {
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .heightIn(max = fieldMaxHeight)
+                                                .verticalScroll(fieldScrollState),
+                                        ) {
+                                            BasicTextField(
+                                                state = fieldState,
+                                                lineLimits = TextFieldLineLimits.MultiLine(),
+                                                enabled = !menuExpanded,
+                                                textStyle = MaterialTheme.typography.titleLarge.copy(
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                ),
+                                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                                onTextLayout = { getLayout ->
+                                                    scope.launch {
+                                                        val layout = getLayout() ?: return@launch
+                                                        val caret = fieldState.selection.end.coerceIn(
+                                                            0,
+                                                            layout.layoutInput.text.length,
+                                                        )
+                                                        caretRequester.bringIntoView(layout.getCursorRect(caret))
+                                                    }
+                                                },
+                                                modifier = fieldModifier
+                                                    .fillMaxWidth()
+                                                    .heightIn(min = ActionButtonSize)
+                                                    .bringIntoViewRequester(caretRequester),
+                                                decorator = TextFieldDecorator { innerTextField ->
+                                                    Box(contentAlignment = Alignment.CenterStart) {
+                                                        if (showPlaceholder) {
+                                                            Text(
+                                                                text = stringResource(R.string.input_placeholder),
+                                                                style = MaterialTheme.typography.titleLarge,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                            )
+                                                        }
+                                                        innerTextField()
+                                                    }
+                                                },
+                                            )
+                                        }
+                                    }
+                                    VoiceInputStatus.Starting, VoiceInputStatus.Recording -> {
+                                        val description = stringResource(R.string.recording_audio)
+                                        Waveform(
+                                            samples = voiceInputState.samples,
+                                            sampleCount = voiceInputState.sampleCount,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(ActionButtonSize)
+                                                .semantics { contentDescription = description },
+                                        )
+                                    }
+                                    VoiceInputStatus.Transcribing -> {
+                                        val description = stringResource(R.string.transcribing_audio)
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(ActionButtonSize),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            LinearProgressIndicator(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .semantics { contentDescription = description },
+                                            )
+                                        }
+                                    }
                                 }
+                                val recording = voiceInputState.status == VoiceInputStatus.Starting ||
+                                    voiceInputState.status == VoiceInputStatus.Recording
                                 IconButton(
-                                    onClick = {},
-                                    enabled = !menuExpanded,
+                                    onClick = onVoiceInputClick,
+                                    enabled = !menuExpanded && (recording ||
+                                        (!streaming && voiceInputState.status == VoiceInputStatus.Idle)),
                                     modifier = Modifier.size(ActionButtonSize),
                                     colors = IconButtonDefaults.iconButtonColors(
-                                        contentColor = MaterialTheme.colorScheme.onSurface,
+                                        contentColor = if (recording) {
+                                            MaterialTheme.colorScheme.error
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
                                     ),
                                 ) {
                                     Icon(
-                                        painter = painterResource(R.drawable.ic_mic),
-                                        contentDescription = stringResource(R.string.voice_input),
+                                        painter = painterResource(
+                                            if (recording) R.drawable.ic_stop else R.drawable.ic_mic,
+                                        ),
+                                        contentDescription = stringResource(
+                                            if (recording) R.string.stop_recording else R.string.voice_input,
+                                        ),
                                         modifier = Modifier.size(ActionIconSize),
                                     )
                                 }
@@ -616,9 +792,13 @@ internal fun InputBarContent(
                                     // The empty-field action does nothing yet. Send is only reachable once there is text.
                                     // Stop is reachable while a reply streams in, whatever the field holds.
                                     onClick = {
-                                        if (streaming) onStop() else if (showSend) onSend()
+                                        if (voiceInputState.status == VoiceInputStatus.Idle) {
+                                            if (streaming) onStop() else if (showSend) onSend()
+                                        }
                                     },
-                                    enabled = !menuExpanded && (streaming || !showSend || sendEnabled),
+                                    enabled = !menuExpanded &&
+                                        voiceInputState.status == VoiceInputStatus.Idle &&
+                                        (streaming || !showSend || sendEnabled),
                                     modifier = Modifier
                                         .padding(bottom = ActionButtonSize - VoiceButtonSize)
                                         .size(VoiceButtonSize)

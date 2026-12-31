@@ -4,6 +4,9 @@ import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.aichat.data.audio.AacAudioRecorder
+import com.example.aichat.data.audio.AudioRecorder
+import com.example.aichat.data.audio.AudioTranscriptionService
 import com.example.aichat.data.chat.ChatAttachments
 import com.example.aichat.data.chat.ChatHistoryRepository
 import com.example.aichat.data.chat.ChatInterruptedException
@@ -67,6 +70,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
+import java.io.File
 import java.io.IOException
 import java.util.UUID
 import kotlin.random.Random
@@ -78,6 +82,18 @@ sealed interface ReplyError {
 
     /** No OpenRouter key is saved. The typed text is kept. */
     data object MissingApiKey : ReplyError
+
+    data object NoMicrophoneModelSelected : ReplyError
+
+    data object MicrophonePermissionDenied : ReplyError
+
+    data object MicrophoneCaptureFailed : ReplyError
+
+    data object EmptyTranscription : ReplyError
+
+    data object RecordingTooLong : ReplyError
+
+    data class TranscriptionFailed(val detail: String) : ReplyError
 
     /** The connection ended before the reply was complete. The text received so far is kept. */
     data object Interrupted : ReplyError
@@ -124,6 +140,7 @@ sealed interface ReplyError {
 data class MainUiState(
     /** Text typed into the input bar. */
     val inputText: String = "",
+    val voiceInput: VoiceInputUiState = VoiceInputUiState(),
     /** Images and videos picked from the Gallery item of the plus menu, in the order they were picked. */
     val pickedMedia: List<Uri> = emptyList(),
     val editingMessageIndex: Int? = null,
@@ -318,6 +335,10 @@ class MainViewModel(
     private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
     private val videoWorkDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     private val videoPollDelay: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) },
+    private val transcriptionService: AudioTranscriptionService? = null,
+    private val recordingDirectory: File? = null,
+    private val recorderFactory: () -> AudioRecorder = ::AacAudioRecorder,
+    private val microphonePermissionGranted: () -> Boolean = { true },
 ) : ViewModel() {
     // The text typed in the input bar of each chat, keyed by the chat's id. A new chat is keyed by the empty id, which
     // no saved chat has. The drafts are saved, so the input bar shows them again after the app restarts.
@@ -373,12 +394,34 @@ class MainViewModel(
     )
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
+    private val voiceInputController = transcriptionService?.let { service ->
+        recordingDirectory?.let { directory ->
+            VoiceInputController(
+                settingsRepository = settingsRepository,
+                transcriptionService = service,
+                recordingDirectory = directory,
+                recorderFactory = recorderFactory,
+                permissionGranted = microphonePermissionGranted,
+                scope = viewModelScope,
+                storageDispatcher = storageDispatcher,
+                onTranscription = ::onVoiceTranscription,
+                onError = { error -> _uiState.update { it.copy(replyError = error) } },
+            )
+        }
+    }
+
     // The coroutine that sends the message and streams the reply. It is cancelled by [onStopReply].
     private var replyJob: Job? = null
+    private var chatDeletionJob: Job? = null
     private var videoTransferInProgress = false
     private var webSearchModeCatalogJob: Job? = null
 
     init {
+        viewModelScope.launch {
+            voiceInputController?.state?.collect { voiceInput ->
+                _uiState.update { it.copy(voiceInput = voiceInput) }
+            }
+        }
         viewModelScope.launch {
             val runner = videoRunner ?: return@launch
             runner.state.collect { state -> onVideoGenerationState(state) }
@@ -393,6 +436,7 @@ class MainViewModel(
     }
 
     override fun onCleared() {
+        voiceInputController?.close()
         videoRunner?.close()
         super.onCleared()
     }
@@ -596,21 +640,68 @@ class MainViewModel(
         _uiState.update { it.copy(inputText = text) }
     }
 
+    fun onStartRecording() {
+        val state = _uiState.value
+        if (state.replying || state.voiceInput.status != VoiceInputStatus.Idle ||
+            chatDeletionJob?.isActive == true
+        ) return
+        val controller = voiceInputController
+        if (controller == null) {
+            _uiState.update { it.copy(replyError = ReplyError.MicrophoneCaptureFailed) }
+            return
+        }
+        _uiState.update { it.copy(replyError = null) }
+        controller.start(state.currentChatId)
+    }
+
+    fun onStopRecording() {
+        voiceInputController?.stop()
+    }
+
+    fun onMicrophonePermissionDenied() {
+        _uiState.update { it.copy(replyError = ReplyError.MicrophonePermissionDenied) }
+    }
+
+    fun onHostStop() {
+        voiceInputController?.cancel()
+    }
+
+    private fun onVoiceTranscription(chatId: String?, text: String) {
+        val state = _uiState.value
+        if (state.currentChatId == chatId) {
+            val textWithTranscription = mergeTranscription(state.inputText, text)
+            setDraft(chatId, textWithTranscription)
+            _uiState.update { it.copy(inputText = textWithTranscription) }
+        } else {
+            setDraft(chatId, mergeTranscription(draftOf(chatId), text))
+        }
+    }
+
+    private fun mergeTranscription(draft: String, transcription: String): String = when {
+        draft.isBlank() -> transcription
+        draft.last().isWhitespace() -> draft + transcription
+        else -> "$draft $transcription"
+    }
+
     fun onEditMessage(index: Int) {
         val state = _uiState.value
         val message = state.messages.getOrNull(index)
-        if (state.replying || state.currentChatId == null || message?.role != ChatRole.USER) return
+        if (state.replying || state.voiceInput.status != VoiceInputStatus.Idle ||
+            state.currentChatId == null || message?.role != ChatRole.USER
+        ) return
         setDraft(state.currentChatId, message.content)
         _uiState.update { it.copy(inputText = message.content, editingMessageIndex = index) }
     }
 
     /** Adds the media chosen in the photo picker after the media picked earlier. An item is listed only once. */
     fun onMediaSelected(uris: List<Uri>) {
+        if (_uiState.value.voiceInput.status != VoiceInputStatus.Idle) return
         _uiState.update { it.copy(pickedMedia = (it.pickedMedia + uris).distinct()) }
     }
 
     /** Removes one picked item. The items picked before and after it keep their order. */
     fun onMediaRemoved(uri: Uri) {
+        if (_uiState.value.voiceInput.status != VoiceInputStatus.Idle) return
         _uiState.update { it.copy(pickedMedia = it.pickedMedia - uri) }
     }
 
@@ -693,7 +784,7 @@ class MainViewModel(
     fun onSend() {
         val state = _uiState.value
         val text = state.inputText.trim()
-        if (text.isEmpty() || state.replying) return
+        if (text.isEmpty() || state.replying || state.voiceInput.status != VoiceInputStatus.Idle) return
         val editingIndex = state.editingMessageIndex?.takeIf { index ->
             state.messages.getOrNull(index)?.role == ChatRole.USER
         }
@@ -814,7 +905,7 @@ class MainViewModel(
     fun onRetryReply() {
         val state = _uiState.value
         val chatId = state.currentChatId
-        if (state.replying || chatId == null) return
+        if (state.replying || state.voiceInput.status != VoiceInputStatus.Idle || chatId == null) return
         val videoState = state.videoGeneration
         val retainedRequest = videoState?.request
         val retainedOwner = videoState?.owner
@@ -921,7 +1012,9 @@ class MainViewModel(
         val state = _uiState.value
         val chatId = state.currentChatId
         val reply = state.messages.lastOrNull()
-        if (state.replying || chatId == null || reply == null || reply.role != ChatRole.ASSISTANT) return
+        if (state.replying || state.voiceInput.status != VoiceInputStatus.Idle || chatId == null ||
+            reply == null || reply.role != ChatRole.ASSISTANT
+        ) return
         val messages = state.messages.dropLast(1)
         val model = state.selectedModel ?: state.chats.firstOrNull { it.id == chatId }?.model
         _uiState.update { it.copy(messages = messages, replyError = null) }
@@ -934,7 +1027,9 @@ class MainViewModel(
         val state = _uiState.value
         val chatId = state.currentChatId
         val message = state.messages.getOrNull(index)
-        if (state.replying || chatId == null || message?.role != ChatRole.USER) return
+        if (state.replying || state.voiceInput.status != VoiceInputStatus.Idle || chatId == null ||
+            message?.role != ChatRole.USER
+        ) return
         val messages = state.messages.filterIndexed { position, _ -> position != index }
         val model = state.selectedModel ?: state.chats.firstOrNull { it.id == chatId }?.model
         _uiState.update { it.copy(messages = messages, replyError = null, editingMessageIndex = null) }
@@ -1401,7 +1496,7 @@ class MainViewModel(
      * and the model selected last.
      */
     fun onNewChat() {
-        if (_uiState.value.replying) return
+        if (_uiState.value.replying || _uiState.value.voiceInput.status != VoiceInputStatus.Idle) return
         settingsRepository.saveOpenChatId(null)
         _uiState.update {
             it.copy(
@@ -1421,7 +1516,7 @@ class MainViewModel(
      * none was recorded. Ignored while a reply is streaming in, or when the chat cannot be read.
      */
     fun onChatSelect(chatId: String) {
-        if (_uiState.value.replying) return
+        if (_uiState.value.replying || _uiState.value.voiceInput.status != VoiceInputStatus.Idle) return
         viewModelScope.launch { openChat(chatId) }
     }
 
@@ -1431,7 +1526,7 @@ class MainViewModel(
      */
     private suspend fun openChat(chatId: String): Boolean {
         val chat = withContext(storageDispatcher) { chatHistoryRepository.loadChat(chatId) } ?: return false
-        if (_uiState.value.replying) return true
+        if (_uiState.value.replying || _uiState.value.voiceInput.status != VoiceInputStatus.Idle) return true
         _uiState.update {
             it.copy(
                 messages = chat.messages,
@@ -1466,8 +1561,8 @@ class MainViewModel(
      * typed in its input bar stays there. Ignored while a reply is streaming in.
      */
     fun onChatDelete(chatId: String) {
-        if (_uiState.value.replying) return
-        viewModelScope.launch {
+        if (_uiState.value.replying || _uiState.value.voiceInput.status != VoiceInputStatus.Idle) return
+        chatDeletionJob = viewModelScope.launch {
             val chats = try {
                 withContext(storageDispatcher) { chatHistoryRepository.deleteChat(chatId) }
             } catch (failure: IOException) {
