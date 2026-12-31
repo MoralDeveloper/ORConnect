@@ -824,6 +824,7 @@ private fun UserMessageBubble(
                 Column(
                     modifier = Modifier
                         .widthIn(max = MaxBubbleWidth)
+                        .clip(MaterialTheme.shapes.large)
                         .combinedClickable(
                             onClick = {},
                             onLongClick = { onMenuOpenChange(true) },
