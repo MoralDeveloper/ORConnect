@@ -6,7 +6,7 @@ package com.example.aichat.data
  */
 object OpenRouterAttribution {
     /** The app's name, shown as the title of the app on OpenRouter. */
-    const val Title = "AI Chat"
+    const val Title = "ORConnect"
 
     /** The app's website, used as the referer of its requests on OpenRouter. */
     const val Referer = "https://example.com/aichat"

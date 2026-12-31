@@ -32,7 +32,7 @@ class HttpModelsTransportTest {
 
         val request = server.takeRequest()
         assertEquals(OpenRouterAttribution.Referer, request.headers["HTTP-Referer"])
-        assertEquals(OpenRouterAttribution.Title, request.headers["X-OpenRouter-Title"])
+        assertEquals("ORConnect", request.headers["X-OpenRouter-Title"])
         assertNull(request.headers["Authorization"])
     }
 

@@ -72,6 +72,13 @@ class MainContentTest {
     private val sampleVideoReference by lazy { attachments.save("video/mp4", byteArrayOf(1, 2, 3)) }
 
     @Test
+    fun theIntroShowsTheOrConnectAppName() {
+        setMain(MainUiState(subtitleSeed = 0))
+
+        composeTestRule.onNodeWithText("ORConnect").assertIsDisplayed()
+    }
+
+    @Test
     fun openingTheMenuDoesNotMoveTheTitleOrSubtitle() {
         val subtitle = context.resources.getStringArray(R.array.intro_subtitles)[0]
         setMain(MainUiState(subtitleSeed = 0))
