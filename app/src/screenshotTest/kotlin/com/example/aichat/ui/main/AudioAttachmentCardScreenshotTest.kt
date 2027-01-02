@@ -39,6 +39,22 @@ fun AudioAttachmentCardPlayingScreenshot() {
 @PreviewTest
 @Preview(showBackground = true, widthDp = 360, heightDp = 140)
 @Composable
+fun AudioAttachmentCardEndedScreenshot() {
+    AIChatTheme {
+        AudioAttachmentCardContent(
+            name = "interview-final.wav",
+            isPlaying = false,
+            positionMs = 90_000L,
+            durationMs = 90_000L,
+            playbackStatus = AudioStatus.ENDED,
+            onPlayPause = {},
+        )
+    }
+}
+
+@PreviewTest
+@Preview(showBackground = true, widthDp = 360, heightDp = 140)
+@Composable
 fun AudioAttachmentCardUnknownDurationScreenshot() {
     AIChatTheme {
         AudioAttachmentCardContent(

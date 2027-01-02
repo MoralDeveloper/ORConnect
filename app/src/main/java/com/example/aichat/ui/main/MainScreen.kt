@@ -88,6 +88,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
@@ -196,8 +197,12 @@ fun MainScreen(
             microphonePermissionGranted = microphonePermissionGranted,
         )
     },
+    audioPlaybackViewModel: AudioPlaybackViewModel? = null,
 ) {
     val context = LocalContext.current
+    val audioPlayback = audioPlaybackViewModel ?: viewModel {
+        AudioPlaybackViewModel(context.applicationContext, createSavedStateHandle())
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         val activity = context as? Activity
         if (activity == null || !activity.isChangingConfigurations) viewModel.onHostStop()
@@ -226,6 +231,7 @@ fun MainScreen(
             onModelSettingsOpenChange = viewModel::onModelSettingsOpenChange,
             onNewChat = viewModel::onNewChat,
             onOpenSettings = onOpenSettings,
+            audioPlayback = audioPlayback,
         )
     }
     if (uiState.addModelOpen) {
@@ -382,7 +388,27 @@ fun MainContent(
     onDeleteReply: () -> Unit = {},
     onEditMessage: (Int) -> Unit = {},
     onDeleteMessage: (Int) -> Unit = {},
+    audioPlayback: AudioPlaybackViewModel? = null,
 ) {
+    val context = LocalContext.current
+    val playback = audioPlayback ?: viewModel {
+        AudioPlaybackViewModel(context.applicationContext, SavedStateHandle())
+    }
+    val attachments = LocalChatAttachments.current
+    LaunchedEffect(playback, uiState.currentChatId, uiState.messages, attachments) {
+        playback.sync(uiState.currentChatId, uiState.messages, attachments)
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) {
+        playback.saveSnapshot()
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        val activity = context as? Activity
+        if (activity == null || !activity.isChangingConfigurations) {
+            playback.onHostStop()
+        } else {
+            playback.saveSnapshot()
+        }
+    }
     val density = LocalDensity.current
     var headerHeight by remember { mutableStateOf(0.dp) }
     var inputBarHeight by remember { mutableStateOf(0.dp) }
@@ -414,6 +440,7 @@ fun MainContent(
                     key(content.currentChatId) {
                         Conversation(
                             messages = content.messages,
+                            audioPlayback = playback.controller,
                             replyError = content.replyError,
                             replying = content.replying,
                             voiceInputIdle = content.voiceInput.status == VoiceInputStatus.Idle,
@@ -497,6 +524,7 @@ fun MainContent(
 @Composable
 private fun Conversation(
     messages: List<ChatMessage>,
+    audioPlayback: AudioPlaybackController,
     replyError: ReplyError?,
     replying: Boolean,
     voiceInputIdle: Boolean,
@@ -580,7 +608,6 @@ private fun Conversation(
         messages
     }
     val context = LocalContext.current.applicationContext
-    val audioPlayback = rememberAudioPlaybackController(messages)
     val replyColor = replyTextColor()
     LaunchedEffect(settled, replyColor) {
         // Parses and decodes the replies just outside the screen in the background, so they are
