@@ -169,6 +169,7 @@ class AudioPlaybackControllerTest {
 
     internal class FakePlayer {
         var positionMs = 0L
+        var durationMs = 90_000L
         var playWhenReady = false
         var released = false
         var mediaItem: MediaItem? = null
@@ -205,7 +206,11 @@ class AudioPlaybackControllerTest {
                 "seekTo" -> {
                     positionMs = args[0] as Long
                     if (playbackState == Player.STATE_ENDED) playbackState = Player.STATE_READY
-                    dispatch(Player.EVENT_POSITION_DISCONTINUITY, Player.EVENT_PLAYBACK_STATE_CHANGED)
+                    dispatch(
+                        Player.EVENT_POSITION_DISCONTINUITY,
+                        Player.EVENT_PLAYBACK_STATE_CHANGED,
+                        Player.EVENT_IS_PLAYING_CHANGED,
+                    )
                     null
                 }
                 "prepare" -> {
@@ -226,7 +231,7 @@ class AudioPlaybackControllerTest {
                 "isPlaying" -> playWhenReady && playbackState == Player.STATE_READY
                 "getCurrentPosition" -> positionMs
                 "getBufferedPosition" -> positionMs
-                "getDuration" -> 90_000L
+                "getDuration" -> durationMs
                 "getPlaybackState" -> playbackState
                 "getPlaybackSuppressionReason" -> Player.PLAYBACK_SUPPRESSION_REASON_NONE
                 "getPlaybackParameters" -> PlaybackParameters.DEFAULT
@@ -248,8 +253,18 @@ class AudioPlaybackControllerTest {
         } as Player
 
         fun end() {
-            positionMs = 90_000L
+            positionMs = durationMs
             playbackState = Player.STATE_ENDED
+            dispatch(Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_IS_PLAYING_CHANGED)
+        }
+
+        fun buffer() {
+            playbackState = Player.STATE_BUFFERING
+            dispatch(Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_IS_PLAYING_CHANGED)
+        }
+
+        fun ready() {
+            playbackState = Player.STATE_READY
             dispatch(Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_IS_PLAYING_CHANGED)
         }
 
