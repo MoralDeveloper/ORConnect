@@ -204,7 +204,6 @@ internal fun ModalSideSheetContent(
         } else {
             shape.copy(topEnd = ZeroCornerSize, bottomEnd = ZeroCornerSize)
         },
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
             modifier = Modifier
