@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -739,7 +740,10 @@ internal fun <T> DropdownValueRow(
                     .heightIn(max = MaxMenuHeight)
                     .verticalScroll(rememberScrollState()),
             ) {
-                DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+                DropdownMenuGroup(
+                    shapes = MenuDefaults.groupShape(0, 1),
+                    contentPadding = PaddingValues(top = 2.dp, bottom = 4.dp),
+                ) {
                     options.forEachIndexed { index, option ->
                         CheckableDropdownMenuItem(
                             text = { Text(optionLabel(option)) },

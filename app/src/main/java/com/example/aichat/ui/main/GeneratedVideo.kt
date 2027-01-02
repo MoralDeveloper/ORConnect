@@ -14,6 +14,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.DisableSelection
@@ -231,7 +232,10 @@ internal fun GeneratedVideoContent(
                 onDismissRequest = { onMenuExpandedChange(false) },
             ) {
                 DisableSelection {
-                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+                    DropdownMenuGroup(
+                        shapes = MenuDefaults.groupShape(0, 1),
+                        contentPadding = PaddingValues(top = 2.dp, bottom = 4.dp),
+                    ) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.download_video)) },
                             onClick = {

@@ -882,7 +882,10 @@ internal fun UserMessageMenu(
         content()
         DropdownMenuPopup(expanded = expanded, onDismissRequest = { onExpandedChange(false) }) {
             DisableSelection {
-                DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+                DropdownMenuGroup(
+                    shapes = MenuDefaults.groupShape(0, 1),
+                    contentPadding = PaddingValues(top = 2.dp, bottom = 4.dp),
+                ) {
                     UserMessageMenuItem(
                         icon = R.drawable.ic_content_copy,
                         label = R.string.copy_message,
@@ -1146,7 +1149,10 @@ private fun ModelMenu(
                     ),
                 )
                 if (selectedModel != null) {
-                    DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, groupCount)) {
+                    DropdownMenuGroup(
+                        shapes = MenuDefaults.groupShape(0, groupCount),
+                        contentPadding = PaddingValues(top = 2.dp, bottom = 4.dp),
+                    ) {
                         CheckableDropdownMenuItem(
                             text = { Text(modelDisplayName(selectedModel)) },
                             checked = true,
@@ -1156,7 +1162,10 @@ private fun ModelMenu(
                     }
                     Spacer(Modifier.height(MenuDefaults.GroupSpacing))
                 }
-                DropdownMenuGroup(shapes = MenuDefaults.groupShape(groupCount - 1, groupCount)) {
+                DropdownMenuGroup(
+                    shapes = MenuDefaults.groupShape(groupCount - 1, groupCount),
+                    contentPadding = PaddingValues(top = 2.dp, bottom = 4.dp),
+                ) {
                     actions.forEachIndexed { index, action ->
                         DropdownMenuItem(
                             text = { Text(stringResource(action.label)) },

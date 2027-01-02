@@ -18,6 +18,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -293,7 +294,10 @@ internal fun ReplyImageContent(
                     onDismissRequest = { onMenuExpandedChange(false) },
                 ) {
                     DisableSelection {
-                        DropdownMenuGroup(shapes = MenuDefaults.groupShape(0, 1)) {
+                        DropdownMenuGroup(
+                            shapes = MenuDefaults.groupShape(0, 1),
+                            contentPadding = PaddingValues(top = 2.dp, bottom = 4.dp),
+                        ) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.copy_message)) },
                                 onClick = {
