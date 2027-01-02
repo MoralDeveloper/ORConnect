@@ -2,12 +2,14 @@ package com.example.aichat.ui.main
 
 import android.net.Uri
 import android.os.Looper
+import androidx.media3.common.C
 import androidx.media3.common.FlagSet
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.extractor.mp3.Mp3Extractor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -27,6 +29,58 @@ class AudioPlaybackControllerTest {
 
     private val context = RuntimeEnvironment.getApplication()
     private val uri = Uri.fromFile(File(context.filesDir, "interview.wav"))
+
+    @Test
+    fun audioExtractorsEnableMp3IndexSeeking() {
+        val extractor = audioExtractorsFactory()
+            .createExtractors(Uri.parse("file:///interview.mp3"), emptyMap())
+            .filterIsInstance<Mp3Extractor>()
+            .single()
+        val flagsField = Mp3Extractor::class.java.getDeclaredField("flags")
+        flagsField.isAccessible = true
+
+        val flags = flagsField.getInt(extractor)
+
+        assertTrue(flags and Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING != 0)
+    }
+
+    @Test
+    fun correctedDurationUsesTheLongestValidValue() {
+        assertEquals(120_000L, correctedAudioDuration(90_000L, 120_000L, null))
+        assertEquals(90_000L, correctedAudioDuration(90_000L, C.TIME_UNSET, -1L))
+        assertNull(correctedAudioDuration(null, C.TIME_UNSET, -1L))
+    }
+
+    @Test
+    fun correctedDurationPlayerPreservesPositionAndDelegatesSeeking() {
+        val fakePlayer = FakePlayer()
+        val correctedPlayer = fakePlayer.player.withCorrectedDuration(120_000L)
+
+        assertEquals(120_000L, correctedPlayer.duration)
+        assertEquals(120_000L, correctedPlayer.contentDuration)
+        fakePlayer.player.seekTo(30_000L)
+        assertEquals(30_000L, correctedPlayer.currentPosition)
+        correctedPlayer.seekTo(45_000L)
+        assertEquals(45_000L, fakePlayer.positionMs)
+        correctedPlayer.seekTo(110_000L)
+        assertEquals(90_000L, fakePlayer.positionMs)
+        assertEquals(90_000L, correctedPlayer.currentPosition)
+        assertSame(fakePlayer.player, fakePlayer.player.withCorrectedDuration(60_000L))
+    }
+
+    @Test
+    fun metadataDurationIsCachedSeparatelyFromPlayerDuration() {
+        val controller = controller(mutableListOf())
+        controller.cacheDuration("one", 90_000L)
+        controller.cacheMetadataDuration("one", 120_000L)
+
+        controller.cacheDuration("one", 80_000L)
+
+        assertEquals(80_000L, controller.durationFor("one"))
+        assertEquals(120_000L, controller.metadataDurationFor("one"))
+        controller.release()
+        assertNull(controller.metadataDurationFor("one"))
+    }
 
     @Test
     fun startingAnotherAudioReleasesThePreviousPlayer() {
@@ -87,6 +141,17 @@ class AudioPlaybackControllerTest {
 
         assertEquals(30_000L, players[2].positionMs)
         assertEquals(90_000L, controller.durationFor("one"))
+    }
+
+    @Test
+    fun restoringBeyondPlayerDurationClampsToTheActualPosition() {
+        val players = mutableListOf<FakePlayer>()
+        val controller = controller(players)
+
+        controller.restore(AudioPlaybackSnapshot("one", 110_000L, false), uri, "audio/mpeg")
+
+        assertEquals(90_000L, players.single().positionMs)
+        assertEquals(90_000L, controller.positionFor("one"))
     }
 
     @Test
@@ -204,7 +269,7 @@ class AudioPlaybackControllerTest {
                     null
                 }
                 "seekTo" -> {
-                    positionMs = args[0] as Long
+                    positionMs = (args[0] as Long).coerceIn(0L, durationMs)
                     if (playbackState == Player.STATE_ENDED) playbackState = Player.STATE_READY
                     dispatch(
                         Player.EVENT_POSITION_DISCONTINUITY,

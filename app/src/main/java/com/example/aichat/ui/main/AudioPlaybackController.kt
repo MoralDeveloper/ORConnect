@@ -17,12 +17,42 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.media3.common.C
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.mp3.Mp3Extractor
 import com.example.aichat.data.chat.ChatMessage
+
+@OptIn(UnstableApi::class)
+internal fun audioExtractorsFactory(): DefaultExtractorsFactory =
+    DefaultExtractorsFactory().setMp3ExtractorFlags(Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING)
+
+@OptIn(UnstableApi::class)
+internal fun createAudioPlayer(context: Context): Player =
+    ExoPlayer.Builder(context)
+        .setMediaSourceFactory(DefaultMediaSourceFactory(context, audioExtractorsFactory()))
+        .build()
+
+internal fun correctedAudioDuration(vararg durations: Long?): Long? =
+    durations.filterNotNull().filter { it > 0L }.maxOrNull()
+
+@OptIn(UnstableApi::class)
+internal fun Player.withCorrectedDuration(durationMs: Long?): Player {
+    if (durationMs == null || durationMs <= 0L) return this
+    val correctedDurationMs = durationMs
+    val currentDurationMs = duration
+    if (currentDurationMs != C.TIME_UNSET && currentDurationMs >= correctedDurationMs) return this
+    return object : ForwardingPlayer(this) {
+        override fun getDuration(): Long = correctedDurationMs
+
+        override fun getContentDuration(): Long = correctedDurationMs
+    }
+}
 
 internal data class AudioPlaybackSnapshot(
     val reference: String,
@@ -33,13 +63,14 @@ internal data class AudioPlaybackSnapshot(
 @OptIn(UnstableApi::class)
 internal class AudioPlaybackController(
     context: Context,
-    private val playerFactory: (Context) -> Player = { ExoPlayer.Builder(it).build() },
+    private val playerFactory: (Context) -> Player = ::createAudioPlayer,
 ) {
     private val context = context.applicationContext
     var player: Player? by mutableStateOf(null)
         private set
     private val positions = mutableMapOf<String, Long>()
     private val durations = mutableMapOf<String, Long>()
+    private val metadataDurations = mutableMapOf<String, Long>()
 
     var activeReference: String? by mutableStateOf(null)
         private set
@@ -52,6 +83,8 @@ internal class AudioPlaybackController(
     fun positionFor(reference: String): Long = positions[reference] ?: 0L
 
     fun durationFor(reference: String): Long? = durations[reference]
+
+    fun metadataDurationFor(reference: String): Long? = metadataDurations[reference]
 
     fun hasError(reference: String): Boolean = errorReference == reference
 
@@ -76,6 +109,10 @@ internal class AudioPlaybackController(
 
     fun cacheDuration(reference: String, durationMs: Long) {
         if (durationMs >= 0L && durationMs != C.TIME_UNSET) durations[reference] = durationMs
+    }
+
+    fun cacheMetadataDuration(reference: String, durationMs: Long) {
+        if (durationMs > 0L) metadataDurations[reference] = durationMs
     }
 
     fun toggle(reference: String, uri: Uri, mimeType: String?) {
@@ -119,6 +156,7 @@ internal class AudioPlaybackController(
         stop()
         positions.clear()
         durations.clear()
+        metadataDurations.clear()
     }
 
     private fun select(
@@ -185,7 +223,7 @@ internal class AudioPlaybackController(
 @Composable
 internal fun rememberAudioPlaybackController(
     messages: List<ChatMessage>,
-    playerFactory: (Context) -> Player = { ExoPlayer.Builder(it).build() },
+    playerFactory: (Context) -> Player = ::createAudioPlayer,
 ): AudioPlaybackController {
     val localContext = LocalContext.current
     val activity = localContext as? Activity

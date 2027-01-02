@@ -19,9 +19,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,7 +35,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.material3.indicator.ProgressSlider
@@ -74,28 +74,32 @@ internal fun SentAudio(
     val isPlaying = player != null && !playPauseState.showPlay && !failed
     val progressState = rememberProgressStateWithTickInterval(player, tickIntervalMs = AudioProgressTickMs)
     val positionMs = if (player != null) progressState.currentPositionMs else controller.positionFor(reference)
-    val loadedDuration by produceState(
-        initialValue = controller.durationFor(reference),
+    val metadataDuration by produceState(
+        initialValue = controller.metadataDurationFor(reference),
         reference,
         uri,
         controller,
     ) {
-        if (controller.durationFor(reference) == null) {
-            value = readAudioDuration(context, uri)?.also { controller.cacheDuration(reference, it) }
+        value = controller.metadataDurationFor(reference)
+        if (value == null) {
+            value = readAudioDuration(context, uri)?.also {
+                controller.cacheMetadataDuration(reference, it)
+            }
         }
     }
-    val playerDuration = progressState.durationMs.takeIf { it >= 0L && it != C.TIME_UNSET }
-    val duration = playerDuration ?: controller.durationFor(reference) ?: loadedDuration
-    LaunchedEffect(reference, duration, controller) {
-        if (duration != null) controller.cacheDuration(reference, duration)
-    }
+    val duration = correctedAudioDuration(
+        progressState.durationMs,
+        controller.durationFor(reference),
+        metadataDuration,
+    )
+    val sliderPlayer = remember(player, duration) { player?.withCorrectedDuration(duration) }
     AudioAttachmentCardContent(
         name = name ?: stringResource(R.string.audio_file),
         isPlaying = isPlaying,
         playEnabled = player == null || playPauseState.isEnabled || failed,
         positionMs = positionMs,
         durationMs = duration,
-        player = player,
+        player = sliderPlayer,
         seekEnabled = player != null && duration != null && !failed,
         failed = failed,
         onPlayPause = { controller.toggle(reference, uri, attachments.labelOf(reference)) },
@@ -183,14 +187,16 @@ internal fun AudioAttachmentCardContent(
                         },
                     )
                 } else {
-                    Slider(
-                        state = rememberSliderState(value = progress),
-                        onValueChange = {},
-                        enabled = seekEnabled && durationMs != null && durationMs > 0L && !failed,
-                        modifier = Modifier.weight(1f).testTag(AudioAttachmentSliderTestTag).semantics {
-                            contentDescription = sliderDescription
-                        },
-                    )
+                    key(progress) {
+                        Slider(
+                            state = rememberSliderState(value = progress),
+                            onValueChange = {},
+                            enabled = seekEnabled && durationMs != null && durationMs > 0L && !failed,
+                            modifier = Modifier.weight(1f).testTag(AudioAttachmentSliderTestTag).semantics {
+                                contentDescription = sliderDescription
+                            },
+                        )
+                    }
                 }
             }
         }
