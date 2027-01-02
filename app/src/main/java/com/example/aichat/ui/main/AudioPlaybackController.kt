@@ -17,7 +17,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.media3.common.C
-import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -40,19 +39,6 @@ internal fun createAudioPlayer(context: Context): Player =
 
 internal fun correctedAudioDuration(vararg durations: Long?): Long? =
     durations.filterNotNull().filter { it > 0L }.maxOrNull()
-
-@OptIn(UnstableApi::class)
-internal fun Player.withCorrectedDuration(durationMs: Long?): Player {
-    if (durationMs == null || durationMs <= 0L) return this
-    val correctedDurationMs = durationMs
-    val currentDurationMs = duration
-    if (currentDurationMs != C.TIME_UNSET && currentDurationMs >= correctedDurationMs) return this
-    return object : ForwardingPlayer(this) {
-        override fun getDuration(): Long = correctedDurationMs
-
-        override fun getContentDuration(): Long = correctedDurationMs
-    }
-}
 
 internal data class AudioPlaybackSnapshot(
     val reference: String,

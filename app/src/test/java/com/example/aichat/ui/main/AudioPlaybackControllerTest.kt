@@ -52,23 +52,6 @@ class AudioPlaybackControllerTest {
     }
 
     @Test
-    fun correctedDurationPlayerPreservesPositionAndDelegatesSeeking() {
-        val fakePlayer = FakePlayer()
-        val correctedPlayer = fakePlayer.player.withCorrectedDuration(120_000L)
-
-        assertEquals(120_000L, correctedPlayer.duration)
-        assertEquals(120_000L, correctedPlayer.contentDuration)
-        fakePlayer.player.seekTo(30_000L)
-        assertEquals(30_000L, correctedPlayer.currentPosition)
-        correctedPlayer.seekTo(45_000L)
-        assertEquals(45_000L, fakePlayer.positionMs)
-        correctedPlayer.seekTo(110_000L)
-        assertEquals(90_000L, fakePlayer.positionMs)
-        assertEquals(90_000L, correctedPlayer.currentPosition)
-        assertSame(fakePlayer.player, fakePlayer.player.withCorrectedDuration(60_000L))
-    }
-
-    @Test
     fun metadataDurationIsCachedSeparatelyFromPlayerDuration() {
         val controller = controller(mutableListOf())
         controller.cacheDuration("one", 90_000L)
@@ -240,6 +223,8 @@ class AudioPlaybackControllerTest {
         var mediaItem: MediaItem? = null
         var playbackState = Player.STATE_READY
             private set
+        var seekCommandAvailable = true
+            private set
         private val listeners = mutableListOf<Player.Listener>()
 
         private val commands = Player.Commands.Builder()
@@ -303,7 +288,12 @@ class AudioPlaybackControllerTest {
                 "getCurrentMediaItem" -> mediaItem
                 "getCurrentTimeline" -> Timeline.EMPTY
                 "getAvailableCommands" -> commands
-                "isCommandAvailable" -> true
+                "isCommandAvailable" ->
+                    if (args[0] == Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) {
+                        seekCommandAvailable
+                    } else {
+                        true
+                    }
                 "getApplicationLooper" -> Looper.getMainLooper()
                 "release" -> {
                     released = true
@@ -316,6 +306,11 @@ class AudioPlaybackControllerTest {
                 else -> throw UnsupportedOperationException(method.name)
             }
         } as Player
+
+        fun setSeekCommandAvailable(available: Boolean) {
+            seekCommandAvailable = available
+            dispatch(Player.EVENT_AVAILABLE_COMMANDS_CHANGED)
+        }
 
         fun end() {
             positionMs = durationMs
