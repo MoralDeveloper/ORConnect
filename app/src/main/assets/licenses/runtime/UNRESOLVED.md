@@ -8,8 +8,8 @@ Provenance-only files (lock files, Cargo manifest copies, POM copies, verificati
 
 - No definitive post-R8 or final native-link SBOM exists for the release runtime. The notices cover the release runtime dependency graph and the artifacts inspected from the cached AARs.
 - `androidx.graphics:graphics-path:1.1.0` bundles `libandroidx.graphics.path.so`. Its inspected ELF dynamic dependencies are Android system libraries; no other third-party native library was identified. See [androidx notice](components/androidx/NOTICE.md).
-- RaTeX native Cargo crate license texts are under [ratex/native/crates/](ratex/native/crates/). Crate `cesu8-1.1.0` publishes no license file; its notice is in [its directory](ratex/native/crates/cesu8-1.1.0/).
-- Rust sysroot crate license texts are under [rust-sysroot/](rust-sysroot/).
+- RaTeX native crate mappings are in [ratex/native/NOTICE.md](ratex/native/NOTICE.md). Crate `cesu8-1.1.0` publishes no license file; its manifest declaration and license links are preserved in [its notice](ratex/native/crates/cesu8-1.1.0/NOTICE.txt).
+- Rust sysroot component mappings are in [rust-sysroot/NOTICE.md](rust-sysroot/NOTICE.md).
 
 ## libyuv revision
 
@@ -22,7 +22,7 @@ Provenance-only files (lock files, Cargo manifest copies, POM copies, verificati
 
 ## Markdown renderer snapshot and copyright years
 
-- The exact ported snapshot is not pinned. The upstream README and LICENSE appendix give different copyright years; both are preserved rather than choosing one. See [markdown-renderer notice](components/markdown-renderer/NOTICE.md).
+- The exact ported snapshot is not pinned. The renderer LICENSE says 2022 Mike Penz, while its README says 2023 in the Fork License and 2026 in the License section. MarkdownComposer is credited to Erik Hellman in 2020 in the README and 2021 in the LICENSE. Extended-spans says 2019 Saket Narayan in its LICENSE and 2022 in its README. All statements are preserved in the [markdown-renderer notice](components/markdown-renderer/NOTICE.md) rather than choosing one.
 
 ## JSR305 license conflict
 

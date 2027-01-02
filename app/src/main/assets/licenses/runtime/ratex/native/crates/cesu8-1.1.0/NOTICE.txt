@@ -1,0 +1,14 @@
+cesu8 1.1.0
+
+Author: Eric Kidd <git@randomhacks.net>
+Upstream repository: https://github.com/emk/cesu8-rs
+Upstream manifest declaration: license = "Apache-2.0/MIT"
+
+License texts:
+- Apache License 2.0: ../../../../licenses/Apache-2.0.txt
+- MIT license: ../itoa-1.0.18/LICENSE-MIT
+
+The cesu8 source and README refer to COPYRIGHT-RUST.txt. That upstream file is
+preserved beside this notice. Its reference to LICENSE-APACHE and LICENSE-MIT
+is resolved by the two license links above; this notice does not assert that
+every Rust sysroot section in COPYRIGHT-RUST.txt applies to the final binary.

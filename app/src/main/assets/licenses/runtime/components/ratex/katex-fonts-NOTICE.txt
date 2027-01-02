@@ -26,9 +26,18 @@ same copyright holders and OFL reference, and names its own Reserved Font Name
   Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>),
   with Reserved Font Name KaTeX_Main.
 
+Reserved Font Names identified in the bundled font metadata:
+KaTeX_AMS, KaTeX_Caligraphic, KaTeX_Fraktur, KaTeX_Main, KaTeX_Math,
+KaTeX_SansSerif, KaTeX_Script, KaTeX_Size1, KaTeX_Size2, KaTeX_Size3,
+KaTeX_Size4, and KaTeX_Typewriter.
+
   This Font Software is licensed under the SIL Open Font License, Version 1.1.
   This license available with a FAQ at:
   http://scripts.sil.org/OFL
 
-Complete text of the SIL Open Font License, Version 1.1: see SIL-OFL-1.1.txt
+Complete text of the SIL Open Font License, Version 1.1: see katex-fonts-OFL.txt
 in this directory (reproduced from the SPDX license list).
+
+When redistributing binaries or SDKs that include these fonts, keep this notice
+and katex-fonts-OFL.txt with the distribution or otherwise satisfy the OFL
+attribution requirements for your channel.

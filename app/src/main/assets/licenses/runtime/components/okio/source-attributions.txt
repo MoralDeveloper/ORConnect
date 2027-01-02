@@ -1,5 +1,6 @@
 UNIQUE COPYRIGHT LINES
 *  this work for additional information regarding copyright ownership.
+* Copyright 2013 Square, Inc.
 * Copyright (C) 2014 Square, Inc.
 * Copyright (C) 2015 Square, Inc.
 * Copyright (C) 2016 Square, Inc.

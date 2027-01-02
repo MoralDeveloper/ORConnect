@@ -24,4 +24,4 @@ SOFTWARE.
 
 Third-party fonts bundled in this repository (KaTeX_* .ttf / .woff / .woff2)
 are not under the MIT License above. They are licensed under the SIL Open Font
-License, Version 1.1. See THIRD_PARTY_NOTICES.txt and the licenses/ directory.
+License, Version 1.1. See katex-fonts-NOTICE.txt and katex-fonts-OFL.txt.

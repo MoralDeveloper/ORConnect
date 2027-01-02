@@ -1,6 +1,6 @@
 # JetBrains Markdown 0.7.17 notices
 
-Components: `org.jetbrains:markdown-jvm:0.7.17` (**transitive**). The metadata-only root is excluded.
+Component: `org.jetbrains:markdown-jvm:0.7.17` (**transitive**). The metadata-only root is excluded.
 
 - Base license: **Apache-2.0**, JetBrains s.r.o. and contributors.
 - Exact POM: https://repo1.maven.org/maven2/org/jetbrains/markdown-jvm/0.7.17/markdown-jvm-0.7.17.pom
@@ -10,20 +10,21 @@ Components: `org.jetbrains:markdown-jvm:0.7.17` (**transitive**). The metadata-o
 
 ## WHATWG entity data
 
-`Entities.kt` is generated from WHATWG `entities.json`; see [Entities.kt-header.txt](Entities.kt-header.txt). The generator script is not shipped in this bundle.
+The generated `Entities.kt` header identifies `gen_entities.rb`; the generator script is not shipped in this bundle.
 
-- Data/source-code notice: **BSD-3-Clause**, `Copyright © WHATWG (Apple, Google, Mozilla, Microsoft)`.
-- Full upstream license: [WHATWG-LICENSE.txt](WHATWG-LICENSE.txt), from https://raw.githubusercontent.com/whatwg/html/main/LICENSE
-- The exact entities.json snapshot is not recorded; see [../../UNRESOLVED.md](../../UNRESOLVED.md).
+- Work license: **CC BY 4.0**. Portions incorporated into source code are licensed under **BSD-3-Clause** instead.
+- Attribution: `Copyright © WHATWG (Apple, Google, Mozilla, Microsoft).`
+- Full upstream dual-license text: [WHATWG-LICENSE.txt](WHATWG-LICENSE.txt), from https://raw.githubusercontent.com/whatwg/html/main/LICENSE
+- The exact entity-data snapshot is not recorded; see [../../UNRESOLVED.md](../../UNRESOLVED.md).
 
 ## cmark and markdown-it parser provenance
 
-[EmphasisLikeParser.kt-header.txt](EmphasisLikeParser.kt-header.txt) preserves the exact statement that the parser is heavily based on cmark and markdown-it, plus its cmark issue/commit links.
+`EmphasisLikeParser.kt` states that it is heavily based on the [cmark](https://github.com/commonmark/cmark) and [markdown-it](https://github.com/markdown-it/markdown-it) implementations. Its source comment links [cmark issue 178](https://github.com/commonmark/cmark/issues/178#issuecomment-270417442) and commit `34250e12ccebdc6372b8b49c44fab57c72443460`.
 
 - cmark core: **BSD-2-Clause**, `Copyright (c) 2014 John MacFarlane`; full upstream [cmark-COPYING.txt](cmark-COPYING.txt) from the 0.31.2 tag. That file also contains notices for other cmark-project files; their presence here does not assert that those other components are in this runtime.
-- markdown-it: **MIT**, `Copyright (c) 2014 Alex Kocharin, Vitaly Puzrin`; full upstream [markdown-it-LICENSE.txt](markdown-it-LICENSE.txt) from the 14.1.0 tag.
-- The comment links cmark commit `34250e12ccebdc6372b8b49c44fab57c72443460`, but this does not pin the complete parser implementation or the markdown-it snapshot. See [../../UNRESOLVED.md](../../UNRESOLVED.md).
+- markdown-it: **MIT**, `Copyright (c) 2014 Vitaly Puzrin, Alex Kocharin.`; full upstream [markdown-it-LICENSE.txt](markdown-it-LICENSE.txt) from the 14.1.0 tag.
+- The comment does not pin the complete parser implementation or the markdown-it snapshot. See [../../UNRESOLVED.md](../../UNRESOLVED.md).
 
 ## Generated lexers
 
-[lexer-headers.txt](lexer-headers.txt) preserves the JFlex 1.7.0/1.9.2 generated-file headers for provenance. JFlex is a generator, not a runtime dependency; no JFlex runtime component is added.
+Source headers identify **JFlex 1.7.0 and 1.9.2**. JFlex is a generator, not a runtime dependency; no JFlex runtime component is added.

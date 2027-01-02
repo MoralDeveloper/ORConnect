@@ -123,7 +123,7 @@ Component files: [components/camera-libyuv/](components/camera-libyuv/)
 
 ## Compose Multiplatform
 
-License/notice: Apache-2.0; JetBrains and AndroidX-derived attributions.
+License/notice: Apache-2.0; upstream appendix `Copyright 2020-2021 JetBrains s.r.o. and and respective authors and developers.` (verbatim); `ui-backhandler-android:1.12.2` source header `Copyright 2025 The Android Open Source Project`.
 
 Component files: [components/compose-multiplatform/](components/compose-multiplatform/)
 
@@ -203,9 +203,7 @@ Component files: [components/markdown-renderer/](components/markdown-renderer/)
 
 ## Highlights
 
-License/notice: Apache-2.0; Tomasz Kądziołka attribution.
-
-Component files: [components/highlights/](components/highlights/)
+License/notice: Apache-2.0; `Copyright 2023-2024 Tomasz Kądziołka.` Full text: [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt).
 
 | Coordinate | Scope | Exact-version source |
 |---|---|---|
@@ -213,9 +211,9 @@ Component files: [components/highlights/](components/highlights/)
 
 ## Vico
 
-License/notice: Apache-2.0; Patryk Goworowski and Patrick Michalik attribution.
+License/notice: Apache-2.0; `Copyright 2026 by Patryk Goworowski and Patrick Michalik.` Full text: [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt).
 
-Component files: [components/vico/](components/vico/)
+Component files: [components/vico/source-header.txt](components/vico/source-header.txt)
 
 | Coordinate | Scope | Exact-version source |
 |---|---|---|
@@ -224,7 +222,7 @@ Component files: [components/vico/](components/vico/)
 
 ## Keval
 
-License/notice: MIT; Copyright (c) 2023 NotKamui.
+License/notice: MIT; `Copyright (c) 2021-now Jimmy "notKamui" TEILLARD`.
 
 Component files: [components/keval/](components/keval/)
 
@@ -234,7 +232,7 @@ Component files: [components/keval/](components/keval/)
 
 ## OkHttp
 
-License/notice: Apache-2.0 plus MPL-2.0 Public Suffix List data and source headers.
+License/notice: [Apache-2.0](licenses/Apache-2.0.txt) plus MPL-2.0 Public Suffix List data and source headers.
 
 Component files: [components/okhttp/](components/okhttp/)
 
@@ -244,7 +242,7 @@ Component files: [components/okhttp/](components/okhttp/)
 
 ## Okio
 
-License/notice: Apache-2.0; Square/Okio Authors and ASF source headers.
+License/notice: [Apache-2.0](licenses/Apache-2.0.txt); `Copyright 2013 Square, Inc.` plus later Square/Okio Authors and ASF source headers.
 
 Component files: [components/okio/](components/okio/)
 
@@ -254,7 +252,7 @@ Component files: [components/okio/](components/okio/)
 
 ## Guava / Failureaccess
 
-License/notice: Apache-2.0 plus MPL-2.0 PSL data, Google attribution, and public-domain dedications.
+License/notice: [Apache-2.0](licenses/Apache-2.0.txt) plus MPL-2.0 PSL data, Google attribution, and public-domain dedications.
 
 Component files: [components/guava/](components/guava/)
 
@@ -278,7 +276,7 @@ Component files: [components/google-java/](components/google-java/)
 
 ## Jakarta Inject
 
-License/notice: Apache-2.0 and verbatim Eclipse Foundation NOTICE.md.
+License/notice: [Apache-2.0](licenses/Apache-2.0.txt) and verbatim Eclipse Foundation NOTICE.md.
 
 Component files: [components/jakarta-inject/](components/jakarta-inject/)
 
@@ -288,9 +286,9 @@ Component files: [components/jakarta-inject/](components/jakarta-inject/)
 
 ## Javax Inject
 
-License/notice: Apache-2.0 from exact source header; POM has no license block.
+License/notice: Apache-2.0 from exact source header; `Copyright (C) 2009 The JSR-330 Expert Group`. Full text: [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt); POM has no license block.
 
-Component files: [components/javax-inject/](components/javax-inject/)
+Component files: [components/javax-inject/source-header.txt](components/javax-inject/source-header.txt)
 
 | Coordinate | Scope | Exact-version source |
 |---|---|---|
@@ -308,9 +306,7 @@ Component files: [components/checker-qual/](components/checker-qual/)
 
 ## JSpecify
 
-License/notice: Apache-2.0; The JSpecify Authors.
-
-Component files: [components/jspecify/](components/jspecify/)
+License/notice: [Apache-2.0](licenses/Apache-2.0.txt); `Copyright 2018-2020 The JSpecify Authors.` and `Copyright 2022 The JSpecify Authors.`
 
 | Coordinate | Scope | Exact-version source |
 |---|---|---|
@@ -318,9 +314,9 @@ Component files: [components/jspecify/](components/jspecify/)
 
 ## JSR305
 
-License/notice: UNRESOLVED CONFLICT: POM Apache-2.0; four concurrent annotations carry CC BY 2.5 headers.
+License/notice: **UNRESOLVED CONFLICT**: the POM declares Apache-2.0, but `GuardedBy.java`, `Immutable.java`, `NotThreadSafe.java`, and `ThreadSafe.java` carry `Copyright (c) 2005 Brian Goetz` CC BY 2.5 headers. Both sets of terms are preserved.
 
-Component files: [components/jsr305/](components/jsr305/)
+Component files: [concurrent-annotations-headers.txt](components/jsr305/concurrent-annotations-headers.txt), [CC-BY-2.5.txt](components/jsr305/CC-BY-2.5.txt), and [licenses/Apache-2.0.txt](licenses/Apache-2.0.txt)
 
 | Coordinate | Scope | Exact-version source |
 |---|---|---|
@@ -344,8 +340,8 @@ Component files: [components/ratex/](components/ratex/)
 
 ## Native subindexes
 
-- [RaTeX native Cargo crate license texts, all 28 external crates](ratex/native/crates/)
-- [Rust sysroot crate license texts](rust-sysroot/)
+- [RaTeX native Cargo crate notices](ratex/native/NOTICE.md)
+- [Rust sysroot component notices](rust-sysroot/NOTICE.md)
 - [MPL source artifacts and hashes](mpl-sources/)
 
 This is a release-runtime notice bundle, not a definitive post-R8 or final native-link SBOM.

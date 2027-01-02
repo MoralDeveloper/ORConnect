@@ -5,7 +5,7 @@ Covers the AndroidX artifacts assigned to this section in [../../INDEX.md](../..
 ## License and attribution
 
 - License: **Apache License 2.0**.
-- Full license text: [../../licenses/Apache-2.0.txt](../../licenses/Apache-2.0.txt), extracted verbatim from `META-INF/androidx/camera/camera-core/LICENSE.txt` in the authenticated `androidx.camera:camera-core:1.7.0` AAR.
+- Full license text: [../../licenses/Apache-2.0.txt](../../licenses/Apache-2.0.txt). The license body comes from `META-INF/androidx/camera/camera-core/LICENSE.txt` in the authenticated `androidx.camera:camera-core:1.7.0` AAR; the shared text also includes the standard generic Apache appendix used by several components.
 - Attribution: **The Android Open Source Project**. Source-file copyright years vary by artifact and file; the embedded Apache text does not provide one project-wide copyright line.
 - Exact artifact POMs and versions are linked row-by-row in [../../INDEX.md](../../INDEX.md). Google Maven source pattern:
   `https://dl.google.com/dl/android/maven2/{group/path}/{artifact}/{version}/{artifact}-{version}.pom`
